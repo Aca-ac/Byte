@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+docs/source/
+ContestProblem.md
+suggestions.md
+pnpm-lock.yaml
+apps/web/public/favicon.svg
+output/
+.playwright-cli/

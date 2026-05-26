@@ -1,0 +1,44 @@
+name: Module Task
+description: Track one scoped ByteDanceOneDragon implementation task.
+title: "[Task] "
+labels: ["task"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: User-visible behavior or engineering outcome.
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      options:
+        - apps/web
+        - apps/api
+        - packages/shared
+        - docs/harness
+        - cross-module
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context Files
+      description: Files the assignee or AI agent must read before editing.
+      value: |
+        - docs/product-scope.md
+        - docs/structure-protocol.md
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      value: |
+        - [ ] Behavior is implemented.
+        - [ ] Relevant tests are added or updated.
+        - [ ] record.md is updated when behavior changes.
+    validations:
+      required: true

@@ -1,0 +1,47 @@
+# Agent Working Rules
+
+This repository is built by humans using Codex, Claude Code, Cursor, and other AI coding tools. The goal is fast delivery with consistent context, not unbounded generation.
+
+## Product Boundary
+
+- Build an H5 AI creation workbench for short-video structure transfer.
+- The MVP outputs script, storyboard, timeline, packaging suggestions, gap reports, and explainable mapping.
+- Do not claim final rendered video, true multi-agent orchestration, RAG, or full video understanding unless the code implements and tests it.
+- Keep every AI output behind shared Zod schemas from `packages/shared`.
+
+## Module Ownership
+
+- Frontend owner: `apps/web`, UI flow, visualization, user interaction, smoke tests.
+- Backend owner: `apps/api`, routes, provider adapters, pipeline, API tests.
+- AI/protocol owner: `packages/shared`, templates, prompt contracts, fixture cases, docs.
+- Cross-module schema changes must start in `packages/shared`, then update API and web in the same PR.
+
+## Required Context Before Coding
+
+Read these before changing behavior:
+
+- `docs/product-scope.md`
+- `docs/structure-protocol.md`
+- `docs/harness/task-template.md`
+- Relevant source code and tests in the module you own.
+
+## Coding Constraints
+
+- TypeScript strict mode must stay on.
+- Validate external/model data with Zod before use.
+- Prefer small focused files and explicit imports.
+- Do not commit `.env`, uploaded videos, generated media, logs, or temporary assets.
+- Keep UI as a real workbench. Do not replace the app with a marketing landing page.
+- Update `record.md` after meaningful batches.
+
+## Verification
+
+Run the smallest relevant check while developing, then run the required check set before opening a PR:
+
+```powershell
+corepack pnpm lint
+corepack pnpm typecheck
+corepack pnpm test
+corepack pnpm test:contracts
+corepack pnpm build
+```
