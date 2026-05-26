@@ -25,6 +25,24 @@ Read these before changing behavior:
 - `docs/harness/task-template.md`
 - Relevant source code and tests in the module you own.
 
+## Local GitHub CLI Issue Workflow
+
+Use the local GitHub CLI (`gh`) as the default coordination tool for issue-driven work.
+
+Required workflow:
+
+1. Read open issues in the current repository with the `ready-for-ai` label.
+2. Work only on the issue explicitly specified by the human decision-maker. Do not pick tasks on your own.
+3. Create a feature branch named `feat/issue-<number>-<short-description>`.
+4. Implement only the issue scope. Do not perform unrelated refactors or expand product behavior.
+5. Run `lint`, `typecheck`, `test`, `test:contracts`, and `build`.
+6. Commit the scoped changes and push the feature branch.
+7. Use `gh pr create` to open a draft pull request.
+8. In the PR description, clearly state the changes, verification results, and whether shared schema changed.
+9. If product behavior, scope, schema direction, or demo positioning is unclear, stop and ask the human decision-maker before continuing.
+
+Issues labeled `needs-human-decision` are not implementation-ready. Do not start coding for them until a human has clarified the decision and moved the issue back to `ready-for-ai`.
+
 ## Coding Constraints
 
 - TypeScript strict mode must stay on.
