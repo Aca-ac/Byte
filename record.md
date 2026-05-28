@@ -14,3 +14,4 @@
 ## 2026-05-28
 
 - Added cross-platform agent constraints for Node, CLI, script, upload, and media-processing work across Windows, macOS, and Linux CI.
+- Updated the root typecheck script to build `@bod/shared` before checking dependent apps in clean CI environments.
