@@ -29,7 +29,7 @@ Each template uses the same shared schema. Only slot rules, tone, and prompt wor
 
 ## Non-Goals For MVP
 
-- No claim of full video semantic understanding from raw video alone (FFmpeg provides metadata and scene boundaries, not semantic content analysis).
+- No claim of full video semantic understanding from raw video alone. FFmpeg provides metadata, scene boundaries, audio silence detection, shot type classification (fast_cut/close_up/medium/wide_static/motion), highlight scoring, and segment-to-phase recommendations — structural analysis, not semantic content understanding.
 - No claim of RAG unless a retriever, indexed knowledge base, and citation flow are implemented.
 - No claim of multi-agent execution unless independent agents and coordination state are implemented.
 - No secret keys or private material committed to the repository.

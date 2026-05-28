@@ -16,6 +16,12 @@ import type { SceneBoundary, VideoMetadata } from "@bod/shared";
 import { renderTimeline } from "@bod/renderer";
 import { ZodError } from "zod";
 import { analyzeVideo } from "./analysis";
+import type {
+  AudioAnalysisResult,
+  HighlightScore,
+  SegmentRecommendation,
+  ShotClassification,
+} from "./analysis/types";
 import { analyzeSample, generatePlan } from "./pipeline/generate";
 import { createAiProvider, type AiProviderMode } from "./providers";
 import { uploadRoutes } from "./routes/upload";
@@ -129,12 +135,20 @@ export function createApp(options: CreateAppOptions = {}) {
 
       let videoMetadata: VideoMetadata | undefined;
       let sceneBoundaries: SceneBoundary[] | undefined;
+      let audio: AudioAnalysisResult | undefined;
+      let shotClassifications: ShotClassification[] | undefined;
+      let highlights: HighlightScore[] | undefined;
+      let recommendations: SegmentRecommendation[] | undefined;
 
       if (uploadedFileName) {
         const filePath = join(UPLOAD_DIR, uploadedFileName);
         const analysis = await analyzeVideo(filePath);
         videoMetadata = analysis.metadata;
         sceneBoundaries = analysis.scenes;
+        audio = analysis.audio;
+        shotClassifications = analysis.shotClassifications;
+        highlights = analysis.highlights;
+        recommendations = analysis.recommendations;
       }
 
       return analyzeSample(provider, {
@@ -143,6 +157,10 @@ export function createApp(options: CreateAppOptions = {}) {
         durationSeconds: durationSeconds ?? videoMetadata?.durationSeconds,
         videoMetadata,
         sceneBoundaries,
+        audio,
+        shotClassifications,
+        highlights,
+        recommendations,
       });
     },
   );

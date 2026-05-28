@@ -12,7 +12,7 @@ H5 full-stack scaffold for the ByteDance AI full-stack/vibe coding challenge: a 
 - Multi-version generation (balanced, fast-paced, emotional) with differentiated scripts, pacing, and packaging.
 - Human-adjustable output: modify hook, ending, packaging, pacing, or selling point order and re-generate.
 
-Video rendering is supported via a Remotion pipeline (`packages/renderer`) that turns timeline JSON into MP4 video. FFmpeg-based video analysis (`apps/api/src/analysis/`) provides real metadata and scene detection for uploaded videos.
+Video rendering is supported via a Remotion pipeline (`packages/renderer`) that turns timeline JSON into MP4 video. FFmpeg-based video analysis (`apps/api/src/analysis/`) provides metadata, scene detection, audio silence analysis, shot classification, highlight scoring, and segment-to-phase recommendations for uploaded videos.
 
 ## Stack
 

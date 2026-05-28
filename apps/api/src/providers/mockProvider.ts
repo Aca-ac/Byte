@@ -52,6 +52,50 @@ function pickStructure(input: AnalyzeSampleInput): ViralStructure {
     }),
   );
 
+  // Enrich explainability with real analysis data
+  const enrichedNotes = [...fixture.structure.explainabilityNotes];
+
+  if (input.shotClassifications && input.shotClassifications.length > 0) {
+    const fastCuts = input.shotClassifications.filter((s) => s.shotType === "fast_cut").length;
+    const motionShots = input.shotClassifications.filter((s) => s.shotType === "motion").length;
+    enrichedNotes.push(
+      `素材分析: ${input.shotClassifications.length} 个镜头, ${fastCuts} 快切, ${motionShots} 高运动`,
+    );
+  }
+
+  if (input.audio) {
+    if (input.audio.hasAudio) {
+      const silentCount = input.audio.silenceSegments.length;
+      enrichedNotes.push(
+        `音频分析: 检测到 ${silentCount} 个静音段落`,
+      );
+    } else {
+      enrichedNotes.push("音频分析: 无声轨");
+    }
+  }
+
+  if (input.recommendations && input.recommendations.length > 0) {
+    const hookRecs = input.recommendations.filter((r) => r.suitableFor.includes("hook"));
+    const ctaRecs = input.recommendations.filter((r) => r.suitableFor.includes("cta"));
+    if (hookRecs.length > 0) {
+      enrichedNotes.push(
+        `推荐hook片段: scene ${hookRecs.map((r) => r.sceneIndex).join(", ")}`,
+      );
+    }
+    if (ctaRecs.length > 0) {
+      enrichedNotes.push(
+        `推荐CTA片段: scene ${ctaRecs.map((r) => r.sceneIndex).join(", ")}`,
+      );
+    }
+  }
+
+  if (input.highlights && input.highlights.length > 0) {
+    const top = [...input.highlights].sort((a, b) => b.score - a.score).slice(0, 3);
+    enrichedNotes.push(
+      `高光片段: ${top.map((h) => `scene ${h.sceneIndex} (${h.score})`).join(", ")}`,
+    );
+  }
+
   return ViralStructureSchema.parse({
     ...fixture.structure,
     id: `structure-${input.templateId}-${Date.now()}`,
@@ -62,6 +106,7 @@ function pickStructure(input: AnalyzeSampleInput): ViralStructure {
       ...fixture.structure.pacing,
       rhythmCurve: scaledRhythmCurve,
     },
+    explainabilityNotes: enrichedNotes,
   });
 }
 

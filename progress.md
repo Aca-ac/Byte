@@ -45,3 +45,14 @@
 - Added Fastify JSON Schema (`adjustBodySchema`) and Zod-wrapped handler for the adjust endpoint.
 - Pipeline tests expanded to 45 cases (version differentiation +3, adjust plan +6).
 - All checks green: lint, typecheck, test (45 cases across 4 packages), test:contracts, build.
+
+## 2026-05-28 (continued — material analysis)
+
+- Added audio analysis (`audioAnalysis.ts`): silence detection via `ffmpeg silencedetect`, audio stream presence check, energy segment estimation.
+- Added shot classification (`shotClassification.ts`): classifies scenes into fast_cut/close_up/medium/wide_static/motion based on duration and motion heuristics.
+- Added highlight scoring (`highlightDetection.ts`): 4-factor weighted scoring (motion intensity 35%, audio presence 25%, visual variety 25%, position bonus 15%).
+- Added segment recommendation (`segmentRecommendation.ts`): maps scenes to suitable slot phases with reasoned explanations; hook candidates sorted first.
+- Extended `AnalyzeSampleInput` with audio/shotClassifications/highlights/recommendations; `analyzeVideo()` runs full pipeline.
+- Mock provider `pickStructure()` enriches `explainabilityNotes` with real analysis data.
+- Analysis tests +12 (silence, classification, highlights, recommendations).
+- All checks green: lint, typecheck, test (57 cases across 4 packages), test:contracts, build.

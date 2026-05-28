@@ -17,6 +17,7 @@ Goal: implement the H5 full-stack scaffold for the viral short-video structure t
 - [complete] Remotion rendering pipeline: `packages/renderer` with timeline compositions, `renderTimeline()` SSR, and `POST /api/render/stream` SSE endpoint.
 - [complete] Multi-version generation: mock provider script templates (balanced/fast/emotional), subtitleDensity-driven packaging, OpenAI prompt guidance.
 - [complete] Human-adjustable endpoint: `POST /api/generate/adjust` supports hookStyle, endingExpression, packagingStyle, pacing, sellingPointOrder adjustments.
+- [complete] Material analysis enhancement: audio silence detection, shot classification (5 types), highlight scoring (4-factor), segment-to-slot phase recommendation; integrated into analyze-sample flow.
 
 ## Current Decisions
 

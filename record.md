@@ -34,3 +34,14 @@
 - Added `POST /api/generate/adjust` endpoint with five adjustment dimensions (hookStyle, endingExpression, packagingStyle, pacing, sellingPointOrder).
 - Extended `AiProvider` interface with optional `adjustPlan()`; implemented in both mock and OpenAI-compatible providers.
 - Added `AdjustPlanInput`, `Adjustments` types and `adjustBodySchema` Fastify JSON Schema.
+
+## 2026-05-28 (continued — material analysis)
+
+- Added audio analysis (`audioAnalysis.ts`): silence detection via `ffmpeg silencedetect`, audio stream presence check, energy segment estimation.
+- Added shot classification (`shotClassification.ts`): classifies scenes into fast_cut/close_up/medium/wide_static/motion based on duration and motion score.
+- Added highlight scoring (`highlightDetection.ts`): scores scenes 0-1 using motion intensity, audio presence, visual variety, and position bonus; integrates audio analysis data when available.
+- Added segment recommendation (`segmentRecommendation.ts`): maps scenes to suitable slot phases (hook/setup/development/proof/transition/cta) with reasoned explanations; sorts hook candidates first.
+- Extended `AnalyzeSampleInput` with `audio`, `shotClassifications`, `highlights`, `recommendations` fields.
+- Updated `analyzeVideo()` to run full analysis pipeline (ffprobe + scene detection + audio + classification + highlights + recommendations).
+- Mock provider `pickStructure()` enriches `explainabilityNotes` with real analysis data (shot counts, audio info, highlights, recommendations).
+- Analysis tests +12 (silence, classification, highlights, recommendations).

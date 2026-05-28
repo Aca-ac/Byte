@@ -9,6 +9,12 @@ import type {
   VideoMetadata,
   ViralStructure,
 } from "@bod/shared";
+import type {
+  AudioAnalysisResult,
+  HighlightScore,
+  SegmentRecommendation,
+  ShotClassification,
+} from "../analysis/types";
 
 export interface AnalyzeSampleInput {
   sampleName: string;
@@ -16,6 +22,10 @@ export interface AnalyzeSampleInput {
   durationSeconds?: number;
   videoMetadata?: VideoMetadata;
   sceneBoundaries?: SceneBoundary[];
+  audio?: AudioAnalysisResult;
+  shotClassifications?: ShotClassification[];
+  highlights?: HighlightScore[];
+  recommendations?: SegmentRecommendation[];
 }
 
 export interface GeneratePlanInput {
