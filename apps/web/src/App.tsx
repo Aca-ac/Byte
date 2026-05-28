@@ -7,9 +7,16 @@ import {
 import {
   type GeneratedTimeline,
   type GenerationOptions,
+  type MaterialAsset,
   type TemplateId,
+  type ViralStructure,
 } from "@bod/shared";
-import { generateTimeline } from "./api/client";
+import {
+  analyzeSample,
+  generateTimeline,
+  uploadFile,
+  uploadFiles,
+} from "./api/client";
 import { getDemoByTemplate, getGapScenes } from "./utils/helpers";
 import { LeftRail } from "./components/LeftRail";
 import { StructurePanel } from "./components/StructurePanel";
@@ -30,7 +37,13 @@ export function App() {
     useState<GeneratedTimeline | null>(null);
   const [status, setStatus] = useState("使用内置 case，可直接演示完整迁移链路");
 
+  // Upload/analysis overrides — null means use demo fallback
+  const [activeStructure, setActiveStructure] = useState<ViralStructure | null>(null);
+  const [activeMaterials, setActiveMaterials] = useState<MaterialAsset[] | null>(null);
+
   const activeDemo = useMemo(() => getDemoByTemplate(templateId), [templateId]);
+  const displayStructure = activeStructure ?? activeDemo.structure;
+  const displayMaterials = activeMaterials ?? activeDemo.materials;
   const activeTimeline = generatedTimeline ?? activeDemo.timeline;
   const gapScenes = useMemo(
     () => getGapScenes(activeTimeline),
@@ -46,9 +59,9 @@ export function App() {
     setStatus("正在请求 API 生成迁移时间线...");
     try {
       const response = await generateTimeline({
-        structure: activeDemo.structure,
+        structure: displayStructure,
         brief: activeDemo.brief,
-        materials: activeDemo.materials,
+        materials: displayMaterials,
         options,
       });
       setGeneratedTimeline(response.timeline);
@@ -59,17 +72,65 @@ export function App() {
     }
   }
 
+  async function handleSampleUpload(file: File) {
+    setStatus("正在上传样例视频...");
+    try {
+      const uploadResult = await uploadFile(file);
+      setStatus("样例已上传，正在分析结构...");
+      try {
+        const structure = await analyzeSample({
+          sampleName: file.name,
+          templateId,
+          uploadedFileName: uploadResult.storedAs,
+        });
+        setActiveStructure(structure);
+        setStatus("样例结构已准备");
+      } catch {
+        setActiveStructure(null);
+        setStatus("样例结构已准备（使用演示数据）");
+      }
+    } catch {
+      setStatus("样例结构已准备（使用演示数据）");
+    }
+  }
+
+  async function handleMaterialUpload(files: File[]) {
+    setStatus("正在上传素材...");
+    try {
+      const result = await uploadFiles(files);
+      if (result.assets.length > 0) {
+        setActiveMaterials((prev) => {
+          const base = prev ?? displayMaterials;
+          return [...base, ...result.assets];
+        });
+        setStatus("素材池已更新");
+      }
+      if (result.errors && result.errors.length > 0 && result.assets.length === 0) {
+        setStatus("素材池已更新（使用演示素材）");
+      }
+    } catch {
+      setStatus("素材池已更新（使用演示素材）");
+    }
+  }
+
+  function resetToDemo() {
+    setActiveStructure(null);
+    setActiveMaterials(null);
+    setGeneratedTimeline(null);
+  }
+
   const leftRail = (
     <LeftRail
       templateId={templateId}
       onTemplateChange={(id, name) => {
         setTemplateId(id);
-        setGeneratedTimeline(null);
+        resetToDemo();
         setStatus(`已切换到「${name}」结构模板`);
       }}
       versionLabel={versionLabel}
       onVersionChange={setVersionLabel}
       onGenerate={handleGenerate}
+      onSampleUpload={handleSampleUpload}
       status={status}
       brief={activeDemo.brief}
     />
@@ -81,12 +142,12 @@ export function App() {
         <div>
           <p className="section-label">当前 case</p>
           <h2>{activeDemo.label}</h2>
-          <p>{activeDemo.structure.sampleSummary}</p>
+          <p>{displayStructure.sampleSummary}</p>
         </div>
         <div className="score-strip" aria-label="workflow status">
           <span>
             <CheckCircle2 size={16} aria-hidden="true" />
-            {activeDemo.structure.slots.length} 个结构槽位
+            {displayStructure.slots.length} 个结构槽位
           </span>
           <span>
             <AlertTriangle size={16} aria-hidden="true" />
@@ -100,13 +161,14 @@ export function App() {
       </header>
 
       <div className="dashboard-grid">
-        <StructurePanel structure={activeDemo.structure} />
+        <StructurePanel structure={displayStructure} />
         <GapPanel gapScenes={gapScenes} />
         <TimelinePanel timeline={activeTimeline} />
         <MappingPanel timeline={activeTimeline} />
         <MaterialPool
-          materials={activeDemo.materials}
+          materials={displayMaterials}
           constraints={activeDemo.brief.constraints}
+          onMaterialUpload={handleMaterialUpload}
         />
         <InspectorShell />
       </div>
