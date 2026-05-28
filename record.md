@@ -10,3 +10,9 @@
 - Added OpenAI-compatible provider abstraction plus deterministic mock provider.
 - Added React H5 workbench for sample input, template switching, material gaps, structure mapping, and timeline visualization.
 - Added harness docs, GitHub templates, CI, and required local verification scripts.
+
+## 2026-05-28
+
+- Added Fastify JSON Schema validation (`apps/api/src/schemas/jsonSchemas.ts`) for all POST endpoints, replacing bare `as` casts.
+- Added unified `setErrorHandler` distinguishing Fastify validation, Zod, and unexpected errors with consistent `{ error, code, details }` shape.
+- Expanded API integration tests from 3 to 17 cases covering all endpoints, happy paths, and validation error paths.

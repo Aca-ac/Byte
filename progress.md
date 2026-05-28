@@ -12,3 +12,10 @@
 - Verified local API and web dev servers: `/health` returned mock provider and web root returned HTTP 200.
 - Captured desktop and mobile Playwright screenshots for visual QA, then removed temporary QA artifacts.
 - Final checks passed: lint, typecheck, test, test:contracts, build, and format:check.
+
+## 2026-05-28
+
+- Added Fastify JSON Schema validation for `/api/analyze-sample` and `/api/generate` request bodies, replacing unsafe type casts.
+- Unified error handler: Fastify validation → `VALIDATION_ERROR`, Zod → `ZOD_VALIDATION_ERROR`, business → `BAD_REQUEST`, server → `INTERNAL_ERROR`.
+- Expanded API integration tests to 17 cases (health, templates, analyze-sample happy/error, generate happy/error/variants).
+- All checks green: lint, typecheck, test (21 cases across 3 packages).

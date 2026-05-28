@@ -9,6 +9,7 @@ Goal: implement the H5 full-stack scaffold for the viral short-video structure t
 - [complete] Implement Fastify API with mock and OpenAI-compatible providers.
 - [complete] Implement React H5 workspace for structure extraction, gap visualization, and timeline drafts.
 - [complete] Add harness docs, CI checks, and final verification.
+- [in_progress] Backend hardening: Fastify JSON Schema validation, unified error handling, comprehensive API tests.
 
 ## Current Decisions
 

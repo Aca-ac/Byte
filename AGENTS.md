@@ -47,6 +47,7 @@ Issues labeled `needs-human-decision` are not implementation-ready. Do not start
 
 - TypeScript strict mode must stay on.
 - Validate external/model data with Zod before use.
+- Use Fastify JSON Schema (`schema: { body }`) on POST routes for structural validation; Zod handles nested object constraints inside handlers.
 - Prefer small focused files and explicit imports.
 - Do not commit `.env`, uploaded videos, generated media, logs, or temporary assets.
 - Keep UI as a real workbench. Do not replace the app with a marketing landing page.
