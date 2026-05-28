@@ -24,11 +24,13 @@
 - Enhanced `POST /api/analyze-sample` to accept `uploadedFileName` and run real video analysis before delegating to the provider.
 - Added optional `filePath` to `MaterialAssetSchema`; upload routes now return file paths.
 - Created `packages/renderer` with Remotion timeline compositions and `renderTimeline()` SSR function.
-- Added `POST /api/render/stream` SSE endpoint for video rendering.
+- Added `POST /api/render/stream` SSE endpoint for video rendering (P1 — interface reserved, full rendering pending issue #8).
 - Updated CI to install ffmpeg and build the renderer package.
 
 ## 2026-05-28 (continued)
 
+- Added cross-platform agent constraints for Node, CLI, script, upload, and media-processing work across Windows, macOS, and Linux CI.
+- Updated the root typecheck script to build `@bod/shared` before checking dependent apps in clean CI environments.
 - Added version-differentiated script generation in mock provider: three style templates (balanced/fast/emotional) keyed by `versionLabel` and `pacing`, with `versionLabel` taking priority over `pacing` when both are specified.
 - Added `subtitleDensity`-driven packaging filtering: `high` ensures subtitle items present, `low` strips subtitle keywords.
 - Added `POST /api/generate/adjust` endpoint with five adjustment dimensions (hookStyle, endingExpression, packagingStyle, pacing, sellingPointOrder).

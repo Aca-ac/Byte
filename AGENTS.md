@@ -58,6 +58,8 @@ Issues labeled `needs-human-decision` are not implementation-ready. Do not start
 - Prefer small focused files and explicit imports.
 - Do not commit `.env`, uploaded videos, generated media, logs, or temporary assets.
 - Keep UI as a real workbench. Do not replace the app with a marketing landing page.
+- Keep Node, CLI, script, and media-processing code cross-platform across Windows, macOS, and Linux CI.
+- Do not hardcode OS-specific shell paths such as `/dev/null`; use Node APIs, `path`/`os` helpers, or small platform helpers when behavior differs by OS.
 - Update `record.md` after meaningful batches.
 
 ## Verification
@@ -71,3 +73,5 @@ corepack pnpm test
 corepack pnpm test:contracts
 corepack pnpm build
 ```
+
+When touching file paths, subprocesses, uploads, media analysis, or scripts, explicitly check for Windows/macOS/Linux assumptions before opening a PR.
