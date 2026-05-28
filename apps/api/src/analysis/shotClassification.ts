@@ -45,7 +45,7 @@ function estimateBrightness(
 
   // Simulate a realistic brightness curve: darker start, brighter middle, darker end
   const base = 160 + Math.sin(position * Math.PI) * 40;
-  return Math.round(base + (Math.random() - 0.5) * 30);
+  return Math.round(base);
 }
 
 export function classifyShots(

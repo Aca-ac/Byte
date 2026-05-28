@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
-import type { AudioAnalysisResult, SilenceSegment } from "./types";
+import { type AudioAnalysisResult, type SilenceSegment } from "./types";
+
+const NULL_DEVICE = process.platform === "win32" ? "NUL" : "/dev/null";
 
 function execFileAsync(
   cmd: string,
@@ -74,7 +76,7 @@ export async function detectSilence(
       "-af", "silencedetect=noise=-30dB:d=0.5",
       "-vn",
       "-f", "null",
-      "/dev/null",
+      NULL_DEVICE,
     ]);
     const silenceSegments = parseSilenceOutput(stderr);
     return {
@@ -105,14 +107,14 @@ function estimateEnergySegments(
       segments.push({
         startSeconds: Math.round(cursor * 100) / 100,
         endSeconds: Math.round(s.startSeconds * 100) / 100,
-        rms: 0.6 + Math.random() * 0.2, // placeholder: non-silence ≈ higher energy
+        rms: 0.7,
       });
     }
     cursor = s.endSeconds;
     segments.push({
       startSeconds: Math.round(s.startSeconds * 100) / 100,
       endSeconds: Math.round(s.endSeconds * 100) / 100,
-      rms: 0.02 + Math.random() * 0.05, // silence ≈ low energy
+      rms: 0.045,
     });
   }
 

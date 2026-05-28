@@ -1,7 +1,9 @@
 import { execFile } from "node:child_process";
 import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { SceneBoundary, KeyframeInfo } from "./types";
+import { type SceneBoundary, type KeyframeInfo } from "./types";
+
+const NULL_DEVICE = process.platform === "win32" ? "NUL" : "/dev/null";
 
 function execFileAsync(
   cmd: string,
@@ -36,7 +38,7 @@ export async function detectSceneBoundaries(
       "vfr",
       "-f",
       "null",
-      "/dev/null",
+      NULL_DEVICE,
     ]);
     return parseSceneTimestamps(stderr);
   } catch (error) {
