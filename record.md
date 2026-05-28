@@ -20,3 +20,9 @@
 - Added retry with exponential backoff and configurable timeout to OpenAI-compatible provider.
 - Added `generatePlanStream` async generator to provider interface with SSE endpoint (`POST /api/generate/stream`).
 - Added file upload endpoints (`POST /api/upload`, `POST /api/upload/batch`) with MIME type validation via `@fastify/multipart`.
+- Added FFmpeg video analysis module (`apps/api/src/analysis/`): ffprobe metadata, scene detection, keyframe extraction.
+- Enhanced `POST /api/analyze-sample` to accept `uploadedFileName` and run real video analysis before delegating to the provider.
+- Added optional `filePath` to `MaterialAssetSchema`; upload routes now return file paths.
+- Created `packages/renderer` with Remotion timeline compositions and `renderTimeline()` SSR function.
+- Added `POST /api/render/stream` SSE endpoint for video rendering.
+- Updated CI to install ffmpeg and build the renderer package.

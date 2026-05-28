@@ -48,6 +48,21 @@ describe("HTTP API", () => {
   });
 
   afterAll(async () => {
+    // Clean up test-created fake upload files (16-byte stubs from multipart mock)
+    const { readdir, stat, unlink } = await import("node:fs/promises");
+    const { join } = await import("node:path");
+    try {
+      const uploadDir = join(process.cwd(), "uploads");
+      const files = await readdir(uploadDir);
+      for (const file of files) {
+        const fileStat = await stat(join(uploadDir, file));
+        if (fileStat.size <= 20) {
+          await unlink(join(uploadDir, file));
+        }
+      }
+    } catch {
+      // directory may not exist
+    }
     await app.close();
   });
 

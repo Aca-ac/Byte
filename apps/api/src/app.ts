@@ -1,22 +1,32 @@
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import cors from "@fastify/cors";
 import fastifyMultipart from "@fastify/multipart";
 import Fastify, { type FastifyError } from "fastify";
 import {
   ContentBriefSchema,
+  GeneratedTimelineSchema,
   GenerationOptionsSchema,
   MaterialAssetSchema,
   structureTemplates,
   TemplateIdSchema,
   ViralStructureSchema,
 } from "@bod/shared";
+import type { SceneBoundary, VideoMetadata } from "@bod/shared";
+import { renderTimeline } from "@bod/renderer";
 import { ZodError } from "zod";
+import { analyzeVideo } from "./analysis";
 import { analyzeSample, generatePlan } from "./pipeline/generate";
 import { createAiProvider, type AiProviderMode } from "./providers";
 import { uploadRoutes } from "./routes/upload";
 import {
   analyzeSampleBodySchema,
   generateBodySchema,
+  renderStreamBodySchema,
 } from "./schemas/jsonSchemas";
+
+const UPLOAD_DIR = join(process.cwd(), "uploads");
+const RENDER_DIR = join(process.cwd(), "renders");
 
 // ---- unified error response ------------------------------------------------
 
@@ -108,16 +118,30 @@ export function createApp(options: CreateAppOptions = {}) {
     "/api/analyze-sample",
     { schema: { body: analyzeSampleBodySchema } },
     async (request) => {
-      const { sampleName, templateId, durationSeconds } = request.body as {
-        sampleName: string;
-        templateId: string;
-        durationSeconds?: number;
-      };
+      const { sampleName, templateId, durationSeconds, uploadedFileName } =
+        request.body as {
+          sampleName: string;
+          templateId: string;
+          durationSeconds?: number;
+          uploadedFileName?: string;
+        };
+
+      let videoMetadata: VideoMetadata | undefined;
+      let sceneBoundaries: SceneBoundary[] | undefined;
+
+      if (uploadedFileName) {
+        const filePath = join(UPLOAD_DIR, uploadedFileName);
+        const analysis = await analyzeVideo(filePath);
+        videoMetadata = analysis.metadata;
+        sceneBoundaries = analysis.scenes;
+      }
 
       return analyzeSample(provider, {
         sampleName,
         templateId: TemplateIdSchema.parse(templateId),
-        durationSeconds,
+        durationSeconds: durationSeconds ?? videoMetadata?.durationSeconds,
+        videoMetadata,
+        sceneBoundaries,
       });
     },
   );
@@ -201,6 +225,69 @@ export function createApp(options: CreateAppOptions = {}) {
           type: "error",
           payload:
             error instanceof Error ? error.message : "Stream error",
+        });
+      }
+
+      reply.raw.end();
+    },
+  );
+
+  // ---- rendering ----------------------------------------------------------
+
+  app.post(
+    "/api/render/stream",
+    { schema: { body: renderStreamBodySchema } },
+    async (request, reply) => {
+      const body = request.body as { timeline: unknown };
+
+      let timeline;
+      try {
+        timeline = GeneratedTimelineSchema.parse(body.timeline);
+      } catch (error) {
+        if (error instanceof ZodError) {
+          return reply.status(400).send(formatZodError(error));
+        }
+        throw error;
+      }
+
+      await mkdir(RENDER_DIR, { recursive: true });
+
+      const outputPath = join(
+        RENDER_DIR,
+        `render-${timeline.id}-${Date.now()}.mp4`,
+      );
+
+      reply.raw.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+      });
+
+      const send = (chunk: unknown) => {
+        reply.raw.write(`data: ${JSON.stringify(chunk)}\n\n`);
+      };
+
+      try {
+        send({ type: "start", timelineId: timeline.id });
+
+        const result = await renderTimeline({
+          timeline,
+          outputPath,
+          onProgress: (percent: number) => {
+            send({ type: "progress", percent });
+          },
+        });
+
+        send({
+          type: "done",
+          outputPath: result.outputPath,
+          durationSeconds: result.durationSeconds,
+        });
+      } catch (error) {
+        send({
+          type: "error",
+          payload:
+            error instanceof Error ? error.message : "Render failed",
         });
       }
 

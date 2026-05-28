@@ -13,6 +13,8 @@ Goal: implement the H5 full-stack scaffold for the viral short-video structure t
 - [complete] Mock provider enhancement: semantic material ranking, context-aware gap strategy, duration scaling, phase scripts.
 - [complete] OpenAI-compatible provider hardening: retry with exponential backoff, AbortController timeout, SSE streaming.
 - [complete] File upload endpoints: single and batch upload with MIME validation via @fastify/multipart.
+- [complete] FFmpeg video analysis: ffprobe metadata extraction, scene boundary detection, keyframe extraction; integrated into analyze-sample flow.
+- [complete] Remotion rendering pipeline: `packages/renderer` with timeline compositions, `renderTimeline()` SSR, and `POST /api/render/stream` SSE endpoint.
 
 ## Current Decisions
 

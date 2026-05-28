@@ -10,6 +10,9 @@ The protocol lives in `packages/shared/src/schemas.ts` and is the contract betwe
 - `MaterialAsset`: user-provided text, image, video, or audio asset.
 - `GapReport`: slot coverage score, missing slots, reusable assets, and recommended gap handling.
 - `GeneratedTimeline`: scenes mapped back to source slots, with script, visual direction, asset use, and packaging.
+- `TimelineScene`: a single scene in the timeline with start/duration, script, visual direction, material references, packaging tags, and optional gap strategy.
+- `VideoMetadata`: ffprobe-derived metadata (duration, resolution, FPS, codec, format).
+- `SceneBoundary`: detected shot boundary with scene index and time range.
 
 ## Invariants
 

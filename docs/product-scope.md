@@ -17,7 +17,7 @@ The first version must produce:
 - packaging suggestions;
 - before/after mapping that judges can inspect.
 
-The first version does not need to render a final video file. Rendered demo video can be added later through Remotion and FFmpeg after the timeline protocol stabilizes.
+Remotion rendering is supported via `packages/renderer`: `POST /api/render/stream` turns a `GeneratedTimeline` into an MP4 video file. The rendering pipeline uses `<Sequence>` to position scenes with spring animations and styled overlays.
 
 ## Supported Content Templates
 
@@ -29,7 +29,7 @@ Each template uses the same shared schema. Only slot rules, tone, and prompt wor
 
 ## Non-Goals For MVP
 
-- No claim of full video semantic understanding from raw video alone.
+- No claim of full video semantic understanding from raw video alone (FFmpeg provides metadata and scene boundaries, not semantic content analysis).
 - No claim of RAG unless a retriever, indexed knowledge base, and citation flow are implemented.
 - No claim of multi-agent execution unless independent agents and coordination state are implemented.
 - No secret keys or private material committed to the repository.

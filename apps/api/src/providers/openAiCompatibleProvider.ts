@@ -237,13 +237,35 @@ export function createOpenAiCompatibleProvider(
     name: "openai-compatible",
 
     async analyzeSample(input: AnalyzeSampleInput) {
-      const prompt = [
+      const lines = [
         "Analyze this sample video metadata and return a ViralStructure JSON object.",
         `sampleName: ${input.sampleName}`,
         `templateId: ${input.templateId}`,
         `durationSeconds: ${input.durationSeconds ?? "unknown"}`,
+      ];
+
+      if (input.videoMetadata) {
+        const m = input.videoMetadata;
+        lines.push(
+          `Video probe data:`,
+          `- Duration: ${m.durationSeconds}s`,
+          `- Resolution: ${m.width}x${m.height}`,
+          `- FPS: ${m.fps}`,
+          `- Codec: ${m.codec}`,
+          `- Format: ${m.format}`,
+        );
+        if (input.sceneBoundaries && input.sceneBoundaries.length > 0) {
+          lines.push(
+            `Detected ${input.sceneBoundaries.length} scene boundaries at timestamps: ${input.sceneBoundaries.map((s) => `${s.startTimeSeconds}s-${s.endTimeSeconds}s`).join(", ")}`,
+          );
+        }
+      }
+
+      lines.push(
         "Required fields: id, title, templateId, sourceVideoName, sampleSummary, durationSeconds, slots, pacing, style, explainabilityNotes.",
-      ].join("\n");
+      );
+
+      const prompt = lines.join("\n");
 
       return ViralStructureSchema.parse(
         await requestJson(config, config.visionModel, prompt),

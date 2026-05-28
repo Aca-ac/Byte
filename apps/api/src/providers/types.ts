@@ -4,7 +4,9 @@ import type {
   GeneratedTimeline,
   GenerationOptions,
   MaterialAsset,
+  SceneBoundary,
   TemplateId,
+  VideoMetadata,
   ViralStructure,
 } from "@bod/shared";
 
@@ -12,6 +14,8 @@ export interface AnalyzeSampleInput {
   sampleName: string;
   templateId: TemplateId;
   durationSeconds?: number;
+  videoMetadata?: VideoMetadata;
+  sceneBoundaries?: SceneBoundary[];
 }
 
 export interface GeneratePlanInput {

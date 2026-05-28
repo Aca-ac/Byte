@@ -66,6 +66,23 @@ export const MaterialAssetSchema = z.object({
   tags: z.array(z.string().min(1)),
   usableForSlotIds: z.array(z.string().min(1)).default([]),
   strength: z.number().min(0).max(1),
+  filePath: z.string().optional(),
+});
+
+export const VideoMetadataSchema = z.object({
+  durationSeconds: z.number().positive(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  fps: z.number().positive(),
+  codec: z.string().min(1),
+  bitrate: z.number().int().positive().optional(),
+  format: z.string().min(1),
+});
+
+export const SceneBoundarySchema = z.object({
+  sceneIndex: z.number().int().min(0),
+  startTimeSeconds: z.number().min(0),
+  endTimeSeconds: z.number().positive(),
 });
 
 export const GapReportSchema = z.object({
@@ -141,5 +158,8 @@ export type ViralStructure = z.infer<typeof ViralStructureSchema>;
 export type ContentBrief = z.infer<typeof ContentBriefSchema>;
 export type MaterialAsset = z.infer<typeof MaterialAssetSchema>;
 export type GapReport = z.infer<typeof GapReportSchema>;
+export type TimelineScene = z.infer<typeof TimelineSceneSchema>;
 export type GeneratedTimeline = z.infer<typeof GeneratedTimelineSchema>;
 export type GenerationOptions = z.infer<typeof GenerationOptionsSchema>;
+export type VideoMetadata = z.infer<typeof VideoMetadataSchema>;
+export type SceneBoundary = z.infer<typeof SceneBoundarySchema>;

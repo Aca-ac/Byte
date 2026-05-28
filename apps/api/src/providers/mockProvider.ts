@@ -24,9 +24,15 @@ function pickStructure(input: AnalyzeSampleInput): ViralStructure {
     demoCases.find((item) => item.structure.templateId === input.templateId) ??
     demoCases[0];
 
+  const effectiveDuration =
+    input.durationSeconds ??
+    input.videoMetadata?.durationSeconds ??
+    fixture.structure.durationSeconds;
+
   const durationRatio =
-    input.durationSeconds != null && fixture.structure.durationSeconds > 0
-      ? input.durationSeconds / fixture.structure.durationSeconds
+    effectiveDuration !== fixture.structure.durationSeconds &&
+    fixture.structure.durationSeconds > 0
+      ? effectiveDuration / fixture.structure.durationSeconds
       : 1;
 
   const scaledSlots = fixture.structure.slots.map((slot) => ({
@@ -48,9 +54,7 @@ function pickStructure(input: AnalyzeSampleInput): ViralStructure {
     ...fixture.structure,
     id: `structure-${input.templateId}-${Date.now()}`,
     sourceVideoName: input.sampleName,
-    durationSeconds:
-      input.durationSeconds ??
-      Math.round(fixture.structure.durationSeconds * durationRatio),
+    durationSeconds: effectiveDuration,
     slots: scaledSlots,
     pacing: {
       ...fixture.structure.pacing,

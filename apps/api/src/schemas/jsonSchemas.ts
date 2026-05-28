@@ -27,6 +27,7 @@ export const analyzeSampleBodySchema = {
     sampleName: { type: "string", minLength: 1 },
     templateId: { type: "string", enum: [...TEMPLATE_IDS] },
     durationSeconds: { type: "number", minimum: 0 },
+    uploadedFileName: { type: "string" },
   },
 } as const;
 
@@ -203,6 +204,67 @@ export const generateBodySchema = {
           enum: [...SUBTITLE_DENSITY_VALUES],
         },
         versionLabel: { type: "string", minLength: 1 },
+      },
+    },
+  },
+} as const;
+
+/** JSON Schema for POST /api/render/stream */
+export const renderStreamBodySchema = {
+  type: "object",
+  required: ["timeline"],
+  additionalProperties: false,
+  properties: {
+    timeline: {
+      type: "object",
+      required: ["id", "title", "totalDurationSeconds", "scenes"],
+      additionalProperties: false,
+      properties: {
+        id: { type: "string", minLength: 1 },
+        title: { type: "string", minLength: 2 },
+        totalDurationSeconds: { type: "number", exclusiveMinimum: 0 },
+        scenes: {
+          type: "array",
+          minItems: 1,
+          items: {
+            type: "object",
+            required: ["id", "startSeconds", "durationSeconds", "title", "script", "visualDirection", "sourceSlotIds", "packaging"],
+            additionalProperties: false,
+            properties: {
+              id: { type: "string", minLength: 1 },
+              startSeconds: { type: "number", minimum: 0 },
+              durationSeconds: { type: "number", exclusiveMinimum: 0 },
+              title: { type: "string", minLength: 1 },
+              script: { type: "string", minLength: 2 },
+              visualDirection: { type: "string", minLength: 2 },
+              sourceSlotIds: {
+                type: "array",
+                minItems: 1,
+                items: { type: "string", minLength: 1 },
+              },
+              materialAssetIds: {
+                type: "array",
+                items: { type: "string", minLength: 1 },
+              },
+              packaging: {
+                type: "array",
+                items: { type: "string", minLength: 1 },
+              },
+              gapHandledBy: {
+                type: "string",
+                enum: ["direct_asset", "reorder", "copywriting", "packaging", "aigc", "reuse"],
+              },
+            },
+          },
+        },
+        packagingSummary: {
+          type: "array",
+          items: { type: "string", minLength: 1 },
+        },
+        validationNotes: {
+          type: "array",
+          items: { type: "string", minLength: 1 },
+        },
       },
     },
   },

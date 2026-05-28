@@ -10,7 +10,7 @@ H5 full-stack scaffold for the ByteDance AI full-stack/vibe coding challenge: a 
 - Script, storyboard, timeline, packaging suggestions, and before/after mapping.
 - OpenAI-compatible API provider with deterministic mock fallback.
 
-This MVP does not claim full video understanding, multi-agent execution, RAG, or final rendered video export. Remotion/FFmpeg rendering can be added after the timeline protocol is stable.
+Video rendering is supported via a Remotion pipeline (`packages/renderer`) that turns timeline JSON into MP4 video. FFmpeg-based video analysis (`apps/api/src/analysis/`) provides real metadata and scene detection for uploaded videos.
 
 ## Stack
 
@@ -19,6 +19,11 @@ This MVP does not claim full video understanding, multi-agent execution, RAG, or
 - API: Node.js, Fastify, TypeScript.
 - Shared protocol: Zod schemas and typed fixtures.
 - Tests: Vitest, Testing Library, contract tests.
+
+## Prerequisites
+
+- Node.js 24+, pnpm (via corepack)
+- `ffmpeg` and `ffprobe` on PATH (for video analysis and Remotion rendering)
 
 ## Quick Start
 
@@ -44,8 +49,9 @@ Set `AI_PROVIDER=mock` for stable demos. Set `AI_PROVIDER=openai-compatible` plu
 ## Repo Layout
 
 - `apps/web`: H5 workflow and visualization.
-- `apps/api`: Fastify API, provider adapters, generation pipeline.
+- `apps/api`: Fastify API, provider adapters, generation pipeline, video analysis.
 - `packages/shared`: Zod contracts, template metadata, demo fixtures.
+- `packages/renderer`: Remotion compositions and server-side rendering pipeline.
 - `docs/source`: Original contest materials.
 - `docs/harness`: collaboration and task execution controls.
 

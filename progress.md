@@ -24,3 +24,13 @@
 - Added `POST /api/generate/stream` SSE endpoint; both mock and OpenAI providers implement `generatePlanStream`.
 - Added `POST /api/upload` and `POST /api/upload/batch` endpoints with MIME validation, saving to `uploads/`.
 - All checks green: lint, typecheck, test (30 cases across 3 packages).
+
+## 2026-05-28 (continued)
+
+- Added FFmpeg video analysis module: ffprobe metadata extraction, scene boundary detection, keyframe extraction at configurable intervals.
+- Enhanced `POST /api/analyze-sample` to accept `uploadedFileName` and run real video analysis, feeding results into both mock and OpenAI-compatible providers.
+- Added `filePath` to `MaterialAssetSchema` and upload route responses, bridging upload ↔ analysis ↔ rendering.
+- Created `packages/renderer` with Remotion compositions: `TimelineComposition` using `<Sequence>`, three scene types (TextOverlay, ImageCard, TitleCard), `renderTimeline()` with bundle caching, and CLI script.
+- Added `POST /api/render/stream` SSE endpoint that streams render progress and outputs MP4 files to `renders/`.
+- Updated CI to install ffmpeg and build renderer before typecheck.
+- All checks green: lint, typecheck, test (43 cases across 4 packages), test:contracts, build.
