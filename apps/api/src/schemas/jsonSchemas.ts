@@ -269,3 +269,30 @@ export const renderStreamBodySchema = {
     },
   },
 } as const;
+
+/** JSON Schema for POST /api/generate/adjust */
+export const adjustBodySchema = {
+  type: "object",
+  required: ["structure", "brief", "adjustments"],
+  additionalProperties: false,
+  properties: {
+    structure: generateBodySchema.properties.structure,
+    brief: generateBodySchema.properties.brief,
+    materials: generateBodySchema.properties.materials,
+    options: generateBodySchema.properties.options,
+    adjustments: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        hookStyle: { type: "string", minLength: 1 },
+        sellingPointOrder: {
+          type: "array",
+          items: { type: "string", minLength: 1 },
+        },
+        packagingStyle: { type: "string", minLength: 1 },
+        pacing: { type: "string", enum: [...PACING_VALUES] },
+        endingExpression: { type: "string", minLength: 1 },
+      },
+    },
+  },
+} as const;

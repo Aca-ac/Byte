@@ -20,6 +20,7 @@ import { analyzeSample, generatePlan } from "./pipeline/generate";
 import { createAiProvider, type AiProviderMode } from "./providers";
 import { uploadRoutes } from "./routes/upload";
 import {
+  adjustBodySchema,
   analyzeSampleBodySchema,
   generateBodySchema,
   renderStreamBodySchema,
@@ -229,6 +230,53 @@ export function createApp(options: CreateAppOptions = {}) {
       }
 
       reply.raw.end();
+    },
+  );
+
+  // ---- adjust ------------------------------------------------------------
+
+  app.post(
+    "/api/generate/adjust",
+    { schema: { body: adjustBodySchema } },
+    async (request, reply) => {
+      if (!provider.adjustPlan) {
+        return reply.status(501).send({
+          error: "Adjust not supported by current provider",
+          code: "NOT_IMPLEMENTED",
+        } satisfies ErrorResponse);
+      }
+
+      const body = request.body as {
+        structure: unknown;
+        brief: unknown;
+        materials?: unknown[];
+        options?: unknown;
+        adjustments: Record<string, unknown>;
+      };
+
+      try {
+        const result = await provider.adjustPlan({
+          structure: ViralStructureSchema.parse(body.structure),
+          brief: ContentBriefSchema.parse(body.brief),
+          materials: Array.isArray(body.materials)
+            ? body.materials.map((m) => MaterialAssetSchema.parse(m))
+            : [],
+          options: GenerationOptionsSchema.parse(body.options ?? {}),
+          adjustments: body.adjustments as {
+            hookStyle?: string;
+            sellingPointOrder?: string[];
+            packagingStyle?: string;
+            pacing?: "slow" | "balanced" | "fast";
+            endingExpression?: string;
+          },
+        });
+        return result;
+      } catch (error) {
+        if (error instanceof ZodError) {
+          return reply.status(400).send(formatZodError(error));
+        }
+        throw error;
+      }
     },
   );
 

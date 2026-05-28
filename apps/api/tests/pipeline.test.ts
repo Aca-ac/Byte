@@ -110,4 +110,215 @@ describe("AI creation pipeline", () => {
     );
     expect(scriptContainsBrief || hookScene.script.length > 10).toBe(true);
   });
+
+  // ---- version differentiation -------------------------------------------
+
+  it("produces different script styles per version label", async () => {
+    const demoCase = demoCases[0];
+
+    const balanced = await generatePlan(provider, {
+      structure: demoCase.structure,
+      brief: demoCase.brief,
+      materials: demoCase.materials,
+      options: { pacing: "balanced", subtitleDensity: "medium", versionLabel: "稳态展示版" },
+    });
+
+    const fast = await generatePlan(provider, {
+      structure: demoCase.structure,
+      brief: demoCase.brief,
+      materials: demoCase.materials,
+      options: { pacing: "fast", subtitleDensity: "medium", versionLabel: "高节奏版" },
+    });
+
+    const emotional = await generatePlan(provider, {
+      structure: demoCase.structure,
+      brief: demoCase.brief,
+      materials: demoCase.materials,
+      options: { pacing: "balanced", subtitleDensity: "low", versionLabel: "高共鸣版" },
+    });
+
+    // all three produce valid timelines
+    expect(balanced.timeline.scenes.length).toBeGreaterThan(0);
+    expect(fast.timeline.scenes.length).toBeGreaterThan(0);
+    expect(emotional.timeline.scenes.length).toBeGreaterThan(0);
+
+    // fast pacing should produce shorter total duration than slow
+    expect(fast.timeline.totalDurationSeconds).toBeLessThan(
+      emotional.timeline.totalDurationSeconds,
+    );
+
+    // different version labels should produce different hook scripts
+    const hooks = [
+      balanced.timeline.scenes[0].script,
+      fast.timeline.scenes[0].script,
+      emotional.timeline.scenes[0].script,
+    ];
+    const uniqueHooks = new Set(hooks);
+    expect(uniqueHooks.size).toBe(3);
+
+    // validation notes should mention the version strategy
+    const fastNotes = fast.timeline.validationNotes.join(" ");
+    expect(fastNotes).toMatch(/节奏/);
+
+    const emotionalNotes = emotional.timeline.validationNotes.join(" ");
+    expect(emotionalNotes).toMatch(/共鸣/);
+  });
+
+  it("respects subtitleDensity in packaging", async () => {
+    const demoCase = demoCases[0];
+
+    const highSub = await generatePlan(provider, {
+      structure: demoCase.structure,
+      brief: demoCase.brief,
+      materials: demoCase.materials,
+      options: { pacing: "balanced", subtitleDensity: "high", versionLabel: "高字幕版" },
+    });
+
+    const lowSub = await generatePlan(provider, {
+      structure: demoCase.structure,
+      brief: demoCase.brief,
+      materials: demoCase.materials,
+      options: { pacing: "balanced", subtitleDensity: "low", versionLabel: "低字幕版" },
+    });
+
+    // high density: packaging should be same or more items (never fewer subtitle items)
+    // low density: subtitle-related items should be filtered
+    const allHighPackaging = highSub.timeline.scenes.flatMap((s) => s.packaging);
+    const allLowPackaging = lowSub.timeline.scenes.flatMap((s) => s.packaging);
+
+    // at least one scene in high density should have subtitle items
+    // (or the slot already had them)
+    expect(allHighPackaging.length).toBeGreaterThanOrEqual(allLowPackaging.length);
+  });
+
+  it("version label overrides pacing when both are specified", async () => {
+    const demoCase = demoCases[0];
+
+    // "高共鸣版" with pacing=fast: versionLabel ("共鸣") takes priority
+    const result = await generatePlan(provider, {
+      structure: demoCase.structure,
+      brief: demoCase.brief,
+      materials: demoCase.materials,
+      options: { pacing: "fast", subtitleDensity: "low", versionLabel: "高共鸣版" },
+    });
+
+    // should use emotional style despite pacing=fast because versionLabel has "共鸣"
+    const notes = result.timeline.validationNotes.join(" ");
+    expect(notes).toMatch(/共鸣/);
+  });
+});
+
+describe("adjust plan", () => {
+  const provider = createMockAiProvider();
+  const demoCase = demoCases[0];
+
+  it("adjusts hook style", async () => {
+    const result = await provider.adjustPlan!({
+      structure: demoCase.structure,
+      brief: demoCase.brief,
+      materials: demoCase.materials,
+      options: { pacing: "balanced", subtitleDensity: "medium" },
+      adjustments: { hookStyle: "用数据制造冲击开场" },
+    });
+
+    const hookScene = result.timeline.scenes[0];
+    expect(hookScene.script).toBe("用数据制造冲击开场");
+    expect(hookScene.visualDirection).toMatch(/冲击/);
+    expect(result.timeline.validationNotes.some((n) => n.includes("人工调整"))).toBe(true);
+  });
+
+  it("adjusts ending expression", async () => {
+    const result = await provider.adjustPlan!({
+      structure: demoCase.structure,
+      brief: demoCase.brief,
+      materials: demoCase.materials,
+      options: { pacing: "balanced", subtitleDensity: "medium" },
+      adjustments: { endingExpression: "留下悬念，下期揭晓" },
+    });
+
+    // the last scene (CTA phase) should be adjusted
+    const lastScene = result.timeline.scenes[result.timeline.scenes.length - 1];
+    expect(lastScene.script).toBe("留下悬念，下期揭晓");
+  });
+
+  it("adjusts packaging style for all scenes", async () => {
+    const result = await provider.adjustPlan!({
+      structure: demoCase.structure,
+      brief: demoCase.brief,
+      materials: demoCase.materials,
+      options: { pacing: "balanced", subtitleDensity: "medium" },
+      adjustments: { packagingStyle: "极简白字" },
+    });
+
+    for (const scene of result.timeline.scenes) {
+      expect(scene.packaging).toEqual(["极简白字"]);
+    }
+  });
+
+  it("adjusts pacing", async () => {
+    const fastResult = await provider.adjustPlan!({
+      structure: demoCase.structure,
+      brief: demoCase.brief,
+      materials: demoCase.materials,
+      options: { pacing: "balanced", subtitleDensity: "medium" },
+      adjustments: { pacing: "fast" },
+    });
+
+    const slowResult = await provider.adjustPlan!({
+      structure: demoCase.structure,
+      brief: demoCase.brief,
+      materials: demoCase.materials,
+      options: { pacing: "balanced", subtitleDensity: "medium" },
+      adjustments: { pacing: "slow" },
+    });
+
+    expect(fastResult.timeline.totalDurationSeconds).toBeLessThan(
+      slowResult.timeline.totalDurationSeconds,
+    );
+  });
+
+  it("combines multiple adjustments", async () => {
+    const result = await provider.adjustPlan!({
+      structure: demoCase.structure,
+      brief: demoCase.brief,
+      materials: demoCase.materials,
+      options: { pacing: "balanced", subtitleDensity: "medium" },
+      adjustments: {
+        hookStyle: "数字炸弹开场",
+        endingExpression: "转发给需要的朋友",
+        packagingStyle: "动态卡牌",
+      },
+    });
+
+    const hookScene = result.timeline.scenes[0];
+    expect(hookScene.script).toBe("数字炸弹开场");
+
+    const lastScene = result.timeline.scenes[result.timeline.scenes.length - 1];
+    expect(lastScene.script).toBe("转发给需要的朋友");
+
+    for (const scene of result.timeline.scenes) {
+      expect(scene.packaging).toEqual(["动态卡牌"]);
+    }
+
+    // all adjustments should be listed in validation notes
+    const notes = result.timeline.validationNotes.join(" ");
+    expect(notes).toMatch(/hookStyle/);
+    expect(notes).toMatch(/endingExpression/);
+    expect(notes).toMatch(/packagingStyle/);
+  });
+
+  it("returns valid GeneratedTimeline after adjust", async () => {
+    const result = await provider.adjustPlan!({
+      structure: demoCase.structure,
+      brief: demoCase.brief,
+      materials: demoCase.materials,
+      options: { pacing: "balanced", subtitleDensity: "medium" },
+      adjustments: { hookStyle: "test hook" },
+    });
+
+    expect(result.timeline.scenes.length).toBeGreaterThan(0);
+    expect(result.timeline.totalDurationSeconds).toBeGreaterThan(0);
+    expect(result.timeline.scenes.every((s) => s.sourceSlotIds.length > 0)).toBe(true);
+    expect(result.gapReport.coverageScore).toBeGreaterThanOrEqual(0);
+  });
 });

@@ -4,12 +4,14 @@ import {
   GeneratedTimelineSchema,
   type GapReport,
   type GeneratedTimeline,
+  type GenerationOptions,
   type MaterialAsset,
   type StructureSlot,
   ViralStructureSchema,
   type ViralStructure,
 } from "@bod/shared";
 import type {
+  AdjustPlanInput,
   AiProvider,
   AnalyzeSampleInput,
   GeneratePlanInput,
@@ -253,26 +255,92 @@ function buildGapReport(
 
 // ---- script generation ----------------------------------------------------
 
-const PHASE_SCRIPTS: Record<string, (brief: GeneratePlanInput["brief"]) => string> = {
-  hook: (b) => `${b.title}，${b.keyMessage.slice(0, 20)}...`,
-  setup: (b) => `很多人以为${b.sourceText.slice(0, 15)}就够了，其实不然。`,
-  development: (b) => `拆开来看，${b.keyMessage}`,
-  proof: (b) => `看一个例子：${b.sourceText.slice(0, 20)}`,
-  transition: () => `换个角度。`,
-  cta: (b) => `所以，${b.goal}，从今天开始。`,
+type VersionStyle = "balanced" | "fast" | "emotional";
+
+function detectVersionStyle(options: GenerationOptions): VersionStyle {
+  // versionLabel takes priority as the explicit creative direction
+  if (options.versionLabel?.includes("共鸣")) return "emotional";
+  if (options.versionLabel?.includes("节奏")) return "fast";
+  // fallback to pacing
+  if (options.pacing === "fast") return "fast";
+  if (options.pacing === "slow") return "emotional";
+  return "balanced";
+}
+
+const VERSION_SCRIPTS: Record<
+  VersionStyle,
+  Record<string, (brief: GeneratePlanInput["brief"]) => string>
+> = {
+  balanced: {
+    hook: (b) => `${b.title}，${b.keyMessage.slice(0, 20)}...`,
+    setup: (b) => `很多人以为${b.sourceText.slice(0, 15)}就够了，其实不然。`,
+    development: (b) => `拆开来看，${b.keyMessage}`,
+    proof: (b) => `看一个例子：${b.sourceText.slice(0, 20)}`,
+    transition: () => `换个角度。`,
+    cta: (b) => `所以，${b.goal}，从今天开始。`,
+  },
+  fast: {
+    hook: (b) => `${b.title.slice(0, 12)}，你一定没见过！`,
+    setup: (b) => `还在${b.sourceText.slice(0, 8)}？完全错了！`,
+    development: (b) => `记住这一条：${b.keyMessage.slice(0, 18)}`,
+    proof: (b) => `直接看效果！${b.sourceText.slice(0, 12)}`,
+    transition: () => `还没完！`,
+    cta: (b) => `现在就去${b.goal.slice(0, 12)}！`,
+  },
+  emotional: {
+    hook: (b) => `你有没有这种感觉...${b.title.slice(0, 15)}`,
+    setup: (b) => `其实我们都在${b.sourceText.slice(0, 12)}里找答案。`,
+    development: (b) => `真正打动人的是，${b.keyMessage}`,
+    proof: (b) => `讲个故事吧：${b.sourceText.slice(0, 18)}`,
+    transition: () => `你也有过这种时刻吧？`,
+    cta: (b) => `愿我们都能${b.goal}。`,
+  },
 };
 
 function buildSceneScript(
   slot: StructureSlot,
   brief: GeneratePlanInput["brief"],
+  options: GenerationOptions,
   _assetLabel?: string,
 ): string {
-  const templateFn = PHASE_SCRIPTS[slot.phase];
+  const style = detectVersionStyle(options);
+  const scripts = VERSION_SCRIPTS[style];
+  const templateFn = scripts[slot.phase];
   if (templateFn) return templateFn(brief);
   return `${brief.title} — ${slot.beat}`;
 }
 
 // ---- timeline -------------------------------------------------------------
+
+const SUBTITLE_PACKAGING_KEYWORDS = ["字幕", "标题", "文字", "caption"];
+
+function filterPackagingByDensity(
+  packaging: string[],
+  density: GenerationOptions["subtitleDensity"],
+): string[] {
+  if (density === "high") {
+    const hasSubtitle = packaging.some((p) =>
+      SUBTITLE_PACKAGING_KEYWORDS.some((kw) => p.includes(kw)),
+    );
+    return hasSubtitle ? packaging : [...packaging, "高密度字幕"];
+  }
+  if (density === "low") {
+    return packaging.filter(
+      (p) => !SUBTITLE_PACKAGING_KEYWORDS.some((kw) => p.includes(kw)),
+    );
+  }
+  return packaging;
+}
+
+function visualDirectionForVersion(
+  baseDirection: string,
+  options: GenerationOptions,
+): string {
+  const style = detectVersionStyle(options);
+  if (style === "fast") return `${baseDirection} 快切节奏，信息密度高。`;
+  if (style === "emotional") return `${baseDirection} 留白停顿，让情绪沉淀。`;
+  return baseDirection;
+}
 
 function buildTimeline(
   input: GeneratePlanInput,
@@ -295,9 +363,9 @@ function buildTimeline(
 
     const pacingMultiplier =
       input.options.pacing === "fast"
-        ? 0.82
+        ? 0.78
         : input.options.pacing === "slow"
-          ? 1.15
+          ? 1.22
           : 1;
 
     const durationSeconds = Math.max(
@@ -308,7 +376,17 @@ function buildTimeline(
     const script = buildSceneScript(
       slot,
       input.brief,
+      input.options,
       asset?.label ?? missing?.suggestedStrategy,
+    );
+
+    const rawDirection = asset
+      ? `${asset.label}: ${asset.description}`
+      : `无直接素材，使用${missing?.suggestedStrategy ?? "packaging"}方式补充${slot.visualNeed}`;
+
+    const packaging = filterPackagingByDensity(
+      slot.packaging,
+      input.options.subtitleDensity,
     );
 
     const scene = {
@@ -317,12 +395,10 @@ function buildTimeline(
       durationSeconds,
       title: slot.role,
       script,
-      visualDirection: asset
-        ? `${asset.label}: ${asset.description}`
-        : `无直接素材，使用${missing?.suggestedStrategy ?? "packaging"}方式补充${slot.visualNeed}`,
+      visualDirection: visualDirectionForVersion(rawDirection, input.options),
       sourceSlotIds: [slot.id],
       materialAssetIds: asset ? [asset.id] : [],
-      packaging: slot.packaging,
+      packaging,
       gapHandledBy: match
         ? ("direct_asset" as const)
         : (missing?.suggestedStrategy as
@@ -338,20 +414,172 @@ function buildTimeline(
     return scene;
   });
 
+  const style = detectVersionStyle(input.options);
+  const styleNotes: Record<VersionStyle, string[]> = {
+    balanced: [
+      "稳态策略：保持原结构节奏，字幕和包装按默认配置。",
+    ],
+    fast: [
+      "高节奏策略：场景时长压缩至78%，脚本精炼、语气有力，字幕密度提升。",
+    ],
+    emotional: [
+      "高共鸣策略：场景时长拉伸至122%，脚本叙事化、语气柔软，降低字幕干扰，强化情绪留白。",
+    ],
+  };
+
   return GeneratedTimelineSchema.parse({
     id: `timeline-${input.brief.id}`,
     title: `${input.brief.title} - ${input.options.versionLabel ?? "标准版"}`,
     totalDurationSeconds: cursor,
     scenes,
     packagingSummary: Array.from(
-      new Set(input.structure.slots.flatMap((slot) => slot.packaging)),
+      new Set(scenes.flatMap((s) => s.packaging)),
     ),
     validationNotes: [
       `每个 scene 都映射回至少一个结构槽位`,
       `素材覆盖率: ${gapReport.coverageScore}`,
       `缺口数量: ${gapReport.missingSlots.length}`,
+      ...styleNotes[style],
     ],
   });
+}
+
+// ---- adjust plan -----------------------------------------------------------
+
+function mergeAdjustments(
+  base: GenerationOptions,
+  adjustments: AdjustPlanInput["adjustments"],
+): GenerationOptions {
+  const merged: GenerationOptions = {
+    ...base,
+  };
+  if (adjustments.pacing) {
+    merged.pacing = adjustments.pacing;
+  }
+  return merged;
+}
+
+function applyAdjustments(
+  basePlan: GeneratePlanOutput,
+  input: GeneratePlanInput,
+  adjustments: AdjustPlanInput["adjustments"],
+  _style: VersionStyle,
+): GeneratePlanOutput {
+  const timeline = basePlan.timeline;
+  const scenes = timeline.scenes.map((scene) => {
+    let { script, visualDirection, packaging } = scene;
+
+    const slot = input.structure.slots.find((s) => s.id === scene.sourceSlotIds[0]);
+
+    // hookStyle → override the hook scene
+    if (adjustments.hookStyle && slot?.phase === "hook") {
+      script = adjustments.hookStyle;
+      visualDirection = `根据 "${adjustments.hookStyle}" 调整开场视觉，强化第一印象。`;
+    }
+
+    // endingExpression → override the CTA scene
+    if (adjustments.endingExpression && slot?.phase === "cta") {
+      script = adjustments.endingExpression;
+      visualDirection = `根据 "${adjustments.endingExpression}" 调整结尾表达，收束情绪。`;
+    }
+
+    // packagingStyle → override packaging for all scenes
+    if (adjustments.packagingStyle) {
+      packaging = [adjustments.packagingStyle];
+    }
+
+    return { ...scene, script, visualDirection, packaging };
+  });
+
+  // sellingPointOrder → reorder development/proof scenes
+  if (adjustments.sellingPointOrder && adjustments.sellingPointOrder.length > 0) {
+    const order = adjustments.sellingPointOrder;
+    const devProofScenes = scenes.filter(
+      (s) => {
+        const slot = input.structure.slots.find((sl) => sl.id === s.sourceSlotIds[0]);
+        return slot?.phase === "development" || slot?.phase === "proof";
+      },
+    );
+    const otherScenes = scenes.filter(
+      (s) => {
+        const slot = input.structure.slots.find((sl) => sl.id === s.sourceSlotIds[0]);
+        return slot?.phase !== "development" && slot?.phase !== "proof";
+      },
+    );
+
+    // reorder dev/proof scenes based on selling point order keywords
+    const reordered = order
+      .map((keyword) =>
+        devProofScenes.find(
+          (s) =>
+            s.script.includes(keyword) ||
+            s.title.includes(keyword) ||
+            s.visualDirection.includes(keyword),
+        ),
+      )
+      .filter((s): s is NonNullable<typeof s> => s != null);
+
+    // append any remaining dev/proof scenes not matched
+    for (const s of devProofScenes) {
+      if (!reordered.includes(s)) reordered.push(s);
+    }
+
+    // rebuild the scene list with recalculated start times
+    const allScenes = [...otherScenes, ...reordered];
+    allScenes.sort((a, b) => {
+      const aIndex = scenes.indexOf(a);
+      const bIndex = scenes.indexOf(b);
+      // keep original order for non-reordered, insert reordered at dev/proof positions
+      const aIsDevProof = devProofScenes.includes(a);
+      const bIsDevProof = devProofScenes.includes(b);
+      if (aIsDevProof && bIsDevProof) {
+        return reordered.indexOf(a) - reordered.indexOf(b);
+      }
+      return aIndex - bIndex;
+    });
+
+    // recalculate start times
+    let cursor = 0;
+    const rebuiltScenes = allScenes.map((s) => {
+      const updated = { ...s, startSeconds: cursor };
+      cursor += s.durationSeconds;
+      return updated;
+    });
+
+    return {
+      gapReport: basePlan.gapReport,
+      timeline: GeneratedTimelineSchema.parse({
+        ...timeline,
+        scenes: rebuiltScenes,
+        totalDurationSeconds: cursor,
+        validationNotes: [
+          ...timeline.validationNotes,
+          `已应用人工调整: ${Object.keys(adjustments).filter(k => (adjustments as Record<string, unknown>)[k] != null).join(", ")}`,
+        ],
+      }),
+    };
+  }
+
+  // recalculate start times after any scene modifications
+  let cursor = 0;
+  const rebuiltScenes = scenes.map((s) => {
+    const updated = { ...s, startSeconds: cursor };
+    cursor += s.durationSeconds;
+    return updated;
+  });
+
+  return {
+    gapReport: basePlan.gapReport,
+    timeline: GeneratedTimelineSchema.parse({
+      ...timeline,
+      scenes: rebuiltScenes,
+      totalDurationSeconds: cursor,
+      validationNotes: [
+        ...timeline.validationNotes,
+        `已应用人工调整: ${Object.keys(adjustments).filter(k => (adjustments as Record<string, unknown>)[k] != null).join(", ")}`,
+      ],
+    }),
+  };
 }
 
 // ---- provider factory -----------------------------------------------------
@@ -387,6 +615,20 @@ export function createMockAiProvider(): AiProvider {
 
       yield { type: "timeline", payload: timeline };
       yield { type: "done" };
+    },
+
+    async adjustPlan(input: AdjustPlanInput): Promise<GeneratePlanOutput> {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      const mergedOptions = mergeAdjustments(input.options, input.adjustments);
+      const planInput: GeneratePlanInput = {
+        structure: input.structure,
+        brief: input.brief,
+        materials: input.materials,
+        options: mergedOptions,
+      };
+      const basePlan = await this.generatePlan(planInput);
+      const style = detectVersionStyle(mergedOptions);
+      return applyAdjustments(basePlan, planInput, input.adjustments, style);
     },
   };
 }

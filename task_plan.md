@@ -15,6 +15,8 @@ Goal: implement the H5 full-stack scaffold for the viral short-video structure t
 - [complete] File upload endpoints: single and batch upload with MIME validation via @fastify/multipart.
 - [complete] FFmpeg video analysis: ffprobe metadata extraction, scene boundary detection, keyframe extraction; integrated into analyze-sample flow.
 - [complete] Remotion rendering pipeline: `packages/renderer` with timeline compositions, `renderTimeline()` SSR, and `POST /api/render/stream` SSE endpoint.
+- [complete] Multi-version generation: mock provider script templates (balanced/fast/emotional), subtitleDensity-driven packaging, OpenAI prompt guidance.
+- [complete] Human-adjustable endpoint: `POST /api/generate/adjust` supports hookStyle, endingExpression, packagingStyle, pacing, sellingPointOrder adjustments.
 
 ## Current Decisions
 

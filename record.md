@@ -26,3 +26,11 @@
 - Created `packages/renderer` with Remotion timeline compositions and `renderTimeline()` SSR function.
 - Added `POST /api/render/stream` SSE endpoint for video rendering.
 - Updated CI to install ffmpeg and build the renderer package.
+
+## 2026-05-28 (continued)
+
+- Added version-differentiated script generation in mock provider: three style templates (balanced/fast/emotional) keyed by `versionLabel` and `pacing`, with `versionLabel` taking priority over `pacing` when both are specified.
+- Added `subtitleDensity`-driven packaging filtering: `high` ensures subtitle items present, `low` strips subtitle keywords.
+- Added `POST /api/generate/adjust` endpoint with five adjustment dimensions (hookStyle, endingExpression, packagingStyle, pacing, sellingPointOrder).
+- Extended `AiProvider` interface with optional `adjustPlan()`; implemented in both mock and OpenAI-compatible providers.
+- Added `AdjustPlanInput`, `Adjustments` types and `adjustBodySchema` Fastify JSON Schema.

@@ -34,3 +34,14 @@
 - Added `POST /api/render/stream` SSE endpoint that streams render progress and outputs MP4 files to `renders/`.
 - Updated CI to install ffmpeg and build renderer before typecheck.
 - All checks green: lint, typecheck, test (43 cases across 4 packages), test:contracts, build.
+
+## 2026-05-28 (continued — multi-version & adjust)
+
+- Version-differentiated mock provider: three script template sets (balanced/fast/emotional), `detectVersionStyle()` with `versionLabel` priority over `pacing`, `subtitleDensity`-aware packaging filter, version-specific visual direction and validation notes.
+- OpenAI provider prompt enhanced with `buildOptionsGuide()` to instruct model on version differentiation.
+- Added `POST /api/generate/adjust` with five adjustment dimensions: `hookStyle`, `endingExpression`, `packagingStyle`, `pacing`, `sellingPointOrder`.
+- Mock provider `applyAdjustments()` overrides hook/CTA scripts, packaging arrays, pacing; reorders dev/proof scenes by selling point keywords.
+- OpenAI provider `adjustPlan` with `buildAdjustmentInstructions()` for LLM-driven adjustment.
+- Added Fastify JSON Schema (`adjustBodySchema`) and Zod-wrapped handler for the adjust endpoint.
+- Pipeline tests expanded to 45 cases (version differentiation +3, adjust plan +6).
+- All checks green: lint, typecheck, test (45 cases across 4 packages), test:contracts, build.

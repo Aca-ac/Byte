@@ -4,6 +4,7 @@ import {
   ViralStructureSchema,
 } from "@bod/shared";
 import type {
+  AdjustPlanInput,
   AiProvider,
   AnalyzeSampleInput,
   GeneratePlanInput,
@@ -222,6 +223,69 @@ async function* requestStream(
   }
 }
 
+// ---- options guide ---------------------------------------------------------
+
+function buildAdjustmentInstructions(
+  adjustments: AdjustPlanInput["adjustments"],
+): string {
+  const lines: string[] = [];
+  if (adjustments.hookStyle) {
+    lines.push(`- HOOK: Change the opening approach to: "${adjustments.hookStyle}". Rewrite the hook scene's script and visual direction accordingly.`);
+  }
+  if (adjustments.sellingPointOrder && adjustments.sellingPointOrder.length > 0) {
+    lines.push(`- SELLING POINTS: Reorder the development/proof scenes to emphasize: ${adjustments.sellingPointOrder.join(" → ")}.`);
+  }
+  if (adjustments.packagingStyle) {
+    lines.push(`- PACKAGING: Apply "${adjustments.packagingStyle}" visual style to ALL scenes. Override every scene's packaging array.`);
+  }
+  if (adjustments.pacing) {
+    lines.push(`- PACING: Change overall rhythm to "${adjustments.pacing}". Adjust scene durations and script lengths accordingly.`);
+  }
+  if (adjustments.endingExpression) {
+    lines.push(`- ENDING: Change the CTA/ending to: "${adjustments.endingExpression}". Rewrite the final scene's script and visual direction.`);
+  }
+  if (lines.length === 0) {
+    lines.push("- No specific adjustments requested. Keep the original plan unchanged.");
+  }
+  lines.push("- Preserve all schema invariants: each scene must reference sourceSlotIds, gapReport must align with timeline.");
+  return lines.join("\n");
+}
+
+function buildOptionsGuide(
+  options: GeneratePlanInput["options"],
+): string {
+  const lines: string[] = [];
+  const label = options.versionLabel ?? "标准版";
+
+  if (label.includes("节奏") || options.pacing === "fast") {
+    lines.push(
+      "- Style: HIGH-ENERGY. Short punchy scripts (≤25 chars). Fast cuts. Intense rhythm. Exclamatory tone.",
+    );
+  } else if (label.includes("共鸣") || options.pacing === "slow") {
+    lines.push(
+      "- Style: EMOTIONAL. Storytelling scripts. Slow pacing with pauses. Soft reflective tone. Leave breathing room.",
+    );
+  } else {
+    lines.push(
+      "- Style: BALANCED. Standard pacing and tone. Default approach.",
+    );
+  }
+
+  if (options.subtitleDensity === "high") {
+    lines.push("- Subtitles: HIGH density. Add text overlays to every scene. Use caption-heavy packaging (大字标题, 高密度字幕).");
+  } else if (options.subtitleDensity === "low") {
+    lines.push("- Subtitles: LOW density. Minimize text on screen. Let visuals speak. Avoid subtitle-heavy packaging.");
+  } else {
+    lines.push("- Subtitles: MEDIUM density. Default subtitle usage.");
+  }
+
+  lines.push(
+    `- The versionLabel "${label}" is the creative direction. Make scenes, scripts, and packaging reflect this identity.`,
+  );
+
+  return lines.join("\n");
+}
+
 // ---- provider factory -----------------------------------------------------
 
 export function createOpenAiCompatibleProvider(
@@ -273,9 +337,15 @@ export function createOpenAiCompatibleProvider(
     },
 
     async generatePlan(input: GeneratePlanInput): Promise<GeneratePlanOutput> {
+      const optionsGuide = buildOptionsGuide(input.options);
       const prompt = [
         "Generate a short-video transfer plan from the following structure, brief, materials, and options.",
         "Return JSON with exactly two top-level keys: gapReport and timeline.",
+        "",
+        "CRITICAL — Version differentiation guide:",
+        optionsGuide,
+        "",
+        "Input data:",
         JSON.stringify(input, null, 2),
       ].join("\n");
 
@@ -290,9 +360,15 @@ export function createOpenAiCompatibleProvider(
     async *generatePlanStream(
       input: GeneratePlanInput,
     ): AsyncIterable<GeneratePlanStreamChunk> {
+      const optionsGuide = buildOptionsGuide(input.options);
       const prompt = [
         "Generate a short-video transfer plan from the following structure, brief, materials, and options.",
         "Return JSON with exactly two top-level keys: gapReport and timeline.",
+        "",
+        "CRITICAL — Version differentiation guide:",
+        optionsGuide,
+        "",
+        "Input data:",
         JSON.stringify(input, null, 2),
       ].join("\n");
 
@@ -323,6 +399,40 @@ export function createOpenAiCompatibleProvider(
           payload: error instanceof Error ? error.message : "Stream generation failed",
         };
       }
+    },
+
+    async adjustPlan(input: AdjustPlanInput): Promise<GeneratePlanOutput> {
+      const adjustmentLines = buildAdjustmentInstructions(input.adjustments);
+      const optionsGuide = buildOptionsGuide(input.options);
+      const prompt = [
+        "You are adjusting an existing short-video transfer plan. Apply the following adjustments to the original plan.",
+        "Return JSON with exactly two top-level keys: gapReport and timeline.",
+        "",
+        "CRITICAL — Apply these specific adjustments:",
+        adjustmentLines,
+        "",
+        "Version differentiation guide:",
+        optionsGuide,
+        "",
+        "Original plan input:",
+        JSON.stringify(
+          {
+            structure: input.structure,
+            brief: input.brief,
+            materials: input.materials,
+            options: input.options,
+          },
+          null,
+          2,
+        ),
+      ].join("\n");
+
+      const payload = await requestJson(config, config.textModel, prompt);
+      const objectPayload = payload as Record<string, unknown>;
+      return {
+        gapReport: GapReportSchema.parse(objectPayload.gapReport),
+        timeline: GeneratedTimelineSchema.parse(objectPayload.timeline),
+      };
     },
   };
 }
