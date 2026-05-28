@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import {
   Play,
   Sparkles,
@@ -17,6 +18,7 @@ interface LeftRailProps {
   versionLabel: (typeof versionOptions)[number];
   onVersionChange: (version: (typeof versionOptions)[number]) => void;
   onGenerate: () => void;
+  onSampleUpload: (file: File) => void;
   status: string;
   brief: Pick<ContentBrief, "title" | "keyMessage">;
 }
@@ -27,9 +29,19 @@ export function LeftRail({
   versionLabel,
   onVersionChange,
   onGenerate,
+  onSampleUpload,
   status,
   brief,
 }: LeftRailProps) {
+  const sampleInputRef = useRef<HTMLInputElement>(null);
+
+  function handleSampleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) {
+      onSampleUpload(file);
+    }
+  }
+
   return (
     <section className="workspace-rail">
       <div className="brand-row">
@@ -46,10 +58,16 @@ export function LeftRail({
         <label htmlFor="sample-upload">样例视频</label>
         <div className="upload-box">
           <Upload size={18} aria-hidden="true" />
-          <input id="sample-upload" type="file" accept="video/*" />
+          <input
+            ref={sampleInputRef}
+            id="sample-upload"
+            type="file"
+            accept="video/*"
+            onChange={handleSampleChange}
+          />
         </div>
         <span className="hint">
-          当前脚手架保留上传入口，MVP 使用结构化 mock 与 API provider 双通道。
+          上传样例视频后自动分析结构，失败时使用演示数据。
         </span>
       </div>
 

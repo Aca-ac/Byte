@@ -59,3 +59,18 @@
 - No changes to shared schema or backend.
 - No implementation of upload, streaming generation, adjustment controls, or rendering UI.
 - Updated `record.md` to reflect structural changes.
+
+## 2026-05-29 (upload and sample analysis flow)
+
+- Added typed API client wrappers in `apps/web/src/api/client.ts`: `uploadFile`, `uploadFiles`, `analyzeSample`.
+- Defined web-local `UploadAssetResponse` and `UploadBatchResponse` types extending `MaterialAsset` with `storedAs`, `sizeBytes`, `mimeType`.
+- Added `activeStructure` and `activeMaterials` state to `App.tsx`, overriding demo data when upload/analysis succeeds.
+- Sample video upload triggers `POST /api/upload` then `POST /api/analyze-sample`; structure panel updates on success.
+- Material multi-file upload triggers `POST /api/upload/batch`; successful assets merge into material pool.
+- All upload/analysis failures fall back silently to demo case with neutral status messages.
+- Template switch resets `activeStructure`, `activeMaterials`, and `generatedTimeline` to demo defaults.
+- Updated `LeftRail` to accept `onSampleUpload` callback and wire file input.
+- Updated `MaterialPool` with hidden multi-file input and upload button.
+- Added `.icon-button` and `.hidden-input` CSS classes.
+- Tests: upload entry exists, mock upload success adds assets, mock analyze success updates structure, fallback on upload/analyze failure, template switch resets state.
+- No changes to shared schema or backend.
