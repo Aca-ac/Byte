@@ -47,3 +47,15 @@
 - Updated `analyzeVideo()` to run full analysis pipeline (ffprobe + scene detection + audio + classification + highlights + recommendations).
 - Mock provider `pickStructure()` enriches `explainabilityNotes` with real analysis data (shot counts, audio info, highlights, recommendations).
 - Analysis tests +12 (silence, classification, highlights, recommendations).
+
+## 2026-05-28 (editor workbench boundaries)
+
+- Refactored `apps/web/src/App.tsx` into stable editor workbench boundaries.
+- Extracted helper functions to `apps/web/src/utils/helpers.ts`.
+- Created components: `LeftRail`, `StructurePanel`, `GapPanel`, `TimelinePanel`, `MappingPanel`, `MaterialPool`, `InspectorShell`, `LayoutShell`.
+- `App.tsx` now acts as composition entry point, delegating UI to child components.
+- Preserved existing user-visible behavior and demo flow.
+- Preserved API client independence in `apps/web/src/api/client.ts`.
+- No changes to shared schema or backend.
+- No implementation of upload, streaming generation, adjustment controls, or rendering UI.
+- Updated `record.md` to reflect structural changes.
