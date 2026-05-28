@@ -74,3 +74,14 @@
 - Added `.icon-button` and `.hidden-input` CSS classes.
 - Tests: upload entry exists, mock upload success adds assets, mock analyze success updates structure, fallback on upload/analyze failure, template switch resets state.
 - No changes to shared schema or backend.
+
+## 2026-05-29 (streaming generation workflow)
+
+- Added `generateTimelineStream` to `apps/web/src/api/client.ts` for SSE streaming from `/api/generate/stream`.
+- Added `StreamChunk` and `StreamHandlers` types for typed SSE parsing.
+- Updated `handleGenerate` in `App.tsx` with streaming-first fallback chain: stream → /api/generate → demo timeline.
+- Streaming chunks update status: "正在识别素材缺口" (gapReport), "正在生成分镜" (scene), "时间线已准备" (done).
+- Stream error or network failure falls back silently to non-streaming endpoint.
+- Both endpoints failing falls back to demo timeline with neutral "时间线已准备" status.
+- Tests: 14 cases covering stream success, fallback to /api/generate, fallback to demo, request uses current state.
+- No changes to shared schema or backend.

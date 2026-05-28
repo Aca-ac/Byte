@@ -20,6 +20,21 @@ export interface UploadBatchResponse {
   errors?: { filename: string; error: string }[];
 }
 
+// ---- streaming types (web-local) ----
+
+export interface StreamChunk {
+  type: "gapReport" | "scene" | "timeline" | "done" | "error";
+  payload?: unknown;
+}
+
+export interface StreamHandlers {
+  onGapReport?: (payload: unknown) => void;
+  onScene?: (payload: unknown) => void;
+  onTimeline?: (payload: GeneratedTimeline) => void;
+  onDone?: () => void;
+  onError?: (message: string) => void;
+}
+
 // ---- API functions ----
 
 export async function uploadFile(file: File): Promise<UploadAssetResponse> {
@@ -88,4 +103,80 @@ export async function generateTimeline(input: {
   }
 
   return (await response.json()) as GenerateResponse;
+}
+
+export async function generateTimelineStream(
+  input: {
+    structure: ViralStructure;
+    brief: ContentBrief;
+    materials: MaterialAsset[];
+    options: GenerationOptions;
+  },
+  handlers: StreamHandlers,
+): Promise<void> {
+  const response = await fetch("/api/generate/stream", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Stream request failed: ${response.status}`);
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new Error("No response body");
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data: ")) continue;
+
+        const json = trimmed.slice(6);
+        if (!json) continue;
+
+        try {
+          const chunk = JSON.parse(json) as StreamChunk;
+          switch (chunk.type) {
+            case "gapReport":
+              handlers.onGapReport?.(chunk.payload);
+              break;
+            case "scene":
+              handlers.onScene?.(chunk.payload);
+              break;
+            case "timeline":
+              handlers.onTimeline?.(chunk.payload as GeneratedTimeline);
+              break;
+            case "done":
+              handlers.onDone?.();
+              return;
+            case "error":
+              handlers.onError?.(
+                typeof chunk.payload === "string"
+                  ? chunk.payload
+                  : "Stream error",
+              );
+              return;
+          }
+        } catch {
+          // skip malformed chunks
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }
