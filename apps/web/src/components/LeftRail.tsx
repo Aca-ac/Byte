@@ -12,7 +12,7 @@ export const versionOptions = ["稳态展示版", "高节奏版", "高共鸣版"
 
 interface LeftRailProps {
   templateId: TemplateId;
-  onTemplateChange: (templateId: TemplateId) => void;
+  onTemplateChange: (templateId: TemplateId, templateName: string) => void;
   versionLabel: (typeof versionOptions)[number];
   onVersionChange: (version: (typeof versionOptions)[number]) => void;
   onGenerate: () => void;
@@ -61,7 +61,7 @@ export function LeftRail({
               key={template.id}
               type="button"
               aria-pressed={template.id === templateId}
-              onClick={() => onTemplateChange(template.id)}
+              onClick={() => onTemplateChange(template.id, template.name)}
             >
               <span>{template.name}</span>
               <small>{template.description}</small>

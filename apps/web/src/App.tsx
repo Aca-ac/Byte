@@ -62,10 +62,10 @@ export function App() {
   const leftRail = (
     <LeftRail
       templateId={templateId}
-      onTemplateChange={(id) => {
+      onTemplateChange={(id, name) => {
         setTemplateId(id);
         setGeneratedTimeline(null);
-        setStatus(`已切换到「${id}」结构模板`);
+        setStatus(`已切换到「${name}」结构模板`);
       }}
       versionLabel={versionLabel}
       onVersionChange={setVersionLabel}
