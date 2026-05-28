@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { demoCases } from "@bod/shared";
 import { App } from "../src/App";
 
 // Mock the API client
@@ -12,6 +13,21 @@ vi.mock("../src/api/client", () => ({
 }));
 
 import { uploadFile, uploadFiles, analyzeSample } from "../src/api/client";
+
+const baseStructure = demoCases[0].structure;
+
+const analyzedStructure = {
+  ...baseStructure,
+  id: "structure-analyzed",
+  title: "分析得到的结构",
+  sourceVideoName: "sample.mp4",
+  sampleSummary: "这是通过分析得到的结构摘要",
+  slots: baseStructure.slots.map((slot, i) =>
+    i === 0
+      ? { ...slot, id: "slot-analyzed-1", role: "分析钩子", beat: "分析得到的开场" }
+      : slot,
+  ),
+};
 
 describe("ByteDanceOneDragon H5 workflow", () => {
   it("renders the end-to-end structure transfer workspace", async () => {
@@ -116,40 +132,7 @@ describe("ByteDanceOneDragon H5 workflow", () => {
       mimeType: "video/mp4",
     });
 
-    mockAnalyzeSample.mockResolvedValue({
-      id: "structure-analyzed",
-      title: "分析得到的结构",
-      templateId: "local-life-record",
-      sourceVideoName: "sample.mp4",
-      sampleSummary: "这是通过分析得到的结构摘要",
-      durationSeconds: 30,
-      slots: [
-        {
-          id: "slot-analyzed-1",
-          phase: "hook",
-          role: "分析钩子",
-          beat: "分析得到的开场",
-          targetDurationSeconds: 3,
-          visualNeed: "分析画面",
-          requiredAssetTypes: ["video"],
-          packaging: ["标题"],
-          confidence: 0.9,
-        },
-      ],
-      pacing: {
-        averageShotSeconds: 3,
-        rhythmCurve: [
-          { atSecond: 0, intensity: 0.8, note: "开场" },
-          { atSecond: 15, intensity: 0.5, note: "中段" },
-        ],
-      },
-      style: {
-        toneKeywords: ["分析"],
-        subtitleDensity: "medium",
-        packagingTags: ["标签"],
-      },
-      explainabilityNotes: ["分析说明"],
-    });
+    mockAnalyzeSample.mockResolvedValue(analyzedStructure);
 
     const user = userEvent.setup();
     render(<App />);
@@ -236,40 +219,7 @@ describe("ByteDanceOneDragon H5 workflow", () => {
       sizeBytes: 1024,
       mimeType: "video/mp4",
     });
-    mockAnalyzeSample.mockResolvedValue({
-      id: "structure-analyzed",
-      title: "分析得到的结构",
-      templateId: "local-life-record",
-      sourceVideoName: "sample.mp4",
-      sampleSummary: "这是通过分析得到的结构摘要",
-      durationSeconds: 30,
-      slots: [
-        {
-          id: "slot-analyzed-1",
-          phase: "hook",
-          role: "分析钩子",
-          beat: "分析得到的开场",
-          targetDurationSeconds: 3,
-          visualNeed: "分析画面",
-          requiredAssetTypes: ["video"],
-          packaging: ["标题"],
-          confidence: 0.9,
-        },
-      ],
-      pacing: {
-        averageShotSeconds: 3,
-        rhythmCurve: [
-          { atSecond: 0, intensity: 0.8, note: "开场" },
-          { atSecond: 15, intensity: 0.5, note: "中段" },
-        ],
-      },
-      style: {
-        toneKeywords: ["分析"],
-        subtitleDensity: "medium",
-        packagingTags: ["标签"],
-      },
-      explainabilityNotes: ["分析说明"],
-    });
+    mockAnalyzeSample.mockResolvedValue(analyzedStructure);
 
     const user = userEvent.setup();
     render(<App />);
