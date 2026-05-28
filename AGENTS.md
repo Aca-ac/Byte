@@ -6,13 +6,14 @@ This repository is built by humans using Codex, Claude Code, Cursor, and other A
 
 - Build an H5 AI creation workbench for short-video structure transfer.
 - The MVP outputs script, storyboard, timeline, packaging suggestions, gap reports, and explainable mapping.
-- Do not claim final rendered video, true multi-agent orchestration, RAG, or full video understanding unless the code implements and tests it.
+- Do not claim true multi-agent orchestration, RAG, or full video understanding unless the code implements and tests it.
+- Video rendering via Remotion is a P1 capability (interface reserved in `packages/renderer`); the timeline protocol drives the renderer. Full rendering is pending issue #8 decision.
 - Keep every AI output behind shared Zod schemas from `packages/shared`.
 
 ## Module Ownership
 
 - Frontend owner: `apps/web`, UI flow, visualization, user interaction, smoke tests.
-- Backend owner: `apps/api`, routes, provider adapters, pipeline, API tests.
+- Backend owner: `apps/api`, `packages/renderer`, routes, provider adapters, pipeline, video analysis, Remotion rendering, API tests.
 - AI/protocol owner: `packages/shared`, templates, prompt contracts, fixture cases, docs.
 - Cross-module schema changes must start in `packages/shared`, then update API and web in the same PR.
 
@@ -23,6 +24,7 @@ Read these before changing behavior:
 - `docs/product-scope.md`
 - `docs/structure-protocol.md`
 - `docs/harness/task-template.md`
+- `packages/renderer` (Remotion composition structure and `renderTimeline` API)
 - Relevant source code and tests in the module you own.
 
 ## Local GitHub CLI Issue Workflow
@@ -47,6 +49,12 @@ Issues labeled `needs-human-decision` are not implementation-ready. Do not start
 
 - TypeScript strict mode must stay on.
 - Validate external/model data with Zod before use.
+- Use Fastify JSON Schema (`schema: { body }`) on POST routes for structural validation; Zod handles nested object constraints inside handlers.
+- External API calls (OpenAI-compatible, etc.) must use retry with exponential backoff for transient failures (429, 5xx) and include a configurable timeout via AbortController.
+- SSE streaming endpoints set `text/event-stream` content-type and use `reply.raw.write()` with `data: <JSON>\n\n` framing.
+- File uploads use `@fastify/multipart`. Validate MIME types against an allowlist; save to `uploads/` with UUID filenames. Upload responses include `filePath` for downstream analysis and rendering.
+- Video analysis uses `ffprobe` and `ffmpeg` CLI (must be on PATH). Scene detection via `select='gt(scene,0.3)'` filter. Enhanced analysis (`analyzeVideo()`) also runs audio silence detection, shot classification, highlight scoring, and segment-to-phase recommendation. Results feed into `AiProvider.analyzeSample()` as optional `videoMetadata`, `sceneBoundaries`, `audio`, `shotClassifications`, `highlights`, and `recommendations`.
+- Remotion rendering uses `@remotion/bundler` and `@remotion/renderer`. Bundle is cached at module level in `packages/renderer/src/render.ts`. The SSE render endpoint follows the same pattern as `/api/generate/stream`.
 - Prefer small focused files and explicit imports.
 - Do not commit `.env`, uploaded videos, generated media, logs, or temporary assets.
 - Keep UI as a real workbench. Do not replace the app with a marketing landing page.

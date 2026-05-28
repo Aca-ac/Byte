@@ -1,15 +1,60 @@
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import cors from "@fastify/cors";
-import Fastify from "fastify";
+import fastifyMultipart from "@fastify/multipart";
+import Fastify, { type FastifyError } from "fastify";
 import {
   ContentBriefSchema,
+  GeneratedTimelineSchema,
   GenerationOptionsSchema,
   MaterialAssetSchema,
   structureTemplates,
   TemplateIdSchema,
   ViralStructureSchema,
 } from "@bod/shared";
+import type { SceneBoundary, VideoMetadata } from "@bod/shared";
+import { renderTimeline } from "@bod/renderer";
+import { ZodError } from "zod";
+import { analyzeVideo } from "./analysis";
+import type {
+  AudioAnalysisResult,
+  HighlightScore,
+  SegmentRecommendation,
+  ShotClassification,
+} from "./analysis/types";
 import { analyzeSample, generatePlan } from "./pipeline/generate";
 import { createAiProvider, type AiProviderMode } from "./providers";
+import { uploadRoutes } from "./routes/upload";
+import {
+  adjustBodySchema,
+  analyzeSampleBodySchema,
+  generateBodySchema,
+  renderStreamBodySchema,
+} from "./schemas/jsonSchemas";
+
+const UPLOAD_DIR = join(process.cwd(), "uploads");
+const RENDER_DIR = join(process.cwd(), "renders");
+
+// ---- unified error response ------------------------------------------------
+
+interface ErrorResponse {
+  error: string;
+  code: string;
+  details?: unknown;
+}
+
+function formatZodError(error: ZodError): ErrorResponse {
+  return {
+    error: "Request validation failed",
+    code: "ZOD_VALIDATION_ERROR",
+    details: error.issues.map((issue) => ({
+      path: issue.path.join("."),
+      message: issue.message,
+    })),
+  };
+}
+
+// ---- app factory -----------------------------------------------------------
 
 interface CreateAppOptions {
   aiProvider?: AiProviderMode;
@@ -18,12 +63,53 @@ interface CreateAppOptions {
 export function createApp(options: CreateAppOptions = {}) {
   const app = Fastify({ logger: false });
   const provider = createAiProvider(
-    options.aiProvider ?? (process.env.AI_PROVIDER as AiProviderMode) ?? "mock",
+    options.aiProvider ??
+      (process.env.AI_PROVIDER as AiProviderMode) ??
+      "mock",
   );
 
-  app.register(cors, {
+  void app.register(cors, {
     origin: process.env.WEB_ORIGIN ?? true,
   });
+
+  void app.register(fastifyMultipart, {
+    limits: { fileSize: 200 * 1024 * 1024 },
+  });
+
+  void app.register(uploadRoutes);
+
+  // unified error handler
+  app.setErrorHandler((error: FastifyError | ZodError | Error, _request, reply) => {
+    // Fastify schema validation errors
+    if ("validation" in error && error.validation) {
+      return reply.status(400).send({
+        error: "Request validation failed",
+        code: "VALIDATION_ERROR",
+        details: error.validation.map(
+          (e: { instancePath?: string; message?: string }) => ({
+            path: e.instancePath || "/",
+            message: e.message ?? "Invalid input",
+          }),
+        ),
+      } satisfies ErrorResponse);
+    }
+
+    // Zod validation errors thrown from handlers
+    if (error instanceof ZodError) {
+      return reply.status(400).send(formatZodError(error));
+    }
+
+    // unexpected errors
+    const statusCode =
+      "statusCode" in error ? (error.statusCode as number) : undefined;
+    const code = statusCode != null && statusCode >= 500 ? "INTERNAL_ERROR" : "BAD_REQUEST";
+    return reply.status(statusCode != null && statusCode >= 400 ? statusCode : 500).send({
+      error: error.message ?? "Internal server error",
+      code,
+    } satisfies ErrorResponse);
+  });
+
+  // ---- routes -------------------------------------------------------------
 
   app.get("/health", async () => ({
     ok: true,
@@ -35,50 +121,245 @@ export function createApp(options: CreateAppOptions = {}) {
     templates: structureTemplates,
   }));
 
-  app.post("/api/analyze-sample", async (request, reply) => {
-    const body = request.body as Record<string, unknown>;
-    const input = {
-      sampleName: String(body.sampleName ?? ""),
-      templateId: TemplateIdSchema.parse(body.templateId),
-      durationSeconds:
-        typeof body.durationSeconds === "number"
-          ? body.durationSeconds
-          : undefined,
-    };
+  app.post(
+    "/api/analyze-sample",
+    { schema: { body: analyzeSampleBodySchema } },
+    async (request) => {
+      const { sampleName, templateId, durationSeconds, uploadedFileName } =
+        request.body as {
+          sampleName: string;
+          templateId: string;
+          durationSeconds?: number;
+          uploadedFileName?: string;
+        };
 
-    try {
-      return await analyzeSample(provider, input);
-    } catch (error) {
-      return reply.status(400).send({
-        error:
-          error instanceof Error
-            ? error.message
-            : "Invalid sample analysis request",
+      let videoMetadata: VideoMetadata | undefined;
+      let sceneBoundaries: SceneBoundary[] | undefined;
+      let audio: AudioAnalysisResult | undefined;
+      let shotClassifications: ShotClassification[] | undefined;
+      let highlights: HighlightScore[] | undefined;
+      let recommendations: SegmentRecommendation[] | undefined;
+
+      if (uploadedFileName) {
+        const filePath = join(UPLOAD_DIR, uploadedFileName);
+        const analysis = await analyzeVideo(filePath);
+        videoMetadata = analysis.metadata;
+        sceneBoundaries = analysis.scenes;
+        audio = analysis.audio;
+        shotClassifications = analysis.shotClassifications;
+        highlights = analysis.highlights;
+        recommendations = analysis.recommendations;
+      }
+
+      return analyzeSample(provider, {
+        sampleName,
+        templateId: TemplateIdSchema.parse(templateId),
+        durationSeconds: durationSeconds ?? videoMetadata?.durationSeconds,
+        videoMetadata,
+        sceneBoundaries,
+        audio,
+        shotClassifications,
+        highlights,
+        recommendations,
       });
-    }
-  });
+    },
+  );
 
-  app.post("/api/generate", async (request, reply) => {
-    const body = request.body as Record<string, unknown>;
-    try {
-      const result = await generatePlan(provider, {
+  app.post(
+    "/api/generate",
+    { schema: { body: generateBodySchema } },
+    async (request, reply) => {
+      const body = request.body as {
+        structure: unknown;
+        brief: unknown;
+        materials?: unknown[];
+        options?: unknown;
+      };
+
+      try {
+        const result = await generatePlan(provider, {
+          structure: ViralStructureSchema.parse(body.structure),
+          brief: ContentBriefSchema.parse(body.brief),
+          materials: Array.isArray(body.materials)
+            ? body.materials.map((m) => MaterialAssetSchema.parse(m))
+            : [],
+          options: GenerationOptionsSchema.parse(body.options ?? {}),
+        });
+        return result;
+      } catch (error) {
+        if (error instanceof ZodError) {
+          return reply.status(400).send(formatZodError(error));
+        }
+        throw error;
+      }
+    },
+  );
+
+  // ---- streaming --------------------------------------------------------
+
+  app.post(
+    "/api/generate/stream",
+    { schema: { body: generateBodySchema } },
+    async (request, reply) => {
+      if (!provider.generatePlanStream) {
+        return reply.status(501).send({
+          error: "Streaming not supported by current provider",
+          code: "NOT_IMPLEMENTED",
+        } satisfies ErrorResponse);
+      }
+
+      const body = request.body as {
+        structure: unknown;
+        brief: unknown;
+        materials?: unknown[];
+        options?: unknown;
+      };
+
+      const input = {
         structure: ViralStructureSchema.parse(body.structure),
         brief: ContentBriefSchema.parse(body.brief),
         materials: Array.isArray(body.materials)
-          ? body.materials.map((material) =>
-              MaterialAssetSchema.parse(material),
-            )
+          ? body.materials.map((m) => MaterialAssetSchema.parse(m))
           : [],
         options: GenerationOptionsSchema.parse(body.options ?? {}),
+      };
+
+      reply.raw.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
       });
-      return result;
-    } catch (error) {
-      return reply.status(400).send({
-        error:
-          error instanceof Error ? error.message : "Invalid generation request",
+
+      const send = (chunk: unknown) => {
+        reply.raw.write(`data: ${JSON.stringify(chunk)}\n\n`);
+      };
+
+      try {
+        for await (const chunk of provider.generatePlanStream(input)) {
+          send(chunk);
+          if (chunk.type === "done" || chunk.type === "error") break;
+        }
+      } catch (error) {
+        send({
+          type: "error",
+          payload:
+            error instanceof Error ? error.message : "Stream error",
+        });
+      }
+
+      reply.raw.end();
+    },
+  );
+
+  // ---- adjust ------------------------------------------------------------
+
+  app.post(
+    "/api/generate/adjust",
+    { schema: { body: adjustBodySchema } },
+    async (request, reply) => {
+      if (!provider.adjustPlan) {
+        return reply.status(501).send({
+          error: "Adjust not supported by current provider",
+          code: "NOT_IMPLEMENTED",
+        } satisfies ErrorResponse);
+      }
+
+      const body = request.body as {
+        structure: unknown;
+        brief: unknown;
+        materials?: unknown[];
+        options?: unknown;
+        adjustments: Record<string, unknown>;
+      };
+
+      try {
+        const result = await provider.adjustPlan({
+          structure: ViralStructureSchema.parse(body.structure),
+          brief: ContentBriefSchema.parse(body.brief),
+          materials: Array.isArray(body.materials)
+            ? body.materials.map((m) => MaterialAssetSchema.parse(m))
+            : [],
+          options: GenerationOptionsSchema.parse(body.options ?? {}),
+          adjustments: body.adjustments as {
+            hookStyle?: string;
+            sellingPointOrder?: string[];
+            packagingStyle?: string;
+            pacing?: "slow" | "balanced" | "fast";
+            endingExpression?: string;
+          },
+        });
+        return result;
+      } catch (error) {
+        if (error instanceof ZodError) {
+          return reply.status(400).send(formatZodError(error));
+        }
+        throw error;
+      }
+    },
+  );
+
+  // ---- rendering ----------------------------------------------------------
+
+  app.post(
+    "/api/render/stream",
+    { schema: { body: renderStreamBodySchema } },
+    async (request, reply) => {
+      const body = request.body as { timeline: unknown };
+
+      let timeline;
+      try {
+        timeline = GeneratedTimelineSchema.parse(body.timeline);
+      } catch (error) {
+        if (error instanceof ZodError) {
+          return reply.status(400).send(formatZodError(error));
+        }
+        throw error;
+      }
+
+      await mkdir(RENDER_DIR, { recursive: true });
+
+      const outputPath = join(
+        RENDER_DIR,
+        `render-${timeline.id}-${Date.now()}.mp4`,
+      );
+
+      reply.raw.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
       });
-    }
-  });
+
+      const send = (chunk: unknown) => {
+        reply.raw.write(`data: ${JSON.stringify(chunk)}\n\n`);
+      };
+
+      try {
+        send({ type: "start", timelineId: timeline.id });
+
+        const result = await renderTimeline({
+          timeline,
+          outputPath,
+          onProgress: (percent: number) => {
+            send({ type: "progress", percent });
+          },
+        });
+
+        send({
+          type: "done",
+          outputPath: result.outputPath,
+          durationSeconds: result.durationSeconds,
+        });
+      } catch (error) {
+        send({
+          type: "error",
+          payload:
+            error instanceof Error ? error.message : "Render failed",
+        });
+      }
+
+      reply.raw.end();
+    },
+  );
 
   return app;
 }

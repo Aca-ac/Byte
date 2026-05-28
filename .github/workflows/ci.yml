@@ -24,8 +24,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
       - name: Lint
         run: pnpm lint
+
+      - name: Build shared (dependency for typecheck)
+        run: pnpm --filter @bod/shared build
+
+      - name: Build renderer (dependency for typecheck)
+        run: pnpm --filter @bod/renderer build
 
       - name: Typecheck
         run: pnpm typecheck

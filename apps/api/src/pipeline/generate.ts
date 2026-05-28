@@ -30,7 +30,7 @@ export async function generatePlan(
     materials: input.materials.map((material) =>
       MaterialAssetSchema.parse(material),
     ),
-    options: GenerationOptionsSchema.parse(input.options),
+    options: GenerationOptionsSchema.parse(input.options ?? {}),
   };
   const output = await provider.generatePlan(normalizedInput);
 

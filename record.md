@@ -13,5 +13,37 @@
 
 ## 2026-05-28
 
+- Added Fastify JSON Schema validation (`apps/api/src/schemas/jsonSchemas.ts`) for all POST endpoints, replacing bare `as` casts.
+- Added unified `setErrorHandler` distinguishing Fastify validation, Zod, and unexpected errors with consistent `{ error, code, details }` shape.
+- Expanded API integration tests from 3 to 17 cases covering all endpoints, happy paths, and validation error paths.
+- Enhanced mock provider with Jaccard-based material ranking, context-aware gap strategy selection, duration scaling, and phase-specific script generation.
+- Added retry with exponential backoff and configurable timeout to OpenAI-compatible provider.
+- Added `generatePlanStream` async generator to provider interface with SSE endpoint (`POST /api/generate/stream`).
+- Added file upload endpoints (`POST /api/upload`, `POST /api/upload/batch`) with MIME type validation via `@fastify/multipart`.
+- Added FFmpeg video analysis module (`apps/api/src/analysis/`): ffprobe metadata, scene detection, keyframe extraction.
+- Enhanced `POST /api/analyze-sample` to accept `uploadedFileName` and run real video analysis before delegating to the provider.
+- Added optional `filePath` to `MaterialAssetSchema`; upload routes now return file paths.
+- Created `packages/renderer` with Remotion timeline compositions and `renderTimeline()` SSR function.
+- Added `POST /api/render/stream` SSE endpoint for video rendering (P1 — interface reserved, full rendering pending issue #8).
+- Updated CI to install ffmpeg and build the renderer package.
+
+## 2026-05-28 (continued)
+
 - Added cross-platform agent constraints for Node, CLI, script, upload, and media-processing work across Windows, macOS, and Linux CI.
 - Updated the root typecheck script to build `@bod/shared` before checking dependent apps in clean CI environments.
+- Added version-differentiated script generation in mock provider: three style templates (balanced/fast/emotional) keyed by `versionLabel` and `pacing`, with `versionLabel` taking priority over `pacing` when both are specified.
+- Added `subtitleDensity`-driven packaging filtering: `high` ensures subtitle items present, `low` strips subtitle keywords.
+- Added `POST /api/generate/adjust` endpoint with five adjustment dimensions (hookStyle, endingExpression, packagingStyle, pacing, sellingPointOrder).
+- Extended `AiProvider` interface with optional `adjustPlan()`; implemented in both mock and OpenAI-compatible providers.
+- Added `AdjustPlanInput`, `Adjustments` types and `adjustBodySchema` Fastify JSON Schema.
+
+## 2026-05-28 (continued — material analysis)
+
+- Added audio analysis (`audioAnalysis.ts`): silence detection via `ffmpeg silencedetect`, audio stream presence check, energy segment estimation.
+- Added shot classification (`shotClassification.ts`): classifies scenes into fast_cut/close_up/medium/wide_static/motion based on duration and motion score.
+- Added highlight scoring (`highlightDetection.ts`): scores scenes 0-1 using motion intensity, audio presence, visual variety, and position bonus; integrates audio analysis data when available.
+- Added segment recommendation (`segmentRecommendation.ts`): maps scenes to suitable slot phases (hook/setup/development/proof/transition/cta) with reasoned explanations; sorts hook candidates first.
+- Extended `AnalyzeSampleInput` with `audio`, `shotClassifications`, `highlights`, `recommendations` fields.
+- Updated `analyzeVideo()` to run full analysis pipeline (ffprobe + scene detection + audio + classification + highlights + recommendations).
+- Mock provider `pickStructure()` enriches `explainabilityNotes` with real analysis data (shot counts, audio info, highlights, recommendations).
+- Analysis tests +12 (silence, classification, highlights, recommendations).
