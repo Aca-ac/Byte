@@ -27,6 +27,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Build shared (dependency for typecheck)
+        run: pnpm --filter @bod/shared build
+
       - name: Typecheck
         run: pnpm typecheck
 
