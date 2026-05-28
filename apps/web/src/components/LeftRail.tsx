@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import {
   structureTemplates,
+  type ContentBrief,
   type TemplateId,
 } from "@bod/shared";
 
@@ -17,7 +18,7 @@ interface LeftRailProps {
   onVersionChange: (version: (typeof versionOptions)[number]) => void;
   onGenerate: () => void;
   status: string;
-  brief: { title: string; keyMessage: string };
+  brief: Pick<ContentBrief, "title" | "keyMessage">;
 }
 
 export function LeftRail({
