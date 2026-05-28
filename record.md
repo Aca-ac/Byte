@@ -10,3 +10,8 @@
 - Added OpenAI-compatible provider abstraction plus deterministic mock provider.
 - Added React H5 workbench for sample input, template switching, material gaps, structure mapping, and timeline visualization.
 - Added harness docs, GitHub templates, CI, and required local verification scripts.
+
+## 2026-05-28
+
+- Added cross-platform agent constraints for Node, CLI, script, upload, and media-processing work across Windows, macOS, and Linux CI.
+- Updated the root typecheck script to build `@bod/shared` before checking dependent apps in clean CI environments.
