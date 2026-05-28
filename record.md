@@ -16,3 +16,7 @@
 - Added Fastify JSON Schema validation (`apps/api/src/schemas/jsonSchemas.ts`) for all POST endpoints, replacing bare `as` casts.
 - Added unified `setErrorHandler` distinguishing Fastify validation, Zod, and unexpected errors with consistent `{ error, code, details }` shape.
 - Expanded API integration tests from 3 to 17 cases covering all endpoints, happy paths, and validation error paths.
+- Enhanced mock provider with Jaccard-based material ranking, context-aware gap strategy selection, duration scaling, and phase-specific script generation.
+- Added retry with exponential backoff and configurable timeout to OpenAI-compatible provider.
+- Added `generatePlanStream` async generator to provider interface with SSE endpoint (`POST /api/generate/stream`).
+- Added file upload endpoints (`POST /api/upload`, `POST /api/upload/batch`) with MIME type validation via `@fastify/multipart`.

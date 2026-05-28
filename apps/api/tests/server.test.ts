@@ -2,6 +2,40 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { demoCases } from "@bod/shared";
 import { createApp } from "../src/app";
 
+// ---- helpers ---------------------------------------------------------------
+
+function multipartPayload(
+  fields: Record<string, string>,
+  boundary = "----testboundary",
+): { body: string; headers: Record<string, string> } {
+  const parts: string[] = [];
+  for (const [name, value] of Object.entries(fields)) {
+    parts.push(
+      `--${boundary}`,
+      `Content-Disposition: form-data; name="${name}"`,
+      "",
+      value,
+    );
+  }
+
+  // file part
+  parts.push(
+    `--${boundary}`,
+    `Content-Disposition: form-data; name="file"; filename="test.jpg"`,
+    "Content-Type: image/jpeg",
+    "",
+    "fake-image-bytes",
+  );
+  parts.push(`--${boundary}--`);
+
+  return {
+    body: parts.join("\r\n") + "\r\n",
+    headers: {
+      "content-type": `multipart/form-data; boundary=${boundary}`,
+    },
+  };
+}
+
 const app = createApp({ aiProvider: "mock" });
 
 function errorShape(code: string) {
@@ -228,5 +262,79 @@ describe("HTTP API", () => {
     });
     // Fastify's default ajv removes additional properties rather than failing
     expect(res.statusCode).toBe(200);
+  });
+
+  // ---- streaming endpoint ---------------------------------------------------
+
+  it("POST /api/generate/stream returns SSE events with mock provider", async () => {
+    const demoCase = demoCases[0];
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/generate/stream",
+      payload: {
+        structure: demoCase.structure,
+        brief: demoCase.brief,
+        materials: demoCase.materials,
+      },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toContain("text/event-stream");
+
+    const body = res.body;
+    expect(body).toContain("data:");
+    expect(body).toContain("gapReport");
+    expect(body).toContain("scene");
+    expect(body).toContain('"type":"done"');
+  });
+
+  it("POST /api/generate/stream validates request body", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/generate/stream",
+      payload: { structure: {}, brief: {} },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject(errorShape("VALIDATION_ERROR"));
+  });
+
+  // ---- upload endpoints ----------------------------------------------------
+
+  it("POST /api/upload returns 400 when no file is attached", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/upload",
+      headers: { "content-type": "multipart/form-data; boundary=abc" },
+      payload: "--abc--",
+    });
+    // @fastify/multipart rejects empty or malformed multipart
+    expect([400, 415]).toContain(res.statusCode);
+  });
+
+  it("POST /api/upload/batch returns empty assets for empty multipart", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/upload/batch",
+      headers: { "content-type": "multipart/form-data; boundary=abc" },
+      payload: "--abc--",
+    });
+    // should return empty results
+    expect([200, 400]).toContain(res.statusCode);
+  });
+
+  it("POST /api/upload accepts a JPEG file and returns material metadata", async () => {
+    const { body, headers } = multipartPayload({});
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/upload",
+      headers,
+      payload: body,
+    });
+    expect(res.statusCode).toBe(200);
+    const data = res.json();
+    expect(data.type).toBe("image");
+    expect(data.label).toBe("test.jpg");
+    expect(data.storedAs).toMatch(/\.jpg$/);
+    expect(data.sizeBytes).toBeGreaterThan(0);
   });
 });

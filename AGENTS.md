@@ -48,6 +48,9 @@ Issues labeled `needs-human-decision` are not implementation-ready. Do not start
 - TypeScript strict mode must stay on.
 - Validate external/model data with Zod before use.
 - Use Fastify JSON Schema (`schema: { body }`) on POST routes for structural validation; Zod handles nested object constraints inside handlers.
+- External API calls (OpenAI-compatible, etc.) must use retry with exponential backoff for transient failures (429, 5xx) and include a configurable timeout via AbortController.
+- SSE streaming endpoints set `text/event-stream` content-type and use `reply.raw.write()` with `data: <JSON>\n\n` framing.
+- File uploads use `@fastify/multipart`. Validate MIME types against an allowlist; save to `uploads/` with UUID filenames.
 - Prefer small focused files and explicit imports.
 - Do not commit `.env`, uploaded videos, generated media, logs, or temporary assets.
 - Keep UI as a real workbench. Do not replace the app with a marketing landing page.

@@ -19,3 +19,8 @@
 - Unified error handler: Fastify validation → `VALIDATION_ERROR`, Zod → `ZOD_VALIDATION_ERROR`, business → `BAD_REQUEST`, server → `INTERNAL_ERROR`.
 - Expanded API integration tests to 17 cases (health, templates, analyze-sample happy/error, generate happy/error/variants).
 - All checks green: lint, typecheck, test (21 cases across 3 packages).
+- Enhanced mock provider: semantic material ranking (Jaccard overlap), context-aware gap strategy, duration-proportional structure scaling, phase-specific scripts.
+- Hardened OpenAI-compatible provider: retry with exponential backoff (429/5xx), configurable timeout via AbortController, SSE streaming support.
+- Added `POST /api/generate/stream` SSE endpoint; both mock and OpenAI providers implement `generatePlanStream`.
+- Added `POST /api/upload` and `POST /api/upload/batch` endpoints with MIME validation, saving to `uploads/`.
+- All checks green: lint, typecheck, test (30 cases across 3 packages).

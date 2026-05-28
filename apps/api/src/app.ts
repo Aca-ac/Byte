@@ -1,4 +1,5 @@
 import cors from "@fastify/cors";
+import fastifyMultipart from "@fastify/multipart";
 import Fastify, { type FastifyError } from "fastify";
 import {
   ContentBriefSchema,
@@ -11,6 +12,7 @@ import {
 import { ZodError } from "zod";
 import { analyzeSample, generatePlan } from "./pipeline/generate";
 import { createAiProvider, type AiProviderMode } from "./providers";
+import { uploadRoutes } from "./routes/upload";
 import {
   analyzeSampleBodySchema,
   generateBodySchema,
@@ -52,6 +54,12 @@ export function createApp(options: CreateAppOptions = {}) {
   void app.register(cors, {
     origin: process.env.WEB_ORIGIN ?? true,
   });
+
+  void app.register(fastifyMultipart, {
+    limits: { fileSize: 200 * 1024 * 1024 },
+  });
+
+  void app.register(uploadRoutes);
 
   // unified error handler
   app.setErrorHandler((error: FastifyError | ZodError | Error, _request, reply) => {
@@ -141,6 +149,62 @@ export function createApp(options: CreateAppOptions = {}) {
         }
         throw error;
       }
+    },
+  );
+
+  // ---- streaming --------------------------------------------------------
+
+  app.post(
+    "/api/generate/stream",
+    { schema: { body: generateBodySchema } },
+    async (request, reply) => {
+      if (!provider.generatePlanStream) {
+        return reply.status(501).send({
+          error: "Streaming not supported by current provider",
+          code: "NOT_IMPLEMENTED",
+        } satisfies ErrorResponse);
+      }
+
+      const body = request.body as {
+        structure: unknown;
+        brief: unknown;
+        materials?: unknown[];
+        options?: unknown;
+      };
+
+      const input = {
+        structure: ViralStructureSchema.parse(body.structure),
+        brief: ContentBriefSchema.parse(body.brief),
+        materials: Array.isArray(body.materials)
+          ? body.materials.map((m) => MaterialAssetSchema.parse(m))
+          : [],
+        options: GenerationOptionsSchema.parse(body.options ?? {}),
+      };
+
+      reply.raw.writeHead(200, {
+        "content-type": "text/event-stream",
+        "cache-control": "no-cache",
+        connection: "keep-alive",
+      });
+
+      const send = (chunk: unknown) => {
+        reply.raw.write(`data: ${JSON.stringify(chunk)}\n\n`);
+      };
+
+      try {
+        for await (const chunk of provider.generatePlanStream(input)) {
+          send(chunk);
+          if (chunk.type === "done" || chunk.type === "error") break;
+        }
+      } catch (error) {
+        send({
+          type: "error",
+          payload:
+            error instanceof Error ? error.message : "Stream error",
+        });
+      }
+
+      reply.raw.end();
     },
   );
 
