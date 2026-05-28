@@ -7,7 +7,7 @@ This repository is built by humans using Codex, Claude Code, Cursor, and other A
 - Build an H5 AI creation workbench for short-video structure transfer.
 - The MVP outputs script, storyboard, timeline, packaging suggestions, gap reports, and explainable mapping.
 - Do not claim true multi-agent orchestration, RAG, or full video understanding unless the code implements and tests it.
-- Video rendering via Remotion is supported; the timeline protocol drives the renderer.
+- Video rendering via Remotion is a P1 capability (interface reserved in `packages/renderer`); the timeline protocol drives the renderer. Full rendering is pending issue #8 decision.
 - Keep every AI output behind shared Zod schemas from `packages/shared`.
 
 ## Module Ownership

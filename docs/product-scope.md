@@ -17,7 +17,7 @@ The first version must produce:
 - packaging suggestions;
 - before/after mapping that judges can inspect.
 
-Remotion rendering is supported via `packages/renderer`: `POST /api/render/stream` turns a `GeneratedTimeline` into an MP4 video file. The rendering pipeline uses `<Sequence>` to position scenes with spring animations and styled overlays.
+A Remotion rendering interface is reserved in `packages/renderer` (`POST /api/render/stream`, `<Sequence>`-based scene positioning, spring animations, styled overlays). Rendering is P1 — the interface is wired but full MP4 export is pending issue #8 decision.
 
 ## Supported Content Templates
 
