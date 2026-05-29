@@ -85,3 +85,16 @@
 - Both endpoints failing falls back to demo timeline with neutral "时间线已准备" status.
 - Tests: 14 cases covering stream success, fallback to /api/generate, fallback to demo, request uses current state.
 - No changes to shared schema or backend.
+
+## 2026-05-29 (editor timeline visualization)
+
+- Added `selectedSceneId` state to `App.tsx` with auto-select first scene on timeline change.
+- Enhanced `TimelinePanel` with click-to-select scene cards, gap badges, and slot badges.
+- Enhanced `MappingPanel` with table layout showing source slot roles, scene titles, and gap status.
+- Updated `InspectorShell` to display selected scene details: title, time, script, visual direction, source slots, gap status, packaging tags.
+- Added CSS styles for selected state, gap badges, slot badges, mapping table, and inspector panel.
+- Timeline scenes are clickable with keyboard support (Enter/Space).
+- Mapping rows are clickable to select corresponding scene.
+- All selection state synchronized across timeline, mapping, and inspector.
+- Tests: 19 cases covering scene rendering, selection, mapping headers, gap badges, inspector details.
+- No changes to shared schema or backend.
