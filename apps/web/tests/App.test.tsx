@@ -11,6 +11,7 @@ vi.mock("../src/api/client", () => ({
   uploadFile: vi.fn(),
   uploadFiles: vi.fn(),
   analyzeSample: vi.fn(),
+  adjustTimeline: vi.fn(),
 }));
 
 import {
@@ -19,6 +20,7 @@ import {
   uploadFile,
   uploadFiles,
   analyzeSample,
+  adjustTimeline,
 } from "../src/api/client";
 
 const baseStructure = demoCases[0].structure;
@@ -408,5 +410,109 @@ describe("Editor timeline visualization", () => {
     // Inspector should show scene details
     expect(screen.getByText(/场景检查器/)).toBeInTheDocument();
     expect(screen.getAllByText(firstScene.script).length).toBeGreaterThan(0);
+  });
+});
+
+describe("Scene inspector and adjustments", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("updates inspector content when selecting a different scene", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Click the second scene
+    const secondScene = baseTimeline.scenes[1];
+    const sceneCards = screen.getAllByText(secondScene.title);
+    const sceneCard = sceneCards[0].closest("article");
+    await user.click(sceneCard!);
+
+    // Inspector should show the second scene's script
+    expect(screen.getAllByText(secondScene.script).length).toBeGreaterThan(0);
+  });
+
+  it("renders adjustment controls with default values", () => {
+    render(<App />);
+
+    // Adjustment controls should be present
+    expect(screen.getByText(/调整参数/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /平衡/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /标准/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /自然收尾/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /应用调整/ })).toBeInTheDocument();
+  });
+
+  it("calls adjustTimeline API with expected fields", async () => {
+    const mockAdjust = vi.mocked(adjustTimeline);
+    mockAdjust.mockResolvedValue({ timeline: baseTimeline });
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Change pacing to fast
+    await user.click(screen.getByRole("button", { name: /快节奏/ }));
+    // Change packaging style
+    await user.click(screen.getByRole("button", { name: /强节奏/ }));
+    // Change ending expression
+    await user.click(screen.getByRole("button", { name: /行动号召/ }));
+
+    await user.click(screen.getByRole("button", { name: /应用调整/ }));
+
+    await waitFor(() => {
+      expect(mockAdjust).toHaveBeenCalledTimes(1);
+      const callInput = mockAdjust.mock.calls[0][0];
+      expect(callInput.adjustments.pacing).toBe("fast");
+      expect(callInput.adjustments.packagingStyle).toBe("强节奏");
+      expect(callInput.adjustments.endingExpression).toBe("行动号召");
+      expect(callInput.structure.id).toBe(baseStructure.id);
+    });
+  });
+
+  it("updates timeline after successful adjustment", async () => {
+    const mockAdjust = vi.mocked(adjustTimeline);
+    const adjustedTimeline = {
+      ...baseTimeline,
+      id: "adjusted-timeline",
+      title: "调整后的时间线",
+      scenes: [
+        ...baseTimeline.scenes.slice(0, -1),
+        {
+          ...baseTimeline.scenes[baseTimeline.scenes.length - 1],
+          title: "新结尾分镜",
+          script: "调整后的结尾脚本",
+        },
+      ],
+    };
+    mockAdjust.mockResolvedValue({ timeline: adjustedTimeline });
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: /应用调整/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/时间线已调整/)).toBeInTheDocument();
+      // The adjusted scene title should appear in the timeline
+      expect(screen.getAllByText(/新结尾分镜/).length).toBeGreaterThan(0);
+    });
+  });
+
+  it("preserves previous timeline when adjustment fails", async () => {
+    const mockAdjust = vi.mocked(adjustTimeline);
+    mockAdjust.mockRejectedValue(new Error("Adjust failed"));
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: /应用调整/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/已保留当前时间线/)).toBeInTheDocument();
+    });
+
+    // Original demo timeline should still be visible
+    const firstScene = baseTimeline.scenes[0];
+    expect(screen.getAllByText(firstScene.title).length).toBeGreaterThan(0);
   });
 });

@@ -12,11 +12,13 @@ import {
   type ViralStructure,
 } from "@bod/shared";
 import {
+  adjustTimeline,
   analyzeSample,
   generateTimeline,
   generateTimelineStream,
   uploadFile,
   uploadFiles,
+  type Adjustments,
 } from "./api/client";
 import { getDemoByTemplate, getGapScenes } from "./utils/helpers";
 import { LeftRail } from "./components/LeftRail";
@@ -44,6 +46,7 @@ export function App() {
 
   // Selected scene state
   const [selectedSceneId, setSelectedSceneId] = useState<string | null>(null);
+  const [isAdjusting, setIsAdjusting] = useState(false);
 
   const activeDemo = useMemo(() => getDemoByTemplate(templateId), [templateId]);
   const displayStructure = activeStructure ?? activeDemo.structure;
@@ -165,6 +168,26 @@ export function App() {
     }
   }
 
+  async function handleAdjust(adjustments: Adjustments) {
+    setIsAdjusting(true);
+    setStatus("正在调整时间线...");
+    try {
+      const result = await adjustTimeline({
+        structure: displayStructure,
+        brief: activeDemo.brief,
+        materials: displayMaterials,
+        options,
+        adjustments,
+      });
+      setGeneratedTimeline(result.timeline);
+      setStatus("时间线已调整");
+    } catch {
+      setStatus("已保留当前时间线");
+    } finally {
+      setIsAdjusting(false);
+    }
+  }
+
   function resetToDemo() {
     setActiveStructure(null);
     setActiveMaterials(null);
@@ -235,6 +258,8 @@ export function App() {
         <InspectorShell
           selectedScene={selectedScene}
           structure={displayStructure}
+          onAdjust={handleAdjust}
+          isAdjusting={isAdjusting}
         />
       </div>
     </>
