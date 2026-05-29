@@ -516,3 +516,147 @@ describe("Scene inspector and adjustments", () => {
     expect(screen.getAllByText(firstScene.title).length).toBeGreaterThan(0);
   });
 });
+
+describe("Demo smoke coverage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows initial demo-ready status on load", () => {
+    render(<App />);
+    expect(screen.getByText(/使用内置 case，可直接演示完整迁移链路/)).toBeInTheDocument();
+  });
+
+  it("switches version label updates segmented control", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const fastBtn = screen.getByRole("button", { name: /高节奏版/ });
+    await user.click(fastBtn);
+    expect(fastBtn).toHaveAttribute("aria-pressed", "true");
+
+    const balancedBtn = screen.getByRole("button", { name: /稳态展示版/ });
+    expect(balancedBtn).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("template switch updates status with template name", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(
+      screen.getByRole("button", { name: /^知识科普 \/ 职场技能/ }),
+    );
+
+    expect(screen.getByText(/已切换到「知识科普 \/ 职场技能」结构模板/)).toBeInTheDocument();
+  });
+
+  it("shows streaming status messages during generation", async () => {
+    const mockStream = vi.mocked(generateTimelineStream);
+    mockStream.mockImplementation(async (_input, handlers) => {
+      handlers.onGapReport?.({});
+      handlers.onScene?.({});
+      handlers.onTimeline?.(baseTimeline);
+      handlers.onDone?.();
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: /生成时间线/ }));
+
+    // Final status should be "时间线已准备"
+    await waitFor(() => {
+      expect(screen.getByText(/时间线已准备/)).toBeInTheDocument();
+    });
+  });
+
+  it("shows adjust button disabled while adjusting", async () => {
+    const mockAdjust = vi.mocked(adjustTimeline);
+    let resolveAdjust!: (value: { timeline: typeof baseTimeline }) => void;
+    mockAdjust.mockReturnValue(
+      new Promise((resolve) => {
+        resolveAdjust = resolve;
+      }),
+    );
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: /应用调整/ }));
+
+    // Button should show adjusting state
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /调整中\.\.\./ })).toBeDisabled();
+    });
+
+    // Resolve to clean up
+    resolveAdjust({ timeline: baseTimeline });
+  });
+
+  it("complete demo flow: template → generate → select → adjust", async () => {
+    const mockStream = vi.mocked(generateTimelineStream);
+    mockStream.mockImplementation(async (_input, handlers) => {
+      handlers.onTimeline?.(baseTimeline);
+      handlers.onDone?.();
+    });
+    const mockAdjust = vi.mocked(adjustTimeline);
+    mockAdjust.mockResolvedValue({ timeline: baseTimeline });
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    // 1. Switch template
+    await user.click(
+      screen.getByRole("button", { name: /^知识科普 \/ 职场技能/ }),
+    );
+    expect(screen.getByText(/已切换到/)).toBeInTheDocument();
+
+    // 2. Generate timeline
+    await user.click(screen.getByRole("button", { name: /生成时间线/ }));
+    await waitFor(() => {
+      expect(screen.getByText(/时间线已准备/)).toBeInTheDocument();
+    });
+
+    // 3. Select a scene
+    const firstScene = baseTimeline.scenes[0];
+    const sceneCards = screen.getAllByText(firstScene.title);
+    await user.click(sceneCards[0].closest("article")!);
+
+    // Inspector should update
+    expect(screen.getAllByText(firstScene.script).length).toBeGreaterThan(0);
+
+    // 4. Adjust
+    await user.click(screen.getByRole("button", { name: /应用调整/ }));
+    await waitFor(() => {
+      expect(mockAdjust).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("all panels render on initial load", () => {
+    render(<App />);
+
+    // Structure panel
+    expect(screen.getByRole("heading", { name: /样例结构/ })).toBeInTheDocument();
+    // Gap panel
+    expect(screen.getByRole("heading", { name: /素材缺口/ })).toBeInTheDocument();
+    // Timeline panel
+    expect(screen.getByRole("heading", { name: /时间线草案/ })).toBeInTheDocument();
+    // Mapping panel
+    expect(screen.getByRole("heading", { name: /迁移映射/ })).toBeInTheDocument();
+    // Inspector panel
+    expect(screen.getByRole("heading", { name: /场景检查器/ })).toBeInTheDocument();
+    // Material pool
+    expect(screen.getByRole("button", { name: /上传素材/ })).toBeInTheDocument();
+  });
+
+  it("no claims of final rendered video or complete video understanding", () => {
+    render(<App />);
+
+    // Status and UI copy should not claim video rendering or complete understanding
+    const body = document.body.textContent ?? "";
+    expect(body).not.toMatch(/最终视频/);
+    expect(body).not.toMatch(/视频导出/);
+    expect(body).not.toMatch(/完整视频理解/);
+    expect(body).not.toMatch(/真实成片/);
+  });
+});

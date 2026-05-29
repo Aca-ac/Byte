@@ -109,3 +109,11 @@
 - Added CSS styles for adjustment controls: `.adjust-controls`, `.adjust-chip`, `.adjust-action`.
 - Tests: 23 cases covering scene selection inspector update, adjust controls rendering, adjust API call with expected fields, adjust success/failure behavior.
 - No changes to shared schema or backend.
+
+## 2026-05-29 (demo polish and smoke coverage)
+
+- Added 8 smoke tests covering complete demo flow: initial status, version switching, template switch status, streaming status, adjust loading state, end-to-end flow, all panels render, no overclaiming copy.
+- Verified all status messages are neutral and demo-appropriate: no claims of final video rendering or complete video understanding.
+- Verified responsive CSS: desktop-first grid layout, mobile stacking at 980px and 620px breakpoints, adjust controls wrap properly on narrow screens.
+- Tests: 32 total covering workflow, streaming, timeline visualization, inspector adjustments, and demo smoke flows.
+- No changes to shared schema or backend.
