@@ -4,6 +4,9 @@ import { fileURLToPath } from "node:url";
 import type { GeneratedTimeline } from "@bod/shared";
 import { TIMELINE_COMPOSITION_ID } from "./compositions/TimelineComposition";
 
+// P1 — interface reserved. Full MP4 export pending issue #8 decision.
+// The render pipeline is wired and testable, but not part of the P0 demo scope.
+
 let cachedBundleUrl: string | null = null;
 
 export function clearRenderCache(): void {

@@ -3,6 +3,7 @@ import { createWriteStream } from "node:fs";
 import { mkdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
+import type { Readable } from "node:stream";
 import type { FastifyInstance } from "fastify";
 
 const UPLOAD_DIR = join(process.cwd(), "uploads");
@@ -24,6 +25,12 @@ function assetTypeFromMime(mime: string): "video" | "image" | "text" | "audio" {
   if (mime.startsWith("image/")) return "image";
   if (mime.startsWith("audio/")) return "audio";
   return "text";
+}
+
+async function drain(stream: Readable): Promise<void> {
+  for await (const _chunk of stream) {
+    // consume and discard rejected file stream so the multipart parser can advance
+  }
 }
 
 export async function uploadRoutes(app: FastifyInstance) {
@@ -79,6 +86,7 @@ export async function uploadRoutes(app: FastifyInstance) {
           filename: part.filename,
           error: `Unsupported file type: ${part.mimetype}`,
         });
+        await drain(part.file);
         continue;
       }
 

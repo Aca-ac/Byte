@@ -21,6 +21,8 @@ import type {
 
 // ---- structure analysis ---------------------------------------------------
 
+let counter = 0;
+
 function pickStructure(input: AnalyzeSampleInput): ViralStructure {
   const fixture =
     demoCases.find((item) => item.structure.templateId === input.templateId) ??
@@ -98,7 +100,7 @@ function pickStructure(input: AnalyzeSampleInput): ViralStructure {
 
   return ViralStructureSchema.parse({
     ...fixture.structure,
-    id: `structure-${input.templateId}-${Date.now()}`,
+    id: `structure-${input.templateId}-${++counter}`,
     sourceVideoName: input.sampleName,
     durationSeconds: effectiveDuration,
     slots: scaledSlots,

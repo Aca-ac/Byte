@@ -190,6 +190,7 @@ export const generateBodySchema = {
             type: "array",
             items: { type: "string", minLength: 1 },
           },
+          filePath: { type: "string" },
           strength: { type: "number", minimum: 0, maximum: 1 },
         },
       },
