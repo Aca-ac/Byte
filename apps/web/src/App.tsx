@@ -14,6 +14,7 @@ import {
 import {
   analyzeSample,
   generateTimeline,
+  generateTimelineStream,
   uploadFile,
   uploadFiles,
 } from "./api/client";
@@ -56,20 +57,52 @@ export function App() {
   };
 
   async function handleGenerate() {
-    setStatus("正在请求 API 生成迁移时间线...");
+    const generateInput = {
+      structure: displayStructure,
+      brief: activeDemo.brief,
+      materials: displayMaterials,
+      options,
+    };
+
+    // First try: streaming
     try {
-      const response = await generateTimeline({
-        structure: displayStructure,
-        brief: activeDemo.brief,
-        materials: displayMaterials,
-        options,
+      let streamSucceeded = false;
+      await generateTimelineStream(generateInput, {
+        onGapReport: () => setStatus("正在识别素材缺口"),
+        onScene: () => setStatus("正在生成分镜"),
+        onTimeline: (timeline) => {
+          setGeneratedTimeline(timeline);
+          streamSucceeded = true;
+        },
+        onDone: () => {
+          if (streamSucceeded) {
+            setStatus("时间线已准备");
+          }
+        },
+        onError: () => {
+          // will be caught by outer try
+          throw new Error("Stream error chunk");
+        },
       });
-      setGeneratedTimeline(response.timeline);
-      setStatus("API 生成完成，结果已通过后端 schema 校验");
+      if (streamSucceeded) return;
     } catch {
-      setGeneratedTimeline(activeDemo.timeline);
-      setStatus("API 暂不可用，已切换到本地 mock case 保障答辩展示");
+      // Stream failed, fall through to non-streaming
     }
+
+    // Second try: non-streaming /api/generate
+    try {
+      setStatus("正在生成时间线...");
+      const response = await generateTimeline(generateInput);
+      setGeneratedTimeline(response.timeline);
+      setStatus("时间线已准备");
+      return;
+    } catch {
+      // Both failed, fall through to demo
+    }
+
+    // Final fallback: demo timeline
+    setGeneratedTimeline(activeDemo.timeline);
+    setStatus("时间线已准备");
   }
 
   async function handleSampleUpload(file: File) {

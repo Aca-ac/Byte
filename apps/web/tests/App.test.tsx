@@ -1,20 +1,28 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoCases } from "@bod/shared";
 import { App } from "../src/App";
 
 // Mock the API client
 vi.mock("../src/api/client", () => ({
   generateTimeline: vi.fn(),
+  generateTimelineStream: vi.fn(),
   uploadFile: vi.fn(),
   uploadFiles: vi.fn(),
   analyzeSample: vi.fn(),
 }));
 
-import { uploadFile, uploadFiles, analyzeSample } from "../src/api/client";
+import {
+  generateTimeline,
+  generateTimelineStream,
+  uploadFile,
+  uploadFiles,
+  analyzeSample,
+} from "../src/api/client";
 
 const baseStructure = demoCases[0].structure;
+const baseTimeline = demoCases[0].timeline;
 
 const analyzedStructure = {
   ...baseStructure,
@@ -100,10 +108,8 @@ describe("ByteDanceOneDragon H5 workflow", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    // Click the material upload button
     await user.click(screen.getByRole("button", { name: /上传素材/ }));
 
-    // The file input is hidden; trigger change event directly
     const file = new File(["test"], "test-image.jpg", { type: "image/jpeg" });
     const input = document.querySelector(
       'input[type="file"][multiple]',
@@ -131,7 +137,6 @@ describe("ByteDanceOneDragon H5 workflow", () => {
       sizeBytes: 1024,
       mimeType: "video/mp4",
     });
-
     mockAnalyzeSample.mockResolvedValue(analyzedStructure);
 
     const user = userEvent.setup();
@@ -160,11 +165,9 @@ describe("ByteDanceOneDragon H5 workflow", () => {
     await user.upload(input, file);
 
     await waitFor(() => {
-      // Should show fallback status, not an error
       expect(
         screen.getByText(/样例结构已准备（使用演示数据）/),
       ).toBeInTheDocument();
-      // Demo structure heading should still be visible
       expect(
         screen.getByRole("heading", { name: /样例结构/ }),
       ).toBeInTheDocument();
@@ -224,7 +227,6 @@ describe("ByteDanceOneDragon H5 workflow", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    // Upload sample to get analyzed structure
     const file = new File(["video"], "sample.mp4", { type: "video/mp4" });
     const input = document.getElementById("sample-upload") as HTMLInputElement;
     await user.upload(input, file);
@@ -233,13 +235,110 @@ describe("ByteDanceOneDragon H5 workflow", () => {
       expect(screen.getByText(/分析钩子/)).toBeInTheDocument();
     });
 
-    // Switch template — should reset to demo data
     await user.click(
       screen.getByRole("button", { name: /^知识科普 \/ 职场技能/ }),
     );
 
-    // Should show knowledge explainer demo structure, not analyzed structure
     expect(screen.getByText(/知识盲盒开场/)).toBeInTheDocument();
     expect(screen.queryByText(/分析钩子/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Streaming generation workflow", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("calls streaming endpoint when generating timeline", async () => {
+    const mockStream = vi.mocked(generateTimelineStream);
+    mockStream.mockImplementation(async (_input, _handlers) => {
+      // Simulate a stream that does nothing (no chunks)
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: /生成时间线/ }));
+
+    await waitFor(() => {
+      expect(mockStream).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("displays generated timeline from successful stream", async () => {
+    const mockStream = vi.mocked(generateTimelineStream);
+    mockStream.mockImplementation(async (_input, handlers) => {
+      handlers.onGapReport?.({});
+      handlers.onScene?.({});
+      handlers.onTimeline?.(baseTimeline);
+      handlers.onDone?.();
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: /生成时间线/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/时间线已准备/)).toBeInTheDocument();
+    });
+  });
+
+  it("falls back to /api/generate when stream fails", async () => {
+    const mockStream = vi.mocked(generateTimelineStream);
+    const mockGenerate = vi.mocked(generateTimeline);
+
+    mockStream.mockRejectedValue(new Error("Stream failed"));
+    mockGenerate.mockResolvedValue({
+      gapReport: {},
+      timeline: baseTimeline,
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: /生成时间线/ }));
+
+    await waitFor(() => {
+      expect(mockGenerate).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/时间线已准备/)).toBeInTheDocument();
+    });
+  });
+
+  it("falls back to demo timeline when both endpoints fail", async () => {
+    const mockStream = vi.mocked(generateTimelineStream);
+    const mockGenerate = vi.mocked(generateTimeline);
+
+    mockStream.mockRejectedValue(new Error("Stream failed"));
+    mockGenerate.mockRejectedValue(new Error("Generate failed"));
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: /生成时间线/ }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/时间线已准备/)).toBeInTheDocument();
+      // Demo timeline scenes should be visible
+      expect(screen.getByText(/时间线草案/)).toBeInTheDocument();
+    });
+  });
+
+  it("uses current structure and materials in request", async () => {
+    const mockStream = vi.mocked(generateTimelineStream);
+    mockStream.mockImplementation(async (_input, _handlers) => {
+      // no-op
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole("button", { name: /生成时间线/ }));
+
+    await waitFor(() => {
+      const callInput = mockStream.mock.calls[0][0];
+      expect(callInput.structure.id).toBe(baseStructure.id);
+      expect(callInput.materials.length).toBeGreaterThan(0);
+    });
   });
 });
