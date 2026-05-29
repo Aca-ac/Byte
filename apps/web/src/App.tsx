@@ -42,6 +42,9 @@ export function App() {
   const [activeStructure, setActiveStructure] = useState<ViralStructure | null>(null);
   const [activeMaterials, setActiveMaterials] = useState<MaterialAsset[] | null>(null);
 
+  // Selected scene state
+  const [selectedSceneId, setSelectedSceneId] = useState<string | null>(null);
+
   const activeDemo = useMemo(() => getDemoByTemplate(templateId), [templateId]);
   const displayStructure = activeStructure ?? activeDemo.structure;
   const displayMaterials = activeMaterials ?? activeDemo.materials;
@@ -50,6 +53,23 @@ export function App() {
     () => getGapScenes(activeTimeline),
     [activeTimeline],
   );
+
+  // Get selected scene object
+  const selectedScene = useMemo(
+    () => activeTimeline.scenes.find((s) => s.id === selectedSceneId) ?? null,
+    [activeTimeline, selectedSceneId],
+  );
+
+  // Auto-select first scene when timeline changes
+  useMemo(() => {
+    if (activeTimeline.scenes.length > 0) {
+      const exists = activeTimeline.scenes.some((s) => s.id === selectedSceneId);
+      if (!exists) {
+        setSelectedSceneId(activeTimeline.scenes[0].id);
+      }
+    }
+  }, [activeTimeline, selectedSceneId]);
+
   const options: GenerationOptions = {
     pacing: versionLabel === "高节奏版" ? "fast" : "balanced",
     subtitleDensity: versionLabel === "高共鸣版" ? "low" : "medium",
@@ -80,7 +100,6 @@ export function App() {
           }
         },
         onError: () => {
-          // will be caught by outer try
           throw new Error("Stream error chunk");
         },
       });
@@ -150,6 +169,7 @@ export function App() {
     setActiveStructure(null);
     setActiveMaterials(null);
     setGeneratedTimeline(null);
+    setSelectedSceneId(null);
   }
 
   const leftRail = (
@@ -196,14 +216,26 @@ export function App() {
       <div className="dashboard-grid">
         <StructurePanel structure={displayStructure} />
         <GapPanel gapScenes={gapScenes} />
-        <TimelinePanel timeline={activeTimeline} />
-        <MappingPanel timeline={activeTimeline} />
+        <TimelinePanel
+          timeline={activeTimeline}
+          selectedSceneId={selectedSceneId}
+          onSelectScene={setSelectedSceneId}
+        />
+        <MappingPanel
+          timeline={activeTimeline}
+          structure={displayStructure}
+          selectedSceneId={selectedSceneId}
+          onSelectScene={setSelectedSceneId}
+        />
         <MaterialPool
           materials={displayMaterials}
           constraints={activeDemo.brief.constraints}
           onMaterialUpload={handleMaterialUpload}
         />
-        <InspectorShell />
+        <InspectorShell
+          selectedScene={selectedScene}
+          structure={displayStructure}
+        />
       </div>
     </>
   );

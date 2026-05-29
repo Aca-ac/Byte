@@ -64,7 +64,8 @@ describe("ByteDanceOneDragon H5 workflow", () => {
     );
     await user.click(screen.getByRole("button", { name: /高节奏版/ }));
 
-    expect(screen.getByText(/知识盲盒开场/)).toBeInTheDocument();
+    // Should show knowledge explainer structure in the structure panel
+    expect(screen.getAllByText(/知识盲盒开场/).length).toBeGreaterThan(0);
     expect(screen.getByText(/高节奏版/)).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -239,7 +240,9 @@ describe("ByteDanceOneDragon H5 workflow", () => {
       screen.getByRole("button", { name: /^知识科普 \/ 职场技能/ }),
     );
 
-    expect(screen.getByText(/知识盲盒开场/)).toBeInTheDocument();
+    // After switching template, should show knowledge explainer content
+    expect(screen.getAllByText(/知识盲盒开场/).length).toBeGreaterThan(0);
+    // Analyzed structure should no longer be visible
     expect(screen.queryByText(/分析钩子/)).not.toBeInTheDocument();
   });
 });
@@ -252,7 +255,7 @@ describe("Streaming generation workflow", () => {
   it("calls streaming endpoint when generating timeline", async () => {
     const mockStream = vi.mocked(generateTimelineStream);
     mockStream.mockImplementation(async (_input, _handlers) => {
-      // Simulate a stream that does nothing (no chunks)
+      // no-op
     });
 
     const user = userEvent.setup();
@@ -319,7 +322,6 @@ describe("Streaming generation workflow", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/时间线已准备/)).toBeInTheDocument();
-      // Demo timeline scenes should be visible
       expect(screen.getByText(/时间线草案/)).toBeInTheDocument();
     });
   });
@@ -340,5 +342,71 @@ describe("Streaming generation workflow", () => {
       expect(callInput.structure.id).toBe(baseStructure.id);
       expect(callInput.materials.length).toBeGreaterThan(0);
     });
+  });
+});
+
+describe("Editor timeline visualization", () => {
+  it("renders scene cards from timeline", () => {
+    render(<App />);
+
+    // Should render timeline scenes
+    expect(screen.getByText(/时间线草案/)).toBeInTheDocument();
+    // First scene of demo case should be visible (may appear in multiple places)
+    const firstScene = baseTimeline.scenes[0];
+    expect(screen.getAllByText(firstScene.title).length).toBeGreaterThan(0);
+  });
+
+  it("renders mapping panel with source slots", () => {
+    render(<App />);
+
+    expect(screen.getByText(/迁移映射/)).toBeInTheDocument();
+    // Should show mapping table header (may appear in multiple places)
+    expect(screen.getAllByText(/源结构槽位/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/生成分镜/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/素材状态/).length).toBeGreaterThan(0);
+  });
+
+  it("allows clicking a scene to select it", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const firstScene = baseTimeline.scenes[0];
+    // Find the timeline scene article (in TimelinePanel)
+    const sceneCards = screen.getAllByText(firstScene.title);
+    const sceneCard = sceneCards[0].closest("article");
+    expect(sceneCard).toBeInTheDocument();
+
+    await user.click(sceneCard!);
+
+    // After click, the scene should be selected (aria-pressed=true)
+    expect(sceneCard).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("shows gap badge on scenes with gaps", () => {
+    render(<App />);
+
+    // Check if any gap badges are rendered
+    const gapScenes = baseTimeline.scenes.filter(
+      (s) => s.gapHandledBy && s.gapHandledBy !== "direct_asset",
+    );
+    if (gapScenes.length > 0) {
+      // Should have at least one gap-related text (may appear in multiple places)
+      expect(screen.getAllByText(/素材缺口/).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("renders inspector shell with selected scene info", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Click first scene in timeline
+    const firstScene = baseTimeline.scenes[0];
+    const sceneCards = screen.getAllByText(firstScene.title);
+    const sceneCard = sceneCards[0].closest("article");
+    await user.click(sceneCard!);
+
+    // Inspector should show scene details
+    expect(screen.getByText(/场景检查器/)).toBeInTheDocument();
+    expect(screen.getAllByText(firstScene.script).length).toBeGreaterThan(0);
   });
 });
