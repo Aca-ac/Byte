@@ -23,7 +23,7 @@ import type {
   ShotClassification,
 } from "./analysis/types";
 import { analyzeSample, generatePlan } from "./pipeline/generate";
-import { createAiProvider, type AiProviderMode } from "./providers";
+import { createAiProvider, type AiProvider, type AiProviderMode } from "./providers";
 import { uploadRoutes } from "./routes/upload";
 import {
   adjustBodySchema,
@@ -57,16 +57,19 @@ function formatZodError(error: ZodError): ErrorResponse {
 // ---- app factory -----------------------------------------------------------
 
 interface CreateAppOptions {
-  aiProvider?: AiProviderMode;
+  aiProvider?: AiProviderMode | AiProvider;
 }
 
 export function createApp(options: CreateAppOptions = {}) {
   const app = Fastify({ logger: false });
-  const provider = createAiProvider(
-    options.aiProvider ??
-      (process.env.AI_PROVIDER as AiProviderMode) ??
-      "mock",
-  );
+  const provider: AiProvider =
+    typeof options.aiProvider === "object" && options.aiProvider !== null
+      ? options.aiProvider
+      : createAiProvider(
+          options.aiProvider ??
+            (process.env.AI_PROVIDER as AiProviderMode) ??
+            "mock",
+        );
 
   void app.register(cors, {
     origin: process.env.WEB_ORIGIN ?? true,

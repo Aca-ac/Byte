@@ -21,7 +21,7 @@ import type {
 
 // ---- structure analysis ---------------------------------------------------
 
-function pickStructure(input: AnalyzeSampleInput): ViralStructure {
+function pickStructure(input: AnalyzeSampleInput, counter: { value: number }): ViralStructure {
   const fixture =
     demoCases.find((item) => item.structure.templateId === input.templateId) ??
     demoCases[0];
@@ -98,7 +98,7 @@ function pickStructure(input: AnalyzeSampleInput): ViralStructure {
 
   return ViralStructureSchema.parse({
     ...fixture.structure,
-    id: `structure-${input.templateId}-${Date.now()}`,
+    id: `structure-${input.templateId}-${++counter.value}`,
     sourceVideoName: input.sampleName,
     durationSeconds: effectiveDuration,
     slots: scaledSlots,
@@ -630,12 +630,14 @@ function applyAdjustments(
 // ---- provider factory -----------------------------------------------------
 
 export function createMockAiProvider(): AiProvider {
+  const counter = { value: 0 };
+
   return {
     name: "mock",
 
     async analyzeSample(input) {
       await new Promise((resolve) => setTimeout(resolve, 20));
-      return pickStructure(input);
+      return pickStructure(input, counter);
     },
 
     async generatePlan(input): Promise<GeneratePlanOutput> {

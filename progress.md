@@ -30,8 +30,8 @@
 - Added FFmpeg video analysis module: ffprobe metadata extraction, scene boundary detection, keyframe extraction at configurable intervals.
 - Enhanced `POST /api/analyze-sample` to accept `uploadedFileName` and run real video analysis, feeding results into both mock and OpenAI-compatible providers.
 - Added `filePath` to `MaterialAssetSchema` and upload route responses, bridging upload ↔ analysis ↔ rendering.
-- Created `packages/renderer` with Remotion compositions: `TimelineComposition` using `<Sequence>`, three scene types (TextOverlay, ImageCard, TitleCard), `renderTimeline()` with bundle caching, and CLI script.
-- Added `POST /api/render/stream` SSE endpoint that streams render progress and outputs MP4 files to `renders/`.
+- Created `packages/renderer` with Remotion compositions: `TimelineComposition` using `<Sequence>`, three scene types (TextOverlay, ImageCard, TitleCard), `renderTimeline()` with bundle caching, and CLI script. (P1 — interface reserved; full rendering pending issue #8.)
+- Added `POST /api/render/stream` SSE endpoint that streams render progress and can output MP4 files to `renders/` when the render pipeline is invoked. (P1 — interface wired, full rendering pending issue #8.)
 - Updated CI to install ffmpeg and build renderer before typecheck.
 - All checks green: lint, typecheck, test (43 cases across 4 packages), test:contracts, build.
 
