@@ -51,7 +51,7 @@ The frontend demo (`apps/web/src/api/client.ts`) depends on these endpoints. Cha
 All endpoints return structured errors:
 
 ```json
-{ "error": "<human-readable message>", "code": "VALIDATION_ERROR|ZOD_VALIDATION_ERROR|BAD_REQUEST|NOT_IMPLEMENTED|INTERNAL_ERROR", "details?": [...] }
+{ "error": "<human-readable message>", "code": "VALIDATION_ERROR|ZOD_VALIDATION_ERROR|BAD_REQUEST|NOT_IMPLEMENTED|INTERNAL_ERROR", "details": [...] }
 ```
 
 ### Fallback Contract

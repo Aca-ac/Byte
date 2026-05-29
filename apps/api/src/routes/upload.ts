@@ -28,8 +28,12 @@ function assetTypeFromMime(mime: string): "video" | "image" | "text" | "audio" {
 }
 
 async function drain(stream: Readable): Promise<void> {
-  for await (const _chunk of stream) {
-    // consume and discard rejected file stream so the multipart parser can advance
+  try {
+    for await (const _chunk of stream) {
+      // consume and discard rejected file stream so the multipart parser can advance
+    }
+  } catch {
+    // stream error (client abort, truncation) — intentionally discard
   }
 }
 
