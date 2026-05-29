@@ -1,13 +1,29 @@
-import { Eye } from "lucide-react";
+import { useState } from "react";
+import { Eye, SlidersHorizontal } from "lucide-react";
 import type { TimelineScene, ViralStructure } from "@bod/shared";
 import { formatSeconds } from "../utils/helpers";
+import type { Adjustments } from "../api/client";
 
 interface InspectorShellProps {
   selectedScene: TimelineScene | null;
   structure: ViralStructure;
+  onAdjust?: (adjustments: Adjustments) => void;
+  isAdjusting?: boolean;
 }
 
-export function InspectorShell({ selectedScene, structure }: InspectorShellProps) {
+const packagingOptions = ["标准", "强节奏", "情绪渲染", "悬念驱动"] as const;
+const endingOptions = ["自然收尾", "行动号召", "悬念留白", "情绪升华"] as const;
+
+export function InspectorShell({
+  selectedScene,
+  structure,
+  onAdjust,
+  isAdjusting,
+}: InspectorShellProps) {
+  const [pacing, setPacing] = useState<"slow" | "balanced" | "fast">("balanced");
+  const [packagingStyle, setPackagingStyle] = useState<string>("标准");
+  const [endingExpression, setEndingExpression] = useState<string>("自然收尾");
+
   if (!selectedScene) {
     return (
       <section className="panel inspector-panel" aria-labelledby="inspector-title">
@@ -32,6 +48,14 @@ export function InspectorShell({ selectedScene, structure }: InspectorShellProps
     aigc: "AI 生成",
     reuse: "素材复用",
   };
+
+  function handleAdjust() {
+    onAdjust?.({
+      pacing,
+      packagingStyle,
+      endingExpression,
+    });
+  }
 
   return (
     <section className="panel inspector-panel" aria-labelledby="inspector-title">
@@ -96,6 +120,75 @@ export function InspectorShell({ selectedScene, structure }: InspectorShellProps
           </div>
         )}
       </div>
+
+      {onAdjust && (
+        <div className="adjust-controls">
+          <div className="adjust-heading">
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            <span>调整参数</span>
+          </div>
+
+          <div className="adjust-field">
+            <span className="inspector-label">节奏</span>
+            <div className="adjust-options">
+              {(["slow", "balanced", "fast"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className="adjust-chip"
+                  aria-pressed={pacing === v}
+                  onClick={() => setPacing(v)}
+                >
+                  {v === "slow" ? "慢节奏" : v === "fast" ? "快节奏" : "平衡"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="adjust-field">
+            <span className="inspector-label">包装风格</span>
+            <div className="adjust-options">
+              {packagingOptions.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className="adjust-chip"
+                  aria-pressed={packagingStyle === v}
+                  onClick={() => setPackagingStyle(v)}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="adjust-field">
+            <span className="inspector-label">结尾表达</span>
+            <div className="adjust-options">
+              {endingOptions.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className="adjust-chip"
+                  aria-pressed={endingExpression === v}
+                  onClick={() => setEndingExpression(v)}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <button
+            className="adjust-action"
+            type="button"
+            onClick={handleAdjust}
+            disabled={isAdjusting}
+          >
+            {isAdjusting ? "调整中..." : "应用调整"}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

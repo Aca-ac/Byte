@@ -105,6 +105,38 @@ export async function generateTimeline(input: {
   return (await response.json()) as GenerateResponse;
 }
 
+// ---- adjust types (web-local) ----
+
+export interface Adjustments {
+  pacing?: "slow" | "balanced" | "fast";
+  packagingStyle?: string;
+  endingExpression?: string;
+}
+
+export interface AdjustInput {
+  structure: ViralStructure;
+  brief: ContentBrief;
+  materials: MaterialAsset[];
+  options: GenerationOptions;
+  adjustments: Adjustments;
+}
+
+export interface AdjustResponse {
+  timeline: GeneratedTimeline;
+}
+
+export async function adjustTimeline(input: AdjustInput): Promise<AdjustResponse> {
+  const response = await fetch("/api/generate/adjust", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) {
+    throw new Error(`Adjust failed: ${response.status}`);
+  }
+  return (await response.json()) as AdjustResponse;
+}
+
 export async function generateTimelineStream(
   input: {
     structure: ViralStructure;

@@ -98,3 +98,14 @@
 - All selection state synchronized across timeline, mapping, and inspector.
 - Tests: 19 cases covering scene rendering, selection, mapping headers, gap badges, inspector details.
 - No changes to shared schema or backend.
+
+## 2026-05-29 (scene inspector and adjustments)
+
+- Added `adjustTimeline` to `apps/web/src/api/client.ts` calling `POST /api/generate/adjust` with structure, brief, materials, options, and adjustments.
+- Defined web-local `Adjustments`, `AdjustInput`, `AdjustResponse` types.
+- Enhanced `InspectorShell` with adjustment controls: pacing (slow/balanced/fast), packaging style, ending expression.
+- Added `onAdjust` and `isAdjusting` props to `InspectorShell`; controls hidden when `onAdjust` not provided.
+- Added `handleAdjust` to `App.tsx` with adjust-first flow: success updates timeline with "时间线已调整" status; failure preserves previous timeline with "已保留当前时间线".
+- Added CSS styles for adjustment controls: `.adjust-controls`, `.adjust-chip`, `.adjust-action`.
+- Tests: 23 cases covering scene selection inspector update, adjust controls rendering, adjust API call with expected fields, adjust success/failure behavior.
+- No changes to shared schema or backend.
