@@ -9,19 +9,22 @@ interface MappingPanelProps {
 }
 
 function GapLabel({ gapHandledBy }: { gapHandledBy?: string }) {
-  if (!gapHandledBy || gapHandledBy === "direct_asset") {
-    return <span className="mapping-gap mapping-gap--ok">直接匹配</span>;
-  }
   const labels: Record<string, string> = {
-    reorder: "需补拍",
-    copywriting: "文案补充",
-    packaging: "包装建议",
-    aigc: "AI 生成",
-    reuse: "素材复用",
+    direct_asset: "Direct / 直接匹配",
+    reorder: "Missing / 需补拍",
+    copywriting: "Copywriting / 文案补充",
+    packaging: "Packaging / 包装建议",
+    aigc: "AIGC / AI 生成",
+    reuse: "Reuse / 素材复用",
   };
+  const status = gapHandledBy ?? "direct_asset";
   return (
-    <span className="mapping-gap mapping-gap--missing">
-      {labels[gapHandledBy] ?? "缺素材"}
+    <span
+      className={`mapping-gap ${
+        status === "direct_asset" ? "mapping-gap--ok" : "mapping-gap--missing"
+      }`}
+    >
+      {labels[status] ?? "Missing / 缺素材"}
     </span>
   );
 }
@@ -41,13 +44,17 @@ export function MappingPanel({
     >
       <div className="panel-heading">
         <GitBranch size={18} aria-hidden="true" />
-        <h2 id="mapping-title">迁移映射</h2>
+        <div>
+          <span className="panel-kicker">Structure Transfer Matrix</span>
+          <h2 id="mapping-title">迁移映射 / 分镜映射</h2>
+        </div>
       </div>
       <div className="mapping-table">
         <div className="mapping-header">
           <span>源结构槽位</span>
           <span>生成分镜</span>
           <span>素材状态</span>
+          <span>缺口处理</span>
         </div>
         {timeline.scenes.map((scene) => {
           const isSelected = scene.id === selectedSceneId;
@@ -70,7 +77,15 @@ export function MappingPanel({
               }}
             >
               <span className="mapping-source">{slotRoles}</span>
-              <strong className="mapping-target">{scene.title}</strong>
+              <div className="mapping-target">
+                <strong>{scene.title}</strong>
+                <small>{scene.sourceSlotIds.join(" / ")}</small>
+              </div>
+              <span className="mapping-material">
+                {scene.materialAssetIds.length > 0
+                  ? `${scene.materialAssetIds.length} 个素材`
+                  : "无直接素材"}
+              </span>
               <GapLabel gapHandledBy={scene.gapHandledBy} />
             </div>
           );

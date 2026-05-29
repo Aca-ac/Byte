@@ -2,6 +2,7 @@ import { useRef } from "react";
 import {
   Play,
   Sparkles,
+  UploadCloud,
   Upload,
 } from "lucide-react";
 import {
@@ -50,11 +51,15 @@ export function LeftRail({
         </div>
         <div>
           <h1>爆款结构迁移引擎</h1>
-          <p>样例拆解、素材补全、时间线重组的 H5 工作台</p>
+          <p>AI 创作控制台 · 结构拆解、素材缺口、分镜重组</p>
         </div>
       </div>
 
       <div className="control-group">
+        <div className="control-heading">
+          <span className="label-text">样例输入</span>
+          <span>Ingest</span>
+        </div>
         <label htmlFor="sample-upload">样例视频</label>
         <div className="upload-box">
           <Upload size={18} aria-hidden="true" />
@@ -72,7 +77,10 @@ export function LeftRail({
       </div>
 
       <div className="control-group">
-        <span className="label-text">内容模板</span>
+        <div className="control-heading">
+          <span className="label-text">内容模板</span>
+          <span>Template</span>
+        </div>
         <div className="template-list">
           {structureTemplates.map((template) => (
             <button
@@ -90,6 +98,10 @@ export function LeftRail({
       </div>
 
       <div className="control-group">
+        <div className="control-heading">
+          <span className="label-text">创作 Brief</span>
+          <span>Brief</span>
+        </div>
         <label htmlFor="brief-input">新内容主题</label>
         <textarea
           id="brief-input"
@@ -99,7 +111,10 @@ export function LeftRail({
       </div>
 
       <div className="control-group">
-        <span className="label-text">生成策略</span>
+        <div className="control-heading">
+          <span className="label-text">版本策略</span>
+          <span>Version</span>
+        </div>
         <div className="segmented">
           {versionOptions.map((option) => (
             <button
@@ -122,7 +137,10 @@ export function LeftRail({
         <Play size={18} aria-hidden="true" />
         生成时间线
       </button>
-      <p className="status-line">{status}</p>
+      <div className="status-line" role="status">
+        <UploadCloud size={16} aria-hidden="true" />
+        <span>{status}</span>
+      </div>
     </section>
   );
 }

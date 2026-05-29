@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Eye, SlidersHorizontal } from "lucide-react";
-import type { TimelineScene, ViralStructure } from "@bod/shared";
+import type { MaterialAsset, TimelineScene, ViralStructure } from "@bod/shared";
 import { formatSeconds } from "../utils/helpers";
 import type { Adjustments } from "../api/client";
 
 interface InspectorShellProps {
   selectedScene: TimelineScene | null;
   structure: ViralStructure;
+  materials: MaterialAsset[];
   onAdjust?: (adjustments: Adjustments) => void;
   isAdjusting?: boolean;
 }
@@ -17,6 +18,7 @@ const endingOptions = ["自然收尾", "行动号召", "悬念留白", "情绪�
 export function InspectorShell({
   selectedScene,
   structure,
+  materials,
   onAdjust,
   isAdjusting,
 }: InspectorShellProps) {
@@ -29,7 +31,10 @@ export function InspectorShell({
       <section className="panel inspector-panel" aria-labelledby="inspector-title">
         <div className="panel-heading">
           <Eye size={18} aria-hidden="true" />
-          <h2 id="inspector-title">场景检查器</h2>
+          <div>
+            <span className="panel-kicker">Inspector</span>
+            <h2 id="inspector-title">属性检查器 / 场景检查器</h2>
+          </div>
         </div>
         <p className="empty-note">选择一个分镜查看详情。</p>
       </section>
@@ -40,14 +45,21 @@ export function InspectorShell({
   const sourceSlots = selectedScene.sourceSlotIds
     .map((id) => slotMap.get(id))
     .filter(Boolean);
+  const materialMap = new Map(materials.map((asset) => [asset.id, asset]));
+  const sceneAssets = selectedScene.materialAssetIds.map((id) => ({
+    id,
+    asset: materialMap.get(id),
+  }));
 
   const gapLabels: Record<string, string> = {
-    reorder: "需补拍",
-    copywriting: "文案补充",
-    packaging: "包装建议",
-    aigc: "AI 生成",
-    reuse: "素材复用",
+    direct_asset: "Direct / 直接匹配",
+    reorder: "Missing / 需补拍",
+    copywriting: "Copywriting / 文案补充",
+    packaging: "Packaging / 包装建议",
+    aigc: "AIGC / AI 生成",
+    reuse: "Reuse / 素材复用",
   };
+  const gapStatus = selectedScene.gapHandledBy ?? "direct_asset";
 
   function handleAdjust() {
     onAdjust?.({
@@ -61,10 +73,20 @@ export function InspectorShell({
     <section className="panel inspector-panel" aria-labelledby="inspector-title">
       <div className="panel-heading">
         <Eye size={18} aria-hidden="true" />
-        <h2 id="inspector-title">场景检查器</h2>
+        <div>
+          <span className="panel-kicker">Inspector</span>
+          <h2 id="inspector-title">属性检查器 / 场景检查器</h2>
+        </div>
       </div>
 
       <div className="inspector-content">
+        <div className="inspector-scene-id">
+          <span>{selectedScene.id}</span>
+          <strong>
+            {formatSeconds(selectedScene.startSeconds)}-{formatSeconds(selectedScene.startSeconds + selectedScene.durationSeconds)}
+          </strong>
+        </div>
+
         <div className="inspector-field">
           <span className="inspector-label">分镜</span>
           <strong>{selectedScene.title}</strong>
@@ -101,12 +123,26 @@ export function InspectorShell({
         )}
 
         <div className="inspector-field">
-          <span className="inspector-label">素材状态</span>
-          <span className={selectedScene.gapHandledBy && selectedScene.gapHandledBy !== "direct_asset" ? "inspector-gap" : "inspector-ok"}>
-            {selectedScene.gapHandledBy && selectedScene.gapHandledBy !== "direct_asset"
-              ? gapLabels[selectedScene.gapHandledBy] ?? "缺素材"
-              : "已匹配"}
+          <span className="inspector-label">缺口处理</span>
+          <span className={gapStatus !== "direct_asset" ? "inspector-gap" : "inspector-ok"}>
+            {gapLabels[gapStatus] ?? "Missing / 缺素材"}
           </span>
+        </div>
+
+        <div className="inspector-field">
+          <span className="inspector-label">素材资产</span>
+          <div className="inspector-assets">
+            {sceneAssets.length > 0 ? (
+              sceneAssets.map(({ id, asset }) => (
+                <span key={id} className="inspector-asset">
+                  <strong>{asset?.label ?? id}</strong>
+                  <small>{asset?.type.toUpperCase() ?? "ASSET"}</small>
+                </span>
+              ))
+            ) : (
+              <span className="empty-note">当前分镜无直接素材绑定。</span>
+            )}
+          </div>
         </div>
 
         {selectedScene.packaging.length > 0 && (

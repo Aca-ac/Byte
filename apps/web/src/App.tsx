@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import {
-  CheckCircle2,
   AlertTriangle,
   Captions,
+  CheckCircle2,
+  CircleDot,
+  Layers3,
 } from "lucide-react";
 import {
   type GeneratedTimeline,
@@ -215,14 +217,18 @@ export function App() {
   const mainContent = (
     <>
       <header className="summary-band">
-        <div>
-          <p className="section-label">当前 case</p>
+        <div className="summary-copy">
+          <p className="section-label">时间线工作区</p>
           <h2>{activeDemo.label}</h2>
           <p>{displayStructure.sampleSummary}</p>
         </div>
         <div className="score-strip" aria-label="workflow status">
           <span>
             <CheckCircle2 size={16} aria-hidden="true" />
+            当前状态：{generatedTimeline ? "生成结果已载入" : "演示 case 就绪"}
+          </span>
+          <span>
+            <Layers3 size={16} aria-hidden="true" />
             {displayStructure.slots.length} 个结构槽位
           </span>
           <span>
@@ -233,31 +239,40 @@ export function App() {
             <Captions size={16} aria-hidden="true" />
             {activeTimeline.packagingSummary.length} 类包装
           </span>
+          <span>
+            <CircleDot size={16} aria-hidden="true" />
+            素材数：{displayMaterials.length}
+          </span>
         </div>
       </header>
 
-      <div className="dashboard-grid">
-        <StructurePanel structure={displayStructure} />
-        <GapPanel gapScenes={gapScenes} />
-        <TimelinePanel
-          timeline={activeTimeline}
-          selectedSceneId={selectedSceneId}
-          onSelectScene={setSelectedSceneId}
-        />
-        <MappingPanel
-          timeline={activeTimeline}
-          structure={displayStructure}
-          selectedSceneId={selectedSceneId}
-          onSelectScene={setSelectedSceneId}
-        />
-        <MaterialPool
-          materials={displayMaterials}
-          constraints={activeDemo.brief.constraints}
-          onMaterialUpload={handleMaterialUpload}
-        />
+      <div className="dashboard-grid editor-workspace">
+        <div className="editor-center">
+          <TimelinePanel
+            timeline={activeTimeline}
+            selectedSceneId={selectedSceneId}
+            onSelectScene={setSelectedSceneId}
+          />
+          <MappingPanel
+            timeline={activeTimeline}
+            structure={displayStructure}
+            selectedSceneId={selectedSceneId}
+            onSelectScene={setSelectedSceneId}
+          />
+          <div className="support-grid">
+            <StructurePanel structure={displayStructure} />
+            <GapPanel gapScenes={gapScenes} />
+          </div>
+          <MaterialPool
+            materials={displayMaterials}
+            constraints={activeDemo.brief.constraints}
+            onMaterialUpload={handleMaterialUpload}
+          />
+        </div>
         <InspectorShell
           selectedScene={selectedScene}
           structure={displayStructure}
+          materials={displayMaterials}
           onAdjust={handleAdjust}
           isAdjusting={isAdjusting}
         />

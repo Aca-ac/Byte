@@ -9,17 +9,21 @@ interface TimelinePanelProps {
 }
 
 function GapBadge({ gapHandledBy }: { gapHandledBy?: string }) {
-  if (!gapHandledBy || gapHandledBy === "direct_asset") return null;
   const labels: Record<string, string> = {
-    reorder: "需补拍",
-    copywriting: "文案补充",
-    packaging: "包装建议",
-    aigc: "AI 生成",
-    reuse: "素材复用",
+    direct_asset: "Direct / 直接匹配",
+    reorder: "Missing / 需补拍",
+    copywriting: "Copywriting / 文案补充",
+    packaging: "Packaging / 包装建议",
+    aigc: "AIGC / AI 生成",
+    reuse: "Reuse / 素材复用",
   };
+  const status = gapHandledBy ?? "direct_asset";
   return (
-    <span className="gap-badge" aria-label="素材缺口">
-      {labels[gapHandledBy] ?? "缺素材"}
+    <span
+      className={`gap-badge gap-badge--${status === "direct_asset" ? "ok" : "warning"}`}
+      aria-label={status === "direct_asset" ? "素材状态" : "素材缺口"}
+    >
+      {labels[status] ?? "Missing / 缺素材"}
     </span>
   );
 }
@@ -28,11 +32,14 @@ function SceneCard({
   scene,
   isSelected,
   onSelect,
+  index,
 }: {
   scene: TimelineScene;
   isSelected: boolean;
   onSelect: () => void;
+  index: number;
 }) {
+  const endSeconds = scene.startSeconds + scene.durationSeconds;
   return (
     <article
       className={`timeline-scene ${isSelected ? "timeline-scene--selected" : ""}`}
@@ -49,12 +56,19 @@ function SceneCard({
       }}
     >
       <div className="scene-header">
-        <div className="scene-time">
-          {formatSeconds(scene.startSeconds)} / {formatSeconds(scene.durationSeconds)}
+        <div>
+          <span className="scene-index">SC{String(index + 1).padStart(2, "0")}</span>
+          <div className="scene-time">
+            {formatSeconds(scene.startSeconds)}-{formatSeconds(endSeconds)} · {formatSeconds(scene.durationSeconds)}
+          </div>
         </div>
         <GapBadge gapHandledBy={scene.gapHandledBy} />
       </div>
+      <div className="scene-thumb" aria-hidden="true">
+        <span>{scene.sourceSlotIds[0]?.replace(/^slot-/, "") ?? "scene"}</span>
+      </div>
       <h3>{scene.title}</h3>
+      <p className="scene-direction">{scene.visualDirection}</p>
       <p className="scene-script">{scene.script}</p>
       <div className="scene-meta">
         {scene.sourceSlotIds.length > 0 && (
@@ -63,7 +77,11 @@ function SceneCard({
           </span>
         )}
         {scene.packaging.length > 0 && (
-          <small className="scene-packaging">{scene.packaging.join(" / ")}</small>
+          <div className="scene-packaging" aria-label="包装标签">
+            {scene.packaging.map((tag) => (
+              <small key={tag}>{tag}</small>
+            ))}
+          </div>
         )}
       </div>
     </article>
@@ -82,16 +100,25 @@ export function TimelinePanel({
     >
       <div className="panel-heading">
         <Film size={18} aria-hidden="true" />
-        <h2 id="timeline-title">时间线草案</h2>
-        <span className="panel-badge">{timeline.scenes.length} 个分镜</span>
+        <div>
+          <span className="panel-kicker">Timeline Draft</span>
+          <h2 id="timeline-title">时间线草案</h2>
+        </div>
+        <span className="panel-badge">{timeline.scenes.length} 个分镜 · {formatSeconds(timeline.totalDurationSeconds)}</span>
+      </div>
+      <div className="timeline-ruler" aria-hidden="true">
+        <span>00:00</span>
+        <span>{formatSeconds(timeline.totalDurationSeconds / 2)}</span>
+        <span>{formatSeconds(timeline.totalDurationSeconds)}</span>
       </div>
       <div className="timeline-track">
-        {timeline.scenes.map((scene) => (
+        {timeline.scenes.map((scene, index) => (
           <SceneCard
             key={scene.id}
             scene={scene}
             isSelected={scene.id === selectedSceneId}
             onSelect={() => onSelectScene(scene.id)}
+            index={index}
           />
         ))}
       </div>

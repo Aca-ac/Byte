@@ -14,7 +14,10 @@ export function StructurePanel({ structure }: StructurePanelProps) {
     >
       <div className="panel-heading">
         <Layers3 size={18} aria-hidden="true" />
-        <h2 id="structure-title">样例结构</h2>
+        <div>
+          <span className="panel-kicker">Sample Structure</span>
+          <h2 id="structure-title">样例结构</h2>
+        </div>
       </div>
       <div className="slot-list">
         {structure.slots.map((slot, index) => (

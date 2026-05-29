@@ -31,7 +31,10 @@ export function MaterialPool({ materials, constraints, onMaterialUpload }: Mater
     <section className="panel" aria-labelledby="materials-title">
       <div className="panel-heading">
         <Boxes size={18} aria-hidden="true" />
-        <h2 id="materials-title">新素材</h2>
+        <div>
+          <span className="panel-kicker">Material Pool</span>
+          <h2 id="materials-title">新素材</h2>
+        </div>
         {onMaterialUpload && (
           <button
             type="button"

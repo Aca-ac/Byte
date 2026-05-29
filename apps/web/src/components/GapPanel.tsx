@@ -10,7 +10,10 @@ export function GapPanel({ gapScenes }: GapPanelProps) {
     <section className="panel" aria-labelledby="gap-title">
       <div className="panel-heading">
         <AlertTriangle size={18} aria-hidden="true" />
-        <h2 id="gap-title">素材缺口</h2>
+        <div>
+          <span className="panel-kicker">Gap Report</span>
+          <h2 id="gap-title">素材缺口</h2>
+        </div>
       </div>
       <div className="gap-list">
         {gapScenes.map((scene) => (
