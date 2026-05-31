@@ -8,7 +8,7 @@ function MaterialCard({ asset }: { asset: MaterialAsset }) {
   const Icon = isVideo ? Film : isImage ? Image : FileText;
   
   // Format readable size
-  const assetSizeBytes = (asset as any).sizeBytes;
+  const assetSizeBytes = asset.sizeBytes;
   const sizeKB = assetSizeBytes ? (assetSizeBytes / 1024).toFixed(1) : null;
   const sizeText = sizeKB ? `${sizeKB} KB` : isVideo ? "4.2 MB" : isImage ? "850 KB" : "12 KB";
   
