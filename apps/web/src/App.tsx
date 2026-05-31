@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   Captions,
   CheckCircle2,
   CircleDot,
   Layers3,
+  Timer,
 } from "lucide-react";
 import {
   type GeneratedTimeline,
@@ -223,25 +225,30 @@ export function App() {
           <p>{displayStructure.sampleSummary}</p>
         </div>
         <div className="score-strip" aria-label="workflow status">
-          <span>
-            <CheckCircle2 size={16} aria-hidden="true" />
-            当前状态：{generatedTimeline ? "生成结果已载入" : "演示 case 就绪"}
+          <span className="score-status">
+            {generatedTimeline
+              ? <><CheckCircle2 size={14} aria-hidden="true" />生成结果已载入</>
+              : <><Activity size={14} aria-hidden="true" />演示 case 就绪</>}
           </span>
           <span>
-            <Layers3 size={16} aria-hidden="true" />
-            {displayStructure.slots.length} 个结构槽位
+            <Layers3 size={14} aria-hidden="true" />
+            <strong>{displayStructure.slots.length}</strong>结构槽位
           </span>
           <span>
-            <AlertTriangle size={16} aria-hidden="true" />
-            {gapScenes.length} 个素材缺口
+            <AlertTriangle size={14} aria-hidden="true" />
+            <strong>{gapScenes.length}</strong>素材缺口
           </span>
           <span>
-            <Captions size={16} aria-hidden="true" />
-            {activeTimeline.packagingSummary.length} 类包装
+            <Timer size={14} aria-hidden="true" />
+            <strong>{activeTimeline.totalDurationSeconds}s</strong>总时长
           </span>
           <span>
-            <CircleDot size={16} aria-hidden="true" />
-            素材数：{displayMaterials.length}
+            <Captions size={14} aria-hidden="true" />
+            <strong>{activeTimeline.packagingSummary.length}</strong>类包装
+          </span>
+          <span>
+            <CircleDot size={14} aria-hidden="true" />
+            <strong>{displayMaterials.length}</strong>素材
           </span>
         </div>
       </header>
@@ -260,7 +267,7 @@ export function App() {
             onSelectScene={setSelectedSceneId}
           />
           <div className="support-grid">
-            <StructurePanel structure={displayStructure} />
+            <StructurePanel structure={displayStructure} selectedScene={selectedScene} />
             <GapPanel gapScenes={gapScenes} />
           </div>
           <MaterialPool

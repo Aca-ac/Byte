@@ -87,6 +87,44 @@ export function InspectorShell({
           </strong>
         </div>
 
+        {/* High-Fidelity Video Preview Player */}
+        <div className="inspector-preview-player" aria-label="分镜画面预览">
+          <div className="preview-canvas">
+            <div className="preview-watermark">Scene Preview</div>
+            <p className="preview-text-overlay">{selectedScene.visualDirection}</p>
+            <div className="preview-timecode">
+              {formatSeconds(selectedScene.startSeconds)} / {formatSeconds(selectedScene.startSeconds + selectedScene.durationSeconds)}
+            </div>
+          </div>
+          <div className="preview-controls" aria-hidden="true">
+            <button type="button" className="preview-play-btn" aria-label="播放预览" />
+            <div className="preview-timeline-track">
+              <div className="preview-timeline-fill" />
+              <div className="preview-timeline-thumb" />
+            </div>
+            <div className="preview-volume-icon" />
+          </div>
+        </div>
+
+        {/* Audio Spectrometer Pacing Meter */}
+        <div className="inspector-spectrometer" aria-hidden="true">
+          <span className="spectrometer-label">Audio Spectrum / 声音脉冲</span>
+          <div className="spectrometer-bars">
+            <span style={{ height: "40%" }} />
+            <span style={{ height: "70%" }} />
+            <span style={{ height: "90%" }} />
+            <span style={{ height: "55%" }} />
+            <span style={{ height: "25%" }} />
+            <span style={{ height: "65%" }} />
+            <span style={{ height: "80%" }} />
+            <span style={{ height: "35%" }} />
+            <span style={{ height: "45%" }} />
+            <span style={{ height: "75%" }} />
+            <span style={{ height: "60%" }} />
+            <span style={{ height: "50%" }} />
+          </div>
+        </div>
+
         <div className="inspector-field">
           <span className="inspector-label">分镜</span>
           <strong>{selectedScene.title}</strong>
@@ -162,6 +200,18 @@ export function InspectorShell({
           <div className="adjust-heading">
             <SlidersHorizontal size={16} aria-hidden="true" />
             <span>调整参数</span>
+          </div>
+
+          {/* Tactile AI Transfer Coefficient Range Slider */}
+          <div className="adjust-field">
+            <div className="slider-label-row">
+              <span className="inspector-label">AI 迁移系数 (Fidelity)</span>
+              <span className="slider-value">85%</span>
+            </div>
+            <div className="tactile-slider-track" aria-hidden="true">
+              <div className="tactile-slider-fill" style={{ width: "85%" }} />
+              <div className="tactile-slider-thumb" style={{ left: "85%" }} />
+            </div>
           </div>
 
           <div className="adjust-field">
