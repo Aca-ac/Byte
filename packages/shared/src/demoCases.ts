@@ -5,6 +5,18 @@ import type {
   ViralStructure,
 } from "./schemas";
 
+// ── Demo Case 数据契约 ────────────────────────────────────────
+// 每个 DemoCase 是一个完整的「端到端样例」，包含：
+//   structure  — 样本视频的结构拆解（AI 分析产物）
+//   brief      — 用户的主题意图（模拟用户输入）
+//   materials  — 用户提供的素材列表（模拟用户上传）
+//   timeline   — 最终生成的拍摄时间线（期望输出）
+//
+// 这四层数据构成一条完整的 pipeline 验证链：
+//   brief + materials + structure → generatePlan → timeline + gapReport
+//
+// 新增样例时，确保 structure / brief / materials / timeline 互相引用一致。
+
 interface DemoCase {
   id: string;
   label: string;
@@ -13,6 +25,11 @@ interface DemoCase {
   materials: MaterialAsset[];
   timeline: GeneratedTimeline;
 }
+
+// ── 样例 1: 家乡记录 / 生活探店 ──────────────────────────────
+// 源视频: 老街烟火气探店 → 迁移目标: 校园夜市
+// 结构核心: 地点钩子 → 路线展开 → 细节特写 → 情绪收束
+// 素材缺口: 路线槽位缺移动镜头，用包装（路线箭头 + 文案）补足
 
 const localLifeStructure: ViralStructure = {
   id: "structure-local-life-001",
@@ -91,6 +108,11 @@ const localLifeStructure: ViralStructure = {
   ],
 };
 
+// ── 样例 2: 知识科普 / 职场技能 ──────────────────────────────
+// 源视频: 职场技能盲盒 → 迁移目标: AI 简历优化
+// 结构核心: 反直觉问题 → 误区反转 → 步骤拆解 → 行动总结
+// 素材缺口: hook 槽位缺真人口播，用大字问题卡包装补足
+
 const knowledgeStructure: ViralStructure = {
   id: "structure-knowledge-001",
   title: "职场知识盲盒结构",
@@ -164,6 +186,95 @@ const knowledgeStructure: ViralStructure = {
     "缺少真人素材时，可用标题卡、步骤卡和屏幕录制替代口播镜头。",
   ],
 };
+
+// ── 样例 3: 情感共鸣 / 极简治愈 ─────────────────────────────
+// 源视频: 深夜书桌 → 迁移目标: 雨天窗台
+// 结构核心: 情绪问题 → 静物承接 → 短句递进 → 余味结尾
+// 素材缺口: 多个槽位缺视频素材，用静态图片 + 呼吸感动画 + 文案补足
+
+const emotionalMinimalStructure: ViralStructure = {
+  id: "structure-emotional-001",
+  title: "深夜独处极简治愈结构",
+  templateId: "emotional-minimal",
+  sourceVideoName: "late-night-desk.mp4",
+  sampleSummary:
+    "用一盏台灯的画面制造安静氛围，借静物和短句推进情绪，最后以留白收束余味。",
+  durationSeconds: 25,
+  slots: [
+    {
+      id: "slot-emotion-hook",
+      phase: "hook",
+      role: "情绪问题",
+      beat: "用一个安静画面和一句短问制造停留",
+      targetDurationSeconds: 4,
+      visualNeed: "柔光静物、台灯或桌面俯拍",
+      requiredAssetTypes: ["video", "image"],
+      packaging: ["大字情绪卡", "极淡字幕"],
+      audioCue: "环境音先入",
+      confidence: 0.85,
+    },
+    {
+      id: "slot-emotion-develop",
+      phase: "development",
+      role: "静物承接",
+      beat: "用两到三个静物镜头缓慢推进情绪",
+      targetDurationSeconds: 9,
+      visualNeed: "茶杯、窗帘、窗外光影或雨滴",
+      requiredAssetTypes: ["video", "image"],
+      packaging: ["留白边框", "慢速渐显"],
+      audioCue: "轻环境音持续",
+      confidence: 0.78,
+    },
+    {
+      id: "slot-emotion-proof",
+      phase: "proof",
+      role: "短句递进",
+      beat: "用一句手写或字幕短句让情绪落地",
+      targetDurationSeconds: 6,
+      visualNeed: "手写字卡或极简字幕叠加",
+      requiredAssetTypes: ["text", "image"],
+      packaging: ["手写字体", "呼吸感动画"],
+      confidence: 0.82,
+    },
+    {
+      id: "slot-emotion-cta",
+      phase: "cta",
+      role: "余味结尾",
+      beat: "用空镜和留白让观众自己接住情绪",
+      targetDurationSeconds: 6,
+      visualNeed: "空镜、模糊散景或慢速拉远",
+      requiredAssetTypes: ["video", "image"],
+      packaging: ["极低密度字幕", "封面候选"],
+      audioCue: "声音渐隐",
+      confidence: 0.76,
+    },
+  ],
+  pacing: {
+    averageShotSeconds: 3.2,
+    rhythmCurve: [
+      { atSecond: 0, intensity: 0.6, note: "安静入场" },
+      { atSecond: 8, intensity: 0.45, note: "静物缓慢推进" },
+      { atSecond: 16, intensity: 0.55, note: "短句轻触" },
+      { atSecond: 25, intensity: 0.25, note: "余味留白" },
+    ],
+  },
+  style: {
+    toneKeywords: ["克制", "安静", "留白", "治愈"],
+    subtitleDensity: "low",
+    packagingTags: ["大字情绪卡", "手写字体", "留白边框"],
+  },
+  explainabilityNotes: [
+    "结构核心是情绪节奏而非信息密度，用静物和短句制造共鸣空间。",
+    "缺少视频素材时可用静态图片加呼吸感动画和文案补足情绪推进。",
+  ],
+};
+
+// ── 样例集合导出 ──────────────────────────────────────────────
+// 三个样例覆盖了全部模板类型，用于：
+// 1. contracts.test.ts — 校验数据对 schema 的合法性
+// 2. pipeline.test.ts  — 端到端生成流程验证
+// 3. server.test.ts    — HTTP API 验证
+// 4. web App.tsx       — UI 侧展示和交互
 
 export const demoCases: DemoCase[] = [
   {
@@ -363,6 +474,111 @@ export const demoCases: DemoCase[] = [
       validationNotes: [
         "四段式知识结构完整迁移",
         "缺少真人口播时使用图文卡片补足",
+      ],
+    },
+  },
+  {
+    id: "demo-emotional",
+    label: "深夜书桌迁移到雨天窗台",
+    structure: emotionalMinimalStructure,
+    brief: {
+      id: "brief-rainy-window",
+      templateId: "emotional-minimal",
+      title: "雨天窗台的五分钟安静",
+      audience: "需要情绪出口的上班族和学生",
+      goal: "让观众感到被理解，愿意停留和转发",
+      keyMessage: "允许自己安静五分钟，不需要理由。",
+      sourceText: "雨天、窗台、水汽、旧杯子、放空",
+      constraints: ["不要旁白解说", "画面和字幕必须克制"],
+    },
+    materials: [
+      {
+        id: "asset-desk-lamp",
+        type: "image",
+        label: "台灯桌面照片",
+        description: "暖色台灯照亮桌面的俯拍静物照",
+        tags: ["台灯", "桌面", "暖光", "安静"],
+        usableForSlotIds: ["slot-emotion-hook", "slot-emotion-cta"],
+        strength: 0.81,
+      },
+      {
+        id: "asset-rain-window",
+        type: "image",
+        label: "雨天窗台照片",
+        description: "雨滴挂在玻璃窗上，窗外模糊的街灯",
+        tags: ["雨", "窗户", "模糊", "安静"],
+        usableForSlotIds: ["slot-emotion-develop"],
+        strength: 0.87,
+      },
+      {
+        id: "asset-short-text",
+        type: "text",
+        label: "安静短句",
+        description: "允许自己安静五分钟，不需要理由",
+        tags: ["短句", "安静", "治愈"],
+        usableForSlotIds: ["slot-emotion-proof"],
+        strength: 0.79,
+      },
+    ],
+    timeline: {
+      id: "timeline-rainy-window",
+      title: "雨天窗台情绪时间线",
+      totalDurationSeconds: 25,
+      scenes: [
+        {
+          id: "scene-emotion-1",
+          startSeconds: 0,
+          durationSeconds: 4,
+          title: "安静入场",
+          script: "今天的雨，好像专门来让人慢下来的。",
+          visualDirection: "台灯照片加柔焦，叠加大字情绪卡。",
+          sourceSlotIds: ["slot-emotion-hook"],
+          materialAssetIds: ["asset-desk-lamp"],
+          packaging: ["大字情绪卡", "极淡字幕"],
+          gapHandledBy: "direct_asset",
+        },
+        {
+          id: "scene-emotion-2",
+          startSeconds: 4,
+          durationSeconds: 9,
+          title: "雨窗承接",
+          script: "玻璃上的水珠慢慢滑下来，像在替人叹气。",
+          visualDirection: "雨窗照片缓慢缩放，呼吸感动画推进。",
+          sourceSlotIds: ["slot-emotion-develop"],
+          materialAssetIds: ["asset-rain-window"],
+          packaging: ["留白边框", "慢速渐显"],
+          gapHandledBy: "direct_asset",
+        },
+        {
+          id: "scene-emotion-3",
+          startSeconds: 13,
+          durationSeconds: 6,
+          title: "短句落地",
+          script: "——",
+          visualDirection: "桌面图虚化做底，手写字体逐字显现短句。",
+          sourceSlotIds: ["slot-emotion-proof"],
+          materialAssetIds: ["asset-short-text", "asset-desk-lamp"],
+          packaging: ["手写字体", "呼吸感动画"],
+          gapHandledBy: "copywriting",
+        },
+        {
+          id: "scene-emotion-4",
+          startSeconds: 19,
+          durationSeconds: 6,
+          title: "余味留白",
+          script: "……",
+          visualDirection: "台灯照片加大量虚化，极低字幕密度收束。",
+          sourceSlotIds: ["slot-emotion-cta"],
+          materialAssetIds: ["asset-desk-lamp"],
+          packaging: ["极低密度字幕", "封面候选"],
+          gapHandledBy: "packaging",
+        },
+      ],
+      packagingSummary: ["大字情绪卡", "留白边框", "手写字体", "极低密度字幕"],
+      validationNotes: [
+        "四段情绪结构完整迁移",
+        "缺少视频素材时用静态图片加呼吸感包装补足",
+        "第三场景用文案策略填充短句递进",
       ],
     },
   },

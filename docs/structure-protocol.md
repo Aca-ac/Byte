@@ -68,3 +68,27 @@ The backend must ensure:
 ### Adjust Response Note
 
 `POST /api/generate/adjust` returns the full `{ gapReport, timeline }` shape (same as `/api/generate`). The frontend only reads `timeline`; the extra `gapReport` is harmless. Do not remove `gapReport` from the adjust response without updating the frontend.
+
+## Schema Change Log
+
+### PR #4: Enhanced Material Analysis (2026-05-31)
+
+Assessed against P0/P1 boundary and MVP product scope. Full review: [`protocol-review-pr4.md`](./protocol-review-pr4.md).
+
+**Accepted (P0-adjacent, optional fields on `MaterialAsset`):**
+
+| Field | Type | Rationale |
+|-------|------|-----------|
+| `audio?` | `{hasSpeech, hasMusic, transcriptExcerpt?}` | Audio content affects copywriting strategy and gap handling decisions. |
+| `shots?` | `Array<{startTime, endTime, type, confidence}>` | Improves material-to-slot matching precision. Non-breaking as optional. |
+
+Both fields are optional. Existing fixtures validate without modification.
+
+**Deferred (P1, no current consumer in pipeline):**
+
+| Field | Reason |
+|-------|--------|
+| `highlightScore?` | Overlaps with existing `strength` field; matching does not consume it. |
+| `recommendedSegments?` | Overlaps with `usableForSlotIds`; `buildTimeline` does not consume time ranges. |
+
+**Invariant**: All provider/model outputs must still pass Zod parse before reaching UI state. New optional fields do not break this — unknown fields are stripped, optional fields are ignored when absent.
