@@ -1,280 +1,338 @@
-import { useState } from "react";
-import { Eye, SlidersHorizontal } from "lucide-react";
-import type { MaterialAsset, TimelineScene, ViralStructure } from "@bod/shared";
-import { formatSeconds } from "../utils/helpers";
+import { useEffect, useState } from "react";
+import {
+  Pencil,
+  Mic,
+  Image as ImageIcon,
+  Boxes,
+  GitMerge,
+  RefreshCw,
+  Check,
+  SlidersHorizontal,
+} from "lucide-react";
+import type { TimelineScene, MaterialAsset } from "@bod/shared";
 import type { Adjustments } from "../api/client";
+import { useTranslation } from "../contexts/I18nContext";
 
 interface InspectorShellProps {
   selectedScene: TimelineScene | null;
-  structure: ViralStructure;
   materials: MaterialAsset[];
-  onAdjust?: (adjustments: Adjustments) => void;
-  isAdjusting?: boolean;
+  onAdjust: (adjustments: Adjustments) => Promise<void>;
+  isAdjusting: boolean;
+  onUpdateScene?: (sceneId: string, patch: Partial<TimelineScene>) => void;
+  onRegenerate?: (sceneId: string) => Promise<void>;
+  regeneratingSceneId?: string | null;
 }
 
-const packagingOptions = ["标准", "强节奏", "情绪渲染", "悬念驱动"] as const;
-const endingOptions = ["自然收尾", "行动号召", "悬念留白", "情绪升华"] as const;
+const voiceTones = ["warm", "calm", "lively"] as const;
 
 export function InspectorShell({
   selectedScene,
-  structure,
   materials,
   onAdjust,
   isAdjusting,
+  onUpdateScene,
+  onRegenerate,
+  regeneratingSceneId,
 }: InspectorShellProps) {
-  const [pacing, setPacing] = useState<"slow" | "balanced" | "fast">("balanced");
-  const [packagingStyle, setPackagingStyle] = useState<string>("标准");
-  const [endingExpression, setEndingExpression] = useState<string>("自然收尾");
+  const { t } = useTranslation();
 
-  if (!selectedScene) {
-    return (
-      <section className="panel inspector-panel" aria-labelledby="inspector-title">
-        <div className="panel-heading">
-          <Eye size={18} aria-hidden="true" />
-          <div>
-            <span className="panel-kicker">Inspector</span>
-            <h2 id="inspector-title">属性检查器 / 场景检查器</h2>
-          </div>
-        </div>
-        <p className="empty-note">选择一个分镜查看详情。</p>
-      </section>
-    );
-  }
+  const [pacing, setPacing] = useState<"slow" | "balanced" | "fast">(
+    "balanced",
+  );
+  const [packagingStyle, setPackagingStyle] = useState("标准");
+  const [endingExpression, setEndingExpression] = useState("自然收尾");
 
-  const slotMap = new Map(structure.slots.map((s) => [s.id, s]));
-  const sourceSlots = selectedScene.sourceSlotIds
-    .map((id) => slotMap.get(id))
-    .filter(Boolean);
-  const materialMap = new Map(materials.map((asset) => [asset.id, asset]));
-  const sceneAssets = selectedScene.materialAssetIds.map((id) => ({
-    id,
-    asset: materialMap.get(id),
-  }));
+  // Per-scene editable drafts
+  const [subtitle, setSubtitle] = useState("");
+  const [voiceover, setVoiceover] = useState("");
+  const [visual, setVisual] = useState("");
+  const [voiceTone, setVoiceTone] = useState<(typeof voiceTones)[number]>(
+    "warm",
+  );
+  const [justSaved, setJustSaved] = useState(false);
+
+  useEffect(() => {
+    if (selectedScene) {
+      setSubtitle(selectedScene.script);
+      setVoiceover(selectedScene.script);
+      setVisual(selectedScene.visualDirection);
+      setJustSaved(false);
+    }
+  }, [selectedScene?.id]);
 
   const gapLabels: Record<string, string> = {
-    direct_asset: "Direct / 直接匹配",
-    reorder: "Missing / 需补拍",
-    copywriting: "Copywriting / 文案补充",
-    packaging: "Packaging / 包装建议",
-    aigc: "AIGC / AI 生成",
-    reuse: "Reuse / 素材复用",
+    direct_asset: t("gap.direct"),
+    reorder: t("gap.reorder"),
+    copywriting: t("gap.copywriting"),
+    packaging: t("gap.packaging"),
+    aigc: t("gap.aigc"),
+    reuse: t("gap.reuse"),
   };
-  const gapStatus = selectedScene.gapHandledBy ?? "direct_asset";
 
-  function handleAdjust() {
-    onAdjust?.({
-      pacing,
-      packagingStyle,
-      endingExpression,
-    });
+  const voiceLabels: Record<string, string> = {
+    warm: t("edit.voice.warm"),
+    calm: t("edit.voice.calm"),
+    lively: t("edit.voice.lively"),
+  };
+
+  const sceneMaterials = selectedScene
+    ? materials.filter((m) => selectedScene.materialAssetIds.includes(m.id))
+    : [];
+
+  const isRegenerating =
+    !!selectedScene && regeneratingSceneId === selectedScene.id;
+
+  function handleSave() {
+    if (selectedScene && onUpdateScene) {
+      onUpdateScene(selectedScene.id, {
+        script: subtitle,
+        visualDirection: visual,
+      });
+      setJustSaved(true);
+    }
   }
 
   return (
     <section className="panel inspector-panel" aria-labelledby="inspector-title">
       <div className="panel-heading">
-        <Eye size={18} aria-hidden="true" />
+        <Pencil size={18} aria-hidden="true" />
         <div>
-          <span className="panel-kicker">Inspector</span>
-          <h2 id="inspector-title">属性检查器 / 场景检查器</h2>
+          <span className="panel-kicker">{t("panel.inspector.kicker")}</span>
+          <h2 id="inspector-title">{t("panel.inspector.title")}</h2>
         </div>
       </div>
 
-      <div className="inspector-content">
-        <div className="inspector-scene-id">
-          <span>{selectedScene.id}</span>
-          <strong>
-            {formatSeconds(selectedScene.startSeconds)}-{formatSeconds(selectedScene.startSeconds + selectedScene.durationSeconds)}
-          </strong>
-        </div>
-
-        {/* High-Fidelity Video Preview Player */}
-        <div className="inspector-preview-player" aria-label="分镜画面预览">
-          <div className="preview-canvas">
-            <div className="preview-watermark">Scene Preview</div>
-            <p className="preview-text-overlay">{selectedScene.visualDirection}</p>
-            <div className="preview-timecode">
-              {formatSeconds(selectedScene.startSeconds)} / {formatSeconds(selectedScene.startSeconds + selectedScene.durationSeconds)}
+      <div className="inspector-body">
+        {!selectedScene ? (
+          <p className="inspector-empty">{t("inspector.empty")}</p>
+        ) : (
+          <>
+            <div className="inspector-scene-head">
+              <span className="inspector-scene-dur">
+                {selectedScene.durationSeconds}s
+              </span>
+              <h3>{selectedScene.title}</h3>
             </div>
-          </div>
-          <div className="preview-controls" aria-hidden="true">
-            <button type="button" className="preview-play-btn" aria-label="播放预览" />
-            <div className="preview-timeline-track">
-              <div className="preview-timeline-fill" />
-              <div className="preview-timeline-thumb" />
+
+            <div className="inspector-block">
+              <label className="inspector-block-title" htmlFor="edit-subtitle">
+                <Pencil size={13} aria-hidden="true" />
+                {t("edit.scene.subtitle")}
+              </label>
+              <textarea
+                id="edit-subtitle"
+                className="scene-edit-input"
+                value={subtitle}
+                onChange={(e) => {
+                  setSubtitle(e.target.value);
+                  setVoiceover(e.target.value);
+                  setJustSaved(false);
+                }}
+              />
+              <span className="inspector-hint">
+                {t("edit.scene.subtitle.hint")}
+              </span>
             </div>
-            <div className="preview-volume-icon" />
-          </div>
-        </div>
 
-        {/* Audio Spectrometer Pacing Meter */}
-        <div className="inspector-spectrometer" aria-hidden="true">
-          <span className="spectrometer-label">Audio Spectrum / 声音脉冲</span>
-          <div className="spectrometer-bars">
-            <span style={{ height: "40%" }} />
-            <span style={{ height: "70%" }} />
-            <span style={{ height: "90%" }} />
-            <span style={{ height: "55%" }} />
-            <span style={{ height: "25%" }} />
-            <span style={{ height: "65%" }} />
-            <span style={{ height: "80%" }} />
-            <span style={{ height: "35%" }} />
-            <span style={{ height: "45%" }} />
-            <span style={{ height: "75%" }} />
-            <span style={{ height: "60%" }} />
-            <span style={{ height: "50%" }} />
-          </div>
-        </div>
-
-        <div className="inspector-field">
-          <span className="inspector-label">分镜</span>
-          <strong>{selectedScene.title}</strong>
-        </div>
-
-        <div className="inspector-field">
-          <span className="inspector-label">时间</span>
-          <span>
-            {formatSeconds(selectedScene.startSeconds)} 开始，持续 {formatSeconds(selectedScene.durationSeconds)}
-          </span>
-        </div>
-
-        <div className="inspector-field">
-          <span className="inspector-label">脚本</span>
-          <p>{selectedScene.script}</p>
-        </div>
-
-        <div className="inspector-field">
-          <span className="inspector-label">视觉方向</span>
-          <p>{selectedScene.visualDirection}</p>
-        </div>
-
-        {sourceSlots.length > 0 && (
-          <div className="inspector-field">
-            <span className="inspector-label">对应源槽位</span>
-            <div className="inspector-slots">
-              {sourceSlots.map((slot) => (
-                <span key={slot!.id} className="inspector-slot-tag">
-                  {slot!.role}
+            <div className="inspector-block">
+              <label className="inspector-block-title" htmlFor="edit-voiceover">
+                <Mic size={13} aria-hidden="true" />
+                {t("edit.scene.voiceover")}
+              </label>
+              <textarea
+                id="edit-voiceover"
+                className="scene-edit-input"
+                value={voiceover}
+                onChange={(e) => {
+                  setVoiceover(e.target.value);
+                  setSubtitle(e.target.value);
+                  setJustSaved(false);
+                }}
+              />
+              <div className="voice-tone-row">
+                <span className="voice-tone-label">
+                  {t("edit.scene.voice.tone")}
                 </span>
-              ))}
+                <div className="segmented segmented--sm">
+                  {voiceTones.map((tone) => (
+                    <button
+                      key={tone}
+                      type="button"
+                      aria-pressed={voiceTone === tone}
+                      onClick={() => setVoiceTone(tone)}
+                    >
+                      {voiceLabels[tone]}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
-          </div>
+
+            <div className="inspector-block">
+              <label className="inspector-block-title" htmlFor="edit-visual">
+                <ImageIcon size={13} aria-hidden="true" />
+                {t("edit.scene.visual")}
+              </label>
+              <textarea
+                id="edit-visual"
+                className="scene-edit-input"
+                value={visual}
+                onChange={(e) => {
+                  setVisual(e.target.value);
+                  setJustSaved(false);
+                }}
+              />
+            </div>
+
+            <div className="scene-actions">
+              <button
+                type="button"
+                className="btn-secondary scene-regen"
+                disabled={isRegenerating}
+                onClick={() => onRegenerate?.(selectedScene.id)}
+              >
+                <RefreshCw
+                  size={14}
+                  className={isRegenerating ? "spin" : ""}
+                  aria-hidden="true"
+                />
+                {isRegenerating
+                  ? t("edit.scene.regenerating")
+                  : t("edit.scene.regenerate")}
+              </button>
+              <button
+                type="button"
+                className="btn-primary scene-save"
+                onClick={handleSave}
+              >
+                {justSaved ? (
+                  <Check size={14} aria-hidden="true" />
+                ) : null}
+                {justSaved ? t("edit.scene.saved") : t("edit.scene.save")}
+              </button>
+            </div>
+
+            <div className="inspector-block">
+              <div className="inspector-block-title">
+                <Boxes size={13} aria-hidden="true" />
+                {t("inspector.section.material")}
+              </div>
+              {sceneMaterials.length > 0 ? (
+                <div className="inspector-tags">
+                  {sceneMaterials.map((m) => (
+                    <span className="material-pill" key={m.id}>
+                      <span className="material-pill-type">
+                        {m.type.toUpperCase()}
+                      </span>
+                      {m.label}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="inspector-muted">—</p>
+              )}
+            </div>
+
+            <div className="inspector-block">
+              <div className="inspector-block-title">
+                <GitMerge size={13} aria-hidden="true" />
+                {t("inspector.section.gap")}
+              </div>
+              <span className="gap-chip">
+                {selectedScene.gapHandledBy
+                  ? gapLabels[selectedScene.gapHandledBy] ??
+                    selectedScene.gapHandledBy
+                  : t("gap.direct")}
+              </span>
+            </div>
+          </>
         )}
 
-        <div className="inspector-field">
-          <span className="inspector-label">缺口处理</span>
-          <span className={gapStatus !== "direct_asset" ? "inspector-gap" : "inspector-ok"}>
-            {gapLabels[gapStatus] ?? "Missing / 缺素材"}
-          </span>
-        </div>
-
-        <div className="inspector-field">
-          <span className="inspector-label">素材资产</span>
-          <div className="inspector-assets">
-            {sceneAssets.length > 0 ? (
-              sceneAssets.map(({ id, asset }) => (
-                <span key={id} className="inspector-asset">
-                  <strong>{asset?.label ?? id}</strong>
-                  <small>{asset?.type.toUpperCase() ?? "ASSET"}</small>
-                </span>
-              ))
-            ) : (
-              <span className="empty-note">当前分镜无直接素材绑定。</span>
-            )}
+        <div className="inspector-adjust">
+          <div className="inspector-block-title">
+            <SlidersHorizontal size={13} aria-hidden="true" />
+            {t("inspector.adjust.title")}
           </div>
-        </div>
+          <span className="inspector-hint">{t("edit.adjust.hint")}</span>
 
-        {selectedScene.packaging.length > 0 && (
-          <div className="inspector-field">
-            <span className="inspector-label">包装标签</span>
-            <div className="inspector-tags">
-              {selectedScene.packaging.map((tag) => (
-                <span key={tag} className="inspector-tag">{tag}</span>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {onAdjust && (
-        <div className="adjust-controls">
-          <div className="adjust-heading">
-            <SlidersHorizontal size={16} aria-hidden="true" />
-            <span>调整参数</span>
-          </div>
-
-          {/* Tactile AI Transfer Coefficient Range Slider */}
-          <div className="adjust-field">
-            <div className="slider-label-row">
-              <span className="inspector-label">AI 迁移系数 (Fidelity)</span>
-              <span className="slider-value">85%</span>
-            </div>
-            <div className="tactile-slider-track" aria-hidden="true">
-              <div className="tactile-slider-fill" style={{ width: "85%" }} />
-              <div className="tactile-slider-thumb" style={{ left: "85%" }} />
+          <div className="adjust-group">
+            <label className="adjust-label">{t("inspector.adjust.pacing")}</label>
+            <div className="segmented">
+              <button
+                type="button"
+                aria-pressed={pacing === "balanced"}
+                onClick={() => setPacing("balanced")}
+              >
+                {t("inspector.pacing.balanced")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={pacing === "fast"}
+                onClick={() => setPacing("fast")}
+              >
+                {t("inspector.pacing.fast")}
+              </button>
             </div>
           </div>
 
-          <div className="adjust-field">
-            <span className="inspector-label">节奏</span>
-            <div className="adjust-options">
-              {(["slow", "balanced", "fast"] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  className="adjust-chip"
-                  aria-pressed={pacing === v}
-                  onClick={() => setPacing(v)}
-                >
-                  {v === "slow" ? "慢节奏" : v === "fast" ? "快节奏" : "平衡"}
-                </button>
-              ))}
+          <div className="adjust-group">
+            <label className="adjust-label">
+              {t("inspector.adjust.packaging")}
+            </label>
+            <div className="segmented">
+              <button
+                type="button"
+                aria-pressed={packagingStyle === "标准"}
+                onClick={() => setPackagingStyle("标准")}
+              >
+                {t("inspector.packaging.standard")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={packagingStyle === "强节奏"}
+                onClick={() => setPackagingStyle("强节奏")}
+              >
+                {t("inspector.packaging.strong")}
+              </button>
             </div>
           </div>
 
-          <div className="adjust-field">
-            <span className="inspector-label">包装风格</span>
-            <div className="adjust-options">
-              {packagingOptions.map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  className="adjust-chip"
-                  aria-pressed={packagingStyle === v}
-                  onClick={() => setPackagingStyle(v)}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="adjust-field">
-            <span className="inspector-label">结尾表达</span>
-            <div className="adjust-options">
-              {endingOptions.map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  className="adjust-chip"
-                  aria-pressed={endingExpression === v}
-                  onClick={() => setEndingExpression(v)}
-                >
-                  {v}
-                </button>
-              ))}
+          <div className="adjust-group">
+            <label className="adjust-label">
+              {t("inspector.adjust.ending")}
+            </label>
+            <div className="segmented">
+              <button
+                type="button"
+                aria-pressed={endingExpression === "自然收尾"}
+                onClick={() => setEndingExpression("自然收尾")}
+              >
+                {t("inspector.ending.natural")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={endingExpression === "行动号召"}
+                onClick={() => setEndingExpression("行动号召")}
+              >
+                {t("inspector.ending.cta")}
+              </button>
             </div>
           </div>
 
           <button
-            className="adjust-action"
             type="button"
-            onClick={handleAdjust}
+            className="btn-primary adjust-apply"
             disabled={isAdjusting}
+            onClick={() =>
+              onAdjust({ pacing, packagingStyle, endingExpression })
+            }
           >
-            {isAdjusting ? "调整中..." : "应用调整"}
+            {isAdjusting
+              ? t("inspector.adjust.applying")
+              : t("inspector.adjust.apply")}
           </button>
         </div>
-      )}
+      </div>
     </section>
   );
 }

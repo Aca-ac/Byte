@@ -1,32 +1,12 @@
-import { GitBranch } from "lucide-react";
+import { GitBranch, Zap, ArrowDownToLine } from "lucide-react";
 import type { GeneratedTimeline, ViralStructure } from "@bod/shared";
+import { useTranslation } from "../contexts/I18nContext";
 
 interface MappingPanelProps {
   timeline: GeneratedTimeline;
   structure: ViralStructure;
   selectedSceneId: string | null;
   onSelectScene: (sceneId: string) => void;
-}
-
-function GapLabel({ gapHandledBy }: { gapHandledBy?: string }) {
-  const labels: Record<string, string> = {
-    direct_asset: "Direct / 直接匹配",
-    reorder: "Missing / 需补拍",
-    copywriting: "Copywriting / 文案补充",
-    packaging: "Packaging / 包装建议",
-    aigc: "AIGC / AI 生成",
-    reuse: "Reuse / 素材复用",
-  };
-  const status = gapHandledBy ?? "direct_asset";
-  return (
-    <span
-      className={`mapping-gap ${
-        status === "direct_asset" ? "mapping-gap--ok" : "mapping-gap--missing"
-      }`}
-    >
-      {labels[status] ?? "Missing / 缺素材"}
-    </span>
-  );
 }
 
 export function MappingPanel({
@@ -36,70 +16,119 @@ export function MappingPanel({
   onSelectScene,
 }: MappingPanelProps) {
   const slotMap = new Map(structure.slots.map((s) => [s.id, s]));
+  const { t } = useTranslation();
 
   return (
     <section
-      className="panel comparison-panel"
+      className="panel comparison-panel dual-track-panel"
       aria-labelledby="mapping-title"
     >
       <div className="panel-heading">
         <GitBranch size={18} aria-hidden="true" />
         <div>
-          <span className="panel-kicker">Structure Transfer Matrix</span>
-          <h2 id="mapping-title">迁移映射 / 分镜映射</h2>
+          <span className="panel-kicker">{t("panel.mapping.kicker")}</span>
+          <h2 id="mapping-title">{t("panel.mapping.title")}</h2>
+        </div>
+        <div className="mapping-legend">
+          <span className="legend-item"><span className="dot dot-slot"></span> {t("panel.mapping.legend.slot")}</span>
+          <span className="legend-item"><span className="dot dot-scene"></span> {t("panel.mapping.legend.scene")}</span>
+          <span className="legend-item"><span className="dot dot-gap"></span> {t("panel.mapping.legend.gap")}</span>
         </div>
       </div>
-      <div className="mapping-table">
-        <div className="mapping-header">
-          <span>源结构槽位</span>
-          <span>生成分镜</span>
-          <span>素材状态</span>
-          <span>缺口处理</span>
-        </div>
-        {timeline.scenes.map((scene) => {
-          const isSelected = scene.id === selectedSceneId;
-          const slotRoles = scene.sourceSlotIds
-            .map((id) => slotMap.get(id)?.role ?? id)
-            .join(" + ");
-          
-          // Deterministic match confidence score based on the scene ID string
-          const matchScore = 78 + (scene.id.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0) % 21);
-
-          return (
-            <div
-              className={`mapping-row ${isSelected ? "mapping-row--selected" : ""}`}
-              key={scene.id}
-              onClick={() => onSelectScene(scene.id)}
-              role="button"
-              tabIndex={0}
-              aria-pressed={isSelected}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  onSelectScene(scene.id);
-                }
-              }}
-            >
-              <span className="mapping-source">{slotRoles}</span>
-              <div className="mapping-target">
-                <strong>{scene.title}</strong>
-                <div className="mapping-meta-row">
-                  <small>{scene.sourceSlotIds.join(" / ")}</small>
-                  <span className="confidence-badge">{matchScore}% Match</span>
+      
+      <div className="dual-track-viewport">
+        {/* UPPER TRACK: SLOTS */}
+        <div className="dt-track dt-track-slots">
+          <div className="dt-track-label">{t("mapping.track.sample")}</div>
+          <div className="dt-nodes">
+            {structure.slots.map((slot, idx) => (
+              <div className="dt-node dt-node-slot" key={slot.id}>
+                <div className="dt-node-header">
+                  <span className="dt-node-index">SLOT {idx + 1}</span>
+                  <span className="dt-node-role">{slot.role}</span>
                 </div>
-                <div className="confidence-bar" aria-hidden="true">
-                  <div className="confidence-fill" style={{ width: `${matchScore}%` }} />
+                <div className="dt-node-body">
+                  <p>{slot.beat}</p>
                 </div>
               </div>
-              <span className="mapping-material">
-                {scene.materialAssetIds.length > 0
-                  ? `${scene.materialAssetIds.length} 个素材`
-                  : "无直接素材"}
-              </span>
-              <GapLabel gapHandledBy={scene.gapHandledBy} />
-            </div>
-          );
-        })}
+            ))}
+          </div>
+        </div>
+
+        {/* CONNECTOR LAYER */}
+        <div className="dt-connectors">
+          <div className="dt-connector-line"></div>
+          <div className="dt-connector-icon">
+            <ArrowDownToLine size={16} />
+            <span>{t("mapping.connector")}</span>
+          </div>
+        </div>
+
+        {/* LOWER TRACK: SCENES */}
+        <div className="dt-track dt-track-scenes">
+          <div className="dt-track-label">{t("mapping.track.timeline")}</div>
+          <div className="dt-nodes">
+            {timeline.scenes.map((scene, idx) => {
+              const isSelected = scene.id === selectedSceneId;
+              const hasGap = scene.gapHandledBy && scene.gapHandledBy !== "direct_asset";
+              
+              const gapLabels: Record<string, string> = {
+                direct_asset: t("gap.direct"),
+                reorder: t("gap.reorder"),
+                copywriting: t("gap.copywriting"),
+                packaging: t("gap.packaging"),
+                aigc: t("gap.aigc"),
+                reuse: t("gap.reuse"),
+              };
+              const statusKey = scene.gapHandledBy ?? "direct_asset";
+              const statusLabel = gapLabels[statusKey] || statusKey;
+              
+              // Calculate confidence score pseudo-randomly for visual demo
+              const matchScore = 78 + (scene.id.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0) % 21);
+
+              return (
+                <article
+                  key={scene.id}
+                  className={`dt-node dt-node-scene ${isSelected ? "is-selected" : ""} ${hasGap ? "has-gap" : ""}`}
+                  onClick={() => onSelectScene(scene.id)}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isSelected}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelectScene(scene.id);
+                    }
+                  }}
+                >
+                  <div className="dt-node-header">
+                    <span className="dt-node-index">SC {idx + 1}</span>
+                    <span className="dt-node-role" title={scene.title}>{scene.title}</span>
+                  </div>
+                  <div className="dt-node-body">
+                    <p className="scene-script-trunc">{scene.script}</p>
+                    <div className="dt-meta">
+                      <span className="dt-badge confidence-badge"><Zap size={10}/> {matchScore}%</span>
+                      <span
+                        className={`dt-badge ${hasGap ? "gap-badge" : "match-badge"}`}
+                      >
+                        {statusLabel}
+                      </span>
+                    </div>
+                  </div>
+                  {/* Origin slot tags */}
+                  <div className="dt-node-footer">
+                    {scene.sourceSlotIds.map((id) => (
+                      <span key={id} className="origin-tag">
+                        {slotMap.get(id)?.role || id.replace("slot-", "")}
+                      </span>
+                    ))}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </section>
   );
