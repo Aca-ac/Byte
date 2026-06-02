@@ -50,7 +50,7 @@ export function EditPage() {
             <div className="panel-heading">
               <Package size={18} aria-hidden="true" />
               <div>
-                <span className="panel-kicker">包装</span>
+                <span className="panel-kicker">{t("edit.packaging.kicker")}</span>
                 <h2>{t("edit.packaging.title")}</h2>
               </div>
             </div>
@@ -75,8 +75,8 @@ export function EditPage() {
             <div className="panel-heading">
               <ListVideo size={18} aria-hidden="true" />
               <div>
-                <span className="panel-kicker">分镜</span>
-                <h2>分镜清单</h2>
+                <span className="panel-kicker">{t("edit.scenelist.kicker")}</span>
+                <h2>{t("edit.scenelist.title")}</h2>
               </div>
               <span className="panel-badge">
                 {activeTimeline.scenes.length} {t("timeline.scenes")}

@@ -25,8 +25,9 @@ export function GapPanel({ gapScenes, totalScenes }: GapPanelProps) {
       : 100;
 
   const severityClass = (strategy?: string) => {
-    if (strategy === "aigc" || strategy === "reorder") return "gap-row--error";
-    if (strategy === "packaging" || strategy === "reuse") return "gap-row--warn";
+    if (strategy === "aigc") return "gap-row--error";
+    if (strategy === "copywriting" || strategy === "packaging")
+      return "gap-row--warn";
     return "gap-row--ok";
   };
 

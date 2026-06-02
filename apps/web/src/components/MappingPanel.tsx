@@ -39,10 +39,7 @@ export function MappingPanel({
       <div className="dual-track-viewport">
         {/* UPPER TRACK: SLOTS */}
         <div className="dt-track dt-track-slots">
-          <div className="dt-track-label">
-            {t("mapping.track.sample")}
-            <span className="sr-only" style={{display: 'none'}}>{t("panel.mapping.legend.slot")}</span>
-          </div>
+          <div className="dt-track-label">{t("mapping.track.sample")}</div>
           <div className="dt-nodes">
             {structure.slots.map((slot, idx) => (
               <div className="dt-node dt-node-slot" key={slot.id}>
@@ -64,16 +61,12 @@ export function MappingPanel({
           <div className="dt-connector-icon">
             <ArrowDownToLine size={16} />
             <span>{t("mapping.connector")}</span>
-            <span className="sr-only" style={{display: 'none'}}>素材状态</span>
           </div>
         </div>
 
         {/* LOWER TRACK: SCENES */}
         <div className="dt-track dt-track-scenes">
-          <div className="dt-track-label">
-            {t("mapping.track.timeline")}
-            <span className="sr-only" style={{display: 'none'}}>{t("panel.mapping.legend.scene")}</span>
-          </div>
+          <div className="dt-track-label">{t("mapping.track.timeline")}</div>
           <div className="dt-nodes">
             {timeline.scenes.map((scene, idx) => {
               const isSelected = scene.id === selectedSceneId;

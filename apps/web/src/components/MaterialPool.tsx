@@ -90,8 +90,7 @@ export function MaterialPool({ materials, constraints, onMaterialUpload }: Mater
             role="presentation"
           >
             <Upload size={18} className="upload-arrow" />
-            <span>Ingest Media</span>
-            <small>{t("panel.materials.upload")}</small>
+            <span>{t("panel.materials.upload")}</span>
           </div>
         )}
       </div>

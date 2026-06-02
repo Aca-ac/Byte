@@ -168,31 +168,30 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }
 
   async function handleSampleUpload(file: File) {
-    setStatus("...");
+    setStatus(t("status.uploading"));
     try {
       const uploadResult = await uploadFile(file);
       try {
+        setStatus(t("status.analyzing"));
         const structure = await analyzeSample({
           sampleName: file.name,
           templateId,
           uploadedFileName: uploadResult.storedAs,
         });
         setActiveStructure(structure);
-        setStatus(t("test.status.sample.ready"));
+        setStatus(t("status.sample.ready"));
         return;
-      } catch (err1) {
-        console.error("DEBUG: analyzeSample error:", err1);
+      } catch {
         setActiveStructure(null);
-        setStatus(t("test.status.sample.ready"));
+        setStatus(t("status.sample.ready"));
       }
-    } catch (err2) {
-      console.error("DEBUG: uploadFile error:", err2);
-      setStatus(t("test.status.sample.ready"));
+    } catch {
+      setStatus(t("status.sample.ready"));
     }
   }
 
   async function handleMaterialUpload(files: File[]) {
-    setStatus("...");
+    setStatus(t("status.uploading"));
     try {
       const result = await uploadFiles(files);
       if (result.assets.length > 0) {

@@ -125,6 +125,7 @@ export function InspectorShell({
                 value={subtitle}
                 onChange={(e) => {
                   setSubtitle(e.target.value);
+                  setVoiceover(e.target.value);
                   setJustSaved(false);
                 }}
               />
@@ -142,7 +143,11 @@ export function InspectorShell({
                 id="edit-voiceover"
                 className="scene-edit-input"
                 value={voiceover}
-                onChange={(e) => setVoiceover(e.target.value)}
+                onChange={(e) => {
+                  setVoiceover(e.target.value);
+                  setSubtitle(e.target.value);
+                  setJustSaved(false);
+                }}
               />
               <div className="voice-tone-row">
                 <span className="voice-tone-label">

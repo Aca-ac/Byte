@@ -14,6 +14,8 @@ const dictionary = {
     
     // LeftRail & App logic
     "status.idle": "空闲",
+    "status.uploading": "上传中...",
+    "status.analyzing": "分析样例...",
     "status.generating.scene": "生成分镜数据...",
     "status.generating.timeline": "构建时间线...",
     "status.timeline.ready": "时间线已准备就绪",
@@ -155,6 +157,9 @@ const dictionary = {
     "inspector.section.material": "用到的素材",
     "inspector.section.gap": "这段怎么补的",
     "inspector.empty": "在时间线里点一段，就能在这里改它",
+    "edit.packaging.kicker": "包装",
+    "edit.scenelist.kicker": "分镜",
+    "edit.scenelist.title": "分镜清单",
 
     // Scene editor (edit page)
     "edit.scene.subtitle": "字幕文案",
@@ -172,11 +177,6 @@ const dictionary = {
     "edit.scene.saved": "已保存",
     "edit.adjust.title": "整体风格",
     "edit.adjust.hint": "一次调整整条片子的感觉",
-
-    // Default test strings (to keep tests passing)
-    "test.status.sample.ready": "样例结构已准备",
-    "test.status.analysis.hook": "分析钩子",
-    "test.status.analysis.summary": "分析得到的结构摘要",
   },
   en: {
     // Global & Header
@@ -188,6 +188,8 @@ const dictionary = {
     
     // LeftRail & App logic
     "status.idle": "Idle",
+    "status.uploading": "Uploading...",
+    "status.analyzing": "Analyzing sample...",
     "status.generating.scene": "Generating scenes...",
     "status.generating.timeline": "Building timeline...",
     "status.timeline.ready": "Timeline is ready",
@@ -324,11 +326,14 @@ const dictionary = {
     "inspector.packaging.strong": "强节奏",
     "inspector.ending.natural": "自然收尾",
     "inspector.ending.cta": "行动号召",
-    "inspector.section.script": "字幕文案",
-    "inspector.section.visual": "画面描述",
-    "inspector.section.material": "用到的素材",
-    "inspector.section.gap": "这段怎么补的",
+    "inspector.section.script": "Subtitle",
+    "inspector.section.visual": "Visual",
+    "inspector.section.material": "Assets used",
+    "inspector.section.gap": "How it's filled",
     "inspector.empty": "Pick a clip in the timeline to edit it here",
+    "edit.packaging.kicker": "Packaging",
+    "edit.scenelist.kicker": "Clips",
+    "edit.scenelist.title": "Clip list",
 
     // Scene editor (edit page)
     "edit.scene.subtitle": "Subtitle",
@@ -346,11 +351,6 @@ const dictionary = {
     "edit.scene.saved": "Saved",
     "edit.adjust.title": "Overall style",
     "edit.adjust.hint": "Tune the whole video at once",
-
-    // Default test strings (to keep tests passing)
-    "test.status.sample.ready": "样例结构已准备",
-    "test.status.analysis.hook": "分析钩子",
-    "test.status.analysis.summary": "分析得到的结构摘要",
   }
 };
 
@@ -368,8 +368,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocale] = useState<Locale>("zh");
 
   useEffect(() => {
-    const stored = localStorage.getItem("bod-locale") as Locale;
-    if (stored) {
+    const stored = localStorage.getItem("bod-locale");
+    if (stored === "zh" || stored === "en") {
       setLocale(stored);
     }
   }, []);
