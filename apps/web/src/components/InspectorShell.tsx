@@ -58,7 +58,7 @@ export function InspectorShell({
       setVisual(selectedScene.visualDirection);
       setJustSaved(false);
     }
-  }, [selectedScene?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedScene?.id]);
 
   const gapLabels: Record<string, string> = {
     direct_asset: t("gap.direct"),
