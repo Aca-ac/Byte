@@ -1,8 +1,12 @@
 import { useMemo, useState } from "react";
 import {
-  CheckCircle2,
+  Activity,
   AlertTriangle,
   Captions,
+  CheckCircle2,
+  CircleDot,
+  Layers3,
+  Timer,
 } from "lucide-react";
 import {
   type GeneratedTimeline,
@@ -215,49 +219,67 @@ export function App() {
   const mainContent = (
     <>
       <header className="summary-band">
-        <div>
-          <p className="section-label">当前 case</p>
+        <div className="summary-copy">
+          <p className="section-label">时间线工作区</p>
           <h2>{activeDemo.label}</h2>
           <p>{displayStructure.sampleSummary}</p>
         </div>
         <div className="score-strip" aria-label="workflow status">
-          <span>
-            <CheckCircle2 size={16} aria-hidden="true" />
-            {displayStructure.slots.length} 个结构槽位
+          <span className="score-status">
+            {generatedTimeline
+              ? <><CheckCircle2 size={14} aria-hidden="true" />生成结果已载入</>
+              : <><Activity size={14} aria-hidden="true" />演示 case 就绪</>}
           </span>
           <span>
-            <AlertTriangle size={16} aria-hidden="true" />
-            {gapScenes.length} 个素材缺口
+            <Layers3 size={14} aria-hidden="true" />
+            <strong>{displayStructure.slots.length}</strong>结构槽位
           </span>
           <span>
-            <Captions size={16} aria-hidden="true" />
-            {activeTimeline.packagingSummary.length} 类包装
+            <AlertTriangle size={14} aria-hidden="true" />
+            <strong>{gapScenes.length}</strong>素材缺口
+          </span>
+          <span>
+            <Timer size={14} aria-hidden="true" />
+            <strong>{activeTimeline.totalDurationSeconds}s</strong>总时长
+          </span>
+          <span>
+            <Captions size={14} aria-hidden="true" />
+            <strong>{activeTimeline.packagingSummary.length}</strong>类包装
+          </span>
+          <span>
+            <CircleDot size={14} aria-hidden="true" />
+            <strong>{displayMaterials.length}</strong>素材
           </span>
         </div>
       </header>
 
-      <div className="dashboard-grid">
-        <StructurePanel structure={displayStructure} />
-        <GapPanel gapScenes={gapScenes} />
-        <TimelinePanel
-          timeline={activeTimeline}
-          selectedSceneId={selectedSceneId}
-          onSelectScene={setSelectedSceneId}
-        />
-        <MappingPanel
-          timeline={activeTimeline}
-          structure={displayStructure}
-          selectedSceneId={selectedSceneId}
-          onSelectScene={setSelectedSceneId}
-        />
-        <MaterialPool
-          materials={displayMaterials}
-          constraints={activeDemo.brief.constraints}
-          onMaterialUpload={handleMaterialUpload}
-        />
+      <div className="dashboard-grid editor-workspace">
+        <div className="editor-center">
+          <TimelinePanel
+            timeline={activeTimeline}
+            selectedSceneId={selectedSceneId}
+            onSelectScene={setSelectedSceneId}
+          />
+          <MappingPanel
+            timeline={activeTimeline}
+            structure={displayStructure}
+            selectedSceneId={selectedSceneId}
+            onSelectScene={setSelectedSceneId}
+          />
+          <div className="support-grid">
+            <StructurePanel structure={displayStructure} selectedScene={selectedScene} />
+            <GapPanel gapScenes={gapScenes} />
+          </div>
+          <MaterialPool
+            materials={displayMaterials}
+            constraints={activeDemo.brief.constraints}
+            onMaterialUpload={handleMaterialUpload}
+          />
+        </div>
         <InspectorShell
           selectedScene={selectedScene}
           structure={displayStructure}
+          materials={displayMaterials}
           onAdjust={handleAdjust}
           isAdjusting={isAdjusting}
         />

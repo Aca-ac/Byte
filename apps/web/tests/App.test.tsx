@@ -649,6 +649,36 @@ describe("Demo smoke coverage", () => {
     expect(screen.getByRole("button", { name: /上传素材/ })).toBeInTheDocument();
   });
 
+  it("renders professional editor workbench landmarks", () => {
+    render(<App />);
+
+    expect(screen.getByText(/AI 创作控制台/)).toBeInTheDocument();
+    expect(screen.getByText(/时间线工作区/)).toBeInTheDocument();
+    expect(screen.getByText(/分镜映射/)).toBeInTheDocument();
+    expect(screen.getByText(/属性检查器/)).toBeInTheDocument();
+  });
+
+  it("uses explicit mapping status labels instead of color-only state", () => {
+    render(<App />);
+
+    expect(screen.getAllByText(/Direct/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Packaging/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Copywriting/).length).toBeGreaterThan(0);
+  });
+
+  it("shows selected scene material assets and gap handling in inspector", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const firstScene = baseTimeline.scenes[0];
+    await user.click(screen.getAllByText(firstScene.title)[0].closest("article")!);
+
+    expect(screen.getByText(/素材资产/)).toBeInTheDocument();
+    expect(screen.getAllByText(/夜市入口照片/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/缺口处理/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Direct/).length).toBeGreaterThan(0);
+  });
+
   it("no claims of final rendered video or complete video understanding", () => {
     render(<App />);
 

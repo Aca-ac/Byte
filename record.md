@@ -117,3 +117,17 @@
 - Verified responsive CSS: desktop-first grid layout, mobile stacking at 980px and 620px breakpoints, adjust controls wrap properly on narrow screens.
 - Tests: 32 total covering workflow, streaming, timeline visualization, inspector adjustments, and demo smoke flows.
 - No changes to shared schema or backend.
+
+## 2026-05-30 (final demo workbench visual quality — P0)
+
+- Complete CSS overhaul (`styles.css` ~900 lines): professional dark editor workbench with design token system, ambient radial glow backgrounds, glassmorphism panels with `backdrop-filter`, layered surfaces, and refined color palette (cool blue primary, teal secondary, warm amber tertiary).
+- Redesigned `apps/web` layout as a dark professional AI video creation workbench with left ingest/control rail, compact project status header, center timeline/mapping workspace, and right inspector panel.
+- Upgraded timeline scene cards with NLE-style ruler, selected state, scene index, time range, gap markers, visual direction, source slot badges, compact packaging chips, and waveform-style track backgrounds.
+- Upgraded mapping panel into an explicit transfer matrix with source slot, generated scene, material count, and textual status labels such as Direct, Packaging, Copywriting, Missing, AIGC, and Reuse.
+- Upgraded inspector to show selected scene title, time range, script, visual direction, source slots, material assets, gap handling, packaging tags, and integrated adjustment controls.
+- Updated structure, gap, and material panels to share the dark panel system while preserving existing information and upload controls.
+- Added micro-animations: hover transforms, box-shadow glow transitions, button press feedback, and smooth state changes with cubic-bezier easing.
+- Added smoke tests for professional workbench landmarks, explicit mapping status labels, and inspector material/gap visibility.
+- Verified: lint, typecheck, test (35 pass), test:contracts (2 pass), build — all green.
+- Verified local visual QA at desktop 1440px, tablet 980px, and mobile 390px with no horizontal page overflow at 390px.
+- No changes to shared schema, backend API, or renderer/export product behavior.

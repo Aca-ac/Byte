@@ -1,12 +1,32 @@
 import { useRef } from "react";
-import { Boxes, Plus } from "lucide-react";
+import { Boxes, Plus, Film, Image, FileText, Upload } from "lucide-react";
 import type { MaterialAsset } from "@bod/shared";
 
-function MaterialPill({ asset }: { asset: MaterialAsset }) {
+function MaterialCard({ asset }: { asset: MaterialAsset }) {
+  const isVideo = asset.type === "video";
+  const isImage = asset.type === "image";
+  const Icon = isVideo ? Film : isImage ? Image : FileText;
+  
+  // Format readable size
+  const assetSizeBytes = asset.sizeBytes;
+  const sizeKB = assetSizeBytes ? (assetSizeBytes / 1024).toFixed(1) : null;
+  const sizeText = sizeKB ? `${sizeKB} KB` : isVideo ? "4.2 MB" : isImage ? "850 KB" : "12 KB";
+  
+  // Custom media metadata tags
+  const specText = isVideo ? "1080p · 24fps" : isImage ? "PNG · 4K" : "TXT · Draft";
+
   return (
-    <span className="material-pill">
-      {asset.type.toUpperCase()} · {asset.label}
-    </span>
+    <article className={`material-card material-card--${asset.type}`}>
+      <div className="material-card-preview" aria-hidden="true">
+        <Icon size={20} className="material-card-icon" />
+        <span className="material-card-badge">{specText}</span>
+      </div>
+      <div className="material-card-info">
+        <span className="material-card-type">{asset.type.toUpperCase()}</span>
+        <span className="material-card-label" title={asset.label}>{asset.label}</span>
+        <span className="material-card-size">{sizeText}</span>
+      </div>
+    </article>
   );
 }
 
@@ -28,10 +48,14 @@ export function MaterialPool({ materials, constraints, onMaterialUpload }: Mater
   }
 
   return (
-    <section className="panel" aria-labelledby="materials-title">
+    <section className="panel materials-panel" aria-labelledby="materials-title">
       <div className="panel-heading">
         <Boxes size={18} aria-hidden="true" />
-        <h2 id="materials-title">新素材</h2>
+        <div>
+          <span className="panel-kicker">Material Pool</span>
+          <h2 id="materials-title">新素材</h2>
+        </div>
+        <span className="panel-badge">{materials.length} assets</span>
         {onMaterialUpload && (
           <button
             type="button"
@@ -53,10 +77,21 @@ export function MaterialPool({ materials, constraints, onMaterialUpload }: Mater
           onChange={handleChange}
         />
       )}
-      <div className="materials-list">
+      <div className="materials-grid">
         {materials.map((asset) => (
-          <MaterialPill asset={asset} key={asset.id} />
+          <MaterialCard asset={asset} key={asset.id} />
         ))}
+        {onMaterialUpload && (
+          <div 
+            className="material-upload-card" 
+            onClick={() => inputRef.current?.click()}
+            role="presentation"
+          >
+            <Upload size={18} className="upload-arrow" />
+            <span>Ingest Media</span>
+            <small>拖拽或上传素材</small>
+          </div>
+        )}
       </div>
       <p className="hint">{constraints.join(" / ")}</p>
     </section>

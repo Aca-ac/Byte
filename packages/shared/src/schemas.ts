@@ -94,6 +94,7 @@ export const MaterialAssetSchema = z.object({
   usableForSlotIds: z.array(z.string().min(1)).default([]),
   strength: z.number().min(0).max(1),
   filePath: z.string().optional(),
+  sizeBytes: z.number().int().nonnegative().optional(),
 });
 
 // ── 视频元数据（VideoMetadata）────────────────────────────────
