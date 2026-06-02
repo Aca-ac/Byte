@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { Boxes, Plus, Film, Image, FileText, Upload } from "lucide-react";
 import type { MaterialAsset } from "@bod/shared";
+import { useTranslation } from "../contexts/I18nContext";
 
 function MaterialCard({ asset }: { asset: MaterialAsset }) {
   const isVideo = asset.type === "video";
@@ -38,6 +39,7 @@ interface MaterialPoolProps {
 
 export function MaterialPool({ materials, constraints, onMaterialUpload }: MaterialPoolProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const { t } = useTranslation();
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;
@@ -52,15 +54,15 @@ export function MaterialPool({ materials, constraints, onMaterialUpload }: Mater
       <div className="panel-heading">
         <Boxes size={18} aria-hidden="true" />
         <div>
-          <span className="panel-kicker">Material Pool</span>
-          <h2 id="materials-title">新素材</h2>
+          <span className="panel-kicker">{t("panel.materials.kicker")}</span>
+          <h2 id="materials-title">{t("panel.materials.title")}</h2>
         </div>
-        <span className="panel-badge">{materials.length} assets</span>
+        <span className="panel-badge">{materials.length} {t("panel.materials.assets")}</span>
         {onMaterialUpload && (
           <button
             type="button"
             className="icon-button"
-            aria-label="上传素材"
+            aria-label={t("panel.materials.upload")}
             onClick={() => inputRef.current?.click()}
           >
             <Plus size={16} aria-hidden="true" />
@@ -89,7 +91,7 @@ export function MaterialPool({ materials, constraints, onMaterialUpload }: Mater
           >
             <Upload size={18} className="upload-arrow" />
             <span>Ingest Media</span>
-            <small>拖拽或上传素材</small>
+            <small>{t("panel.materials.upload")}</small>
           </div>
         )}
       </div>
