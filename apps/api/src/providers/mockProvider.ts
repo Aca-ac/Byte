@@ -19,7 +19,16 @@ import type {
   GeneratePlanStreamChunk,
 } from "./types";
 
-// ---- structure analysis ---------------------------------------------------
+// ── Mock AI Provider ──────────────────────────────────────────
+// 确定性 mock 实现，用于本地开发和测试。
+// 不调用任何外部 API，而是基于 demoCases 的数据做结构变换。
+// 所有函数的输出都经过 Zod schema.parse 校验，确保类型安全。
+
+// ── 结构分析 ─────────────────────────────────────────────────
+// 从 demoCases 中按 templateId 匹配一个结构模板，
+// 然后用用户输入覆盖 id、sourceVideoName、durationSeconds。
+// 如果 templateId 匹配不到，回退到 demoCases[0]。
+// 同时集成 FFmpeg 分析数据（shot/audio/highlight）到 explainabilityNotes。
 
 function pickStructure(input: AnalyzeSampleInput, counter: { value: number }): ViralStructure {
   const fixture =
@@ -110,7 +119,14 @@ function pickStructure(input: AnalyzeSampleInput, counter: { value: number }): V
   });
 }
 
-// ---- material ranking -----------------------------------------------------
+// ── 素材匹配算法 ──────────────────────────────────────────────
+// 对每个 (slot, asset) 对计算适配度得分（0~1），返回排序后的匹配列表。
+//
+// 评分维度（权重）：
+//   explicitSlot  0.35 — 素材的 usableForSlotIds 是否显式声明了该槽位
+//   tagOverlap    0.30 — 素材标签与槽位 role/beat/visualNeed 的 Jaccard 重叠度
+//   typeMatch     0.20 — 素材类型是否在槽位的 requiredAssetTypes 中
+//   strength      0.15 — 素材自身质量分
 
 interface RankedMatch {
   asset: MaterialAsset;
@@ -178,7 +194,9 @@ function rankMaterialsForSlot(
     .sort((a, b) => b.score - a.score);
 }
 
-// ---- strategy selection ---------------------------------------------------
+// ── 补全策略决策 ──────────────────────────────────────────────
+// 当某个槽位没有合适素材时，根据槽位特征和最佳匹配得分推荐补全策略。
+// 规则优先级：强匹配 → reuse | 弱视觉匹配 → packaging | 有文案 → copywriting | 早期阶段 → packaging | 其他 → reorder
 
 type GapStrategy = "reorder" | "copywriting" | "packaging" | "aigc" | "reuse";
 
@@ -239,7 +257,11 @@ function selectStrategy(
   };
 }
 
-// ---- gap report -----------------------------------------------------------
+// ── 素材缺口报告生成 ──────────────────────────────────────────
+// 遍历结构的所有槽位，对每个槽位执行 rankMaterialsForSlot：
+//   - 得分 ≥ 0.55 → 归入 reusableAssets（可复用）
+//   - 得分 < 0.55  → 归入 missingSlots（缺口），附带补全策略
+// 最终 coverageScore = 各槽位最高分之和 / 总槽位数
 
 function buildGapReport(
   structure: ViralStructure,
@@ -298,7 +320,9 @@ function buildGapReport(
   });
 }
 
-// ---- script generation ----------------------------------------------------
+// ── 脚本生成 ──────────────────────────────────────────────────
+// 根据 versionLabel 和 pacing 选择脚本风格（balanced / fast / emotional），
+// 为每个槽位的 phase 生成对应的文案模板。
 
 type VersionStyle = "balanced" | "fast" | "emotional";
 
@@ -355,7 +379,11 @@ function buildSceneScript(
   return `${brief.title} — ${slot.beat}`;
 }
 
-// ---- timeline -------------------------------------------------------------
+// ── 时间线生成 ────────────────────────────────────────────────
+// 将结构槽位逐个转换为可执行的 TimelineScene：
+//   - 有匹配素材 → 直接使用，gapHandledBy = "direct_asset"
+//   - 无匹配素材 → 用补全策略填充 visualDirection，gapHandledBy = 策略名
+// 根据 pacing 选项调整每个场景的时长（fast ×0.78 / slow ×1.22）
 
 const SUBTITLE_PACKAGING_KEYWORDS = ["字幕", "标题", "文字", "caption"];
 
@@ -489,7 +517,9 @@ function buildTimeline(
   });
 }
 
-// ---- adjust plan -----------------------------------------------------------
+// ── 人工调整 ──────────────────────────────────────────────────
+// 支持用户覆盖 hook 风格、卖点顺序、包装风格、节奏和结尾表达。
+// 调整后重新计算时间线，保持 schema 校验。
 
 function mergeAdjustments(
   base: GenerationOptions,
@@ -627,7 +657,12 @@ function applyAdjustments(
   };
 }
 
-// ---- provider factory -----------------------------------------------------
+// ── Mock Provider 工厂 ────────────────────────────────────────
+// 返回一个符合 AiProvider 契约的 mock 实例。
+// analyzeSample → pickStructure（从 demoCases 中取数据 + FFmpeg 分析）
+// generatePlan  → buildGapReport + buildTimeline（确定性计算）
+// generatePlanStream → 逐场景推送（模拟流式生成）
+// adjustPlan    → 合并人工调整后重新生成
 
 export function createMockAiProvider(): AiProvider {
   const counter = { value: 0 };

@@ -1,5 +1,13 @@
 import type { TemplateId } from "./schemas";
 
+// ── 结构模板定义 ──────────────────────────────────────────────
+// StructureTemplate 是模板的「名片」，告诉用户每种模板适合拍什么内容。
+// 它不包含完整结构数据（那是 ViralStructure 的事），只提供：
+// - defaultTone: 该模板的默认调性关键词，供 AI 生成时参考
+// - signatureSlots: 该模板的标志性槽位名称，用于 UI 展示
+//
+// 注意：新增模板时需同步更新 schemas.ts 的 TemplateIdSchema 枚举。
+
 export interface StructureTemplate {
   id: TemplateId;
   name: string;
@@ -34,6 +42,9 @@ export const structureTemplates: StructureTemplate[] = [
     signatureSlots: ["知识盲盒开场", "误区反转", "步骤拆解", "行动总结"],
   },
 ];
+
+// 按 templateId 查找模板，找不到则抛错。
+// 在 UI 侧用于展示模板信息，在 API 侧用于校验 templateId 合法性。
 
 export function getStructureTemplate(id: TemplateId): StructureTemplate {
   const template = structureTemplates.find((item) => item.id === id);

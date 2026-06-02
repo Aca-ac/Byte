@@ -16,6 +16,18 @@ import type {
   ShotClassification,
 } from "../analysis/types";
 
+// ── AI Provider 契约（Prompt Contract）────────────────────────
+// 这是 AI 能力层的接口定义。所有 AI provider（真实或 mock）都必须实现这个契约。
+// 接口分为三步：
+//
+//   1. analyzeSample — 分析样本视频，产出 ViralStructure（结构骨架）
+//   2. generatePlan   — 结合用户 brief + 素材，产出 GapReport + GeneratedTimeline
+//   3. adjustPlan     —（可选）根据人工调整重新生成计划
+//
+// prompt 模板的具体内容在各 provider 实现中（openAiCompatibleProvider / mockProvider）。
+// 修改这里的接口签名，需要同步更新所有 provider 实现。
+
+/** 分析样本视频的输入：样本名 + 模板类型 + 可选时长 + FFmpeg 分析数据 */
 export interface AnalyzeSampleInput {
   sampleName: string;
   templateId: TemplateId;
@@ -28,6 +40,7 @@ export interface AnalyzeSampleInput {
   recommendations?: SegmentRecommendation[];
 }
 
+/** 生成计划的输入：结构骨架 + 内容简报 + 用户素材 + 生成选项 */
 export interface GeneratePlanInput {
   structure: ViralStructure;
   brief: ContentBrief;
@@ -35,11 +48,13 @@ export interface GeneratePlanInput {
   options: GenerationOptions;
 }
 
+/** 生成计划的输出：素材缺口报告 + 可执行时间线 */
 export interface GeneratePlanOutput {
   gapReport: GapReport;
   timeline: GeneratedTimeline;
 }
 
+/** 人工调整参数：允许用户覆盖 hook 风格、卖点顺序、包装风格、节奏和结尾表达 */
 export interface Adjustments {
   /** Override the hook scene's approach, e.g. "更抓人的问题开场" */
   hookStyle?: string;
@@ -53,6 +68,7 @@ export interface Adjustments {
   endingExpression?: string;
 }
 
+/** 调整计划的输入：原始输入 + 人工调整参数 */
 export interface AdjustPlanInput {
   structure: ViralStructure;
   brief: ContentBrief;
@@ -61,6 +77,7 @@ export interface AdjustPlanInput {
   adjustments: Adjustments;
 }
 
+/** AI Provider 接口。新增 provider 需实现此接口。可选方法（streaming/adjust）可不实现。 */
 export interface AiProvider {
   name: string;
   analyzeSample(input: AnalyzeSampleInput): Promise<ViralStructure>;
@@ -71,6 +88,7 @@ export interface AiProvider {
   adjustPlan?(input: AdjustPlanInput): Promise<GeneratePlanOutput>;
 }
 
+/** 流式生成的 chunk 类型：逐场景推送，最终推送完整 timeline */
 export interface GeneratePlanStreamChunk {
   type: "gapReport" | "timeline" | "scene" | "done" | "error";
   payload?: unknown;
