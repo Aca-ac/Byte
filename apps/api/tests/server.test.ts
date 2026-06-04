@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { demoCases } from "@bod/shared";
 import { createApp } from "../src/app";
+import { resetRuntimeConfig } from "../src/config/runtimeConfigStore";
 
 // ---- helpers ---------------------------------------------------------------
 
@@ -671,5 +672,323 @@ describe("HTTP API", () => {
     const body = res.json();
     expect(body.code).toBe("VALIDATION_ERROR");
     expect(body.details).toBeDefined();
+  });
+
+  // ── admin config ─────────────────────────────────────────────────────
+
+  const ADMIN_HEADERS = {
+    authorization: "Bearer demo-admin-token",
+  };
+
+  describe("Admin AI Config API", () => {
+    beforeAll(() => {
+      resetRuntimeConfig();
+    });
+
+    afterAll(() => {
+      resetRuntimeConfig();
+    });
+
+    // ── auth guard ────────────────────────────────────────────────────
+
+    it("GET /api/admin/config rejects request without Authorization header", async () => {
+      const res = await app.inject({
+        method: "GET",
+        url: "/api/admin/config",
+      });
+      expect(res.statusCode).toBe(401);
+      expect(res.json()).toMatchObject(errorShape("UNAUTHORIZED"));
+    });
+
+    it("GET /api/admin/config rejects request with wrong token", async () => {
+      const res = await app.inject({
+        method: "GET",
+        url: "/api/admin/config",
+        headers: { authorization: "Bearer wrong-token" },
+      });
+      expect(res.statusCode).toBe(401);
+      expect(res.json()).toMatchObject(errorShape("UNAUTHORIZED"));
+    });
+
+    it("GET /api/admin/config accepts valid token", async () => {
+      const res = await app.inject({
+        method: "GET",
+        url: "/api/admin/config",
+        headers: ADMIN_HEADERS,
+      });
+      expect(res.statusCode).toBe(200);
+    });
+
+    // ── get config (masked keys) ──────────────────────────────────────
+
+    it("GET /api/admin/config returns all three provider configs", async () => {
+      const res = await app.inject({
+        method: "GET",
+        url: "/api/admin/config",
+        headers: ADMIN_HEADERS,
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body).toHaveProperty("mimo");
+      expect(body).toHaveProperty("deepseek");
+      expect(body).toHaveProperty("seedance");
+    });
+
+    it("GET /api/admin/config returns masked API keys", async () => {
+      const res = await app.inject({
+        method: "GET",
+        url: "/api/admin/config",
+        headers: ADMIN_HEADERS,
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      // Keys should contain asterisks after masking
+      for (const key of [body.mimo.apiKey, body.deepseek.apiKey, body.seedance.apiKey]) {
+        if (key.length > 0) {
+          expect(key).toContain("****");
+        }
+      }
+    });
+
+    // ── put config ────────────────────────────────────────────────────
+
+    it("PUT /api/admin/config/mimo updates MiMo config", async () => {
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/admin/config/mimo",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: {
+          baseUrl: "https://test-mimo.example.com/v1",
+          apiKey: "sk-test-mimo-key-12345678",
+          model: "mimo-pro",
+          fps: 24,
+          mediaResolution: "4k",
+        },
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.apiKey).toContain("****");
+      expect(body.baseUrl).toBe("https://test-mimo.example.com/v1");
+      expect(body.model).toBe("mimo-pro");
+
+      // Verify the update persists by reading config
+      const getRes = await app.inject({
+        method: "GET",
+        url: "/api/admin/config",
+        headers: ADMIN_HEADERS,
+      });
+      expect(getRes.json().mimo.model).toBe("mimo-pro");
+    });
+
+    it("PUT /api/admin/config/deepseek updates DeepSeek config", async () => {
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/admin/config/deepseek",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: {
+          baseUrl: "https://test-deepseek.example.com/v1",
+          apiKey: "sk-test-ds-key-87654321",
+          model: "deepseek-reasoner",
+        },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().model).toBe("deepseek-reasoner");
+
+      const getRes = await app.inject({
+        method: "GET",
+        url: "/api/admin/config",
+        headers: ADMIN_HEADERS,
+      });
+      expect(getRes.json().deepseek.model).toBe("deepseek-reasoner");
+    });
+
+    it("PUT /api/admin/config/seedance updates Seedance config", async () => {
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/admin/config/seedance",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: {
+          baseUrl: "https://test-seedance.example.com/v1",
+          apiKey: "sk-test-sd-key-11111111",
+          model: "seedance-pro",
+          duration: 15,
+          ratio: "1:1",
+          quality: "low",
+        },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().duration).toBe(15);
+    });
+
+    it("PUT /api/admin/config/mimo rejects invalid url", async () => {
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/admin/config/mimo",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: {
+          baseUrl: "not-a-url",
+          apiKey: "sk-test-key",
+        },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().code).toBe("ZOD_VALIDATION_ERROR");
+    });
+
+    it("PUT /api/admin/config/mimo rejects missing apiKey", async () => {
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/admin/config/mimo",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: {
+          baseUrl: "https://example.com/v1",
+        },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().code).toBe("ZOD_VALIDATION_ERROR");
+    });
+
+    it("PUT /api/admin/config rejects request without auth", async () => {
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/admin/config/mimo",
+        headers: {
+          "content-type": "application/json",
+        },
+        payload: {
+          baseUrl: "https://example.com/v1",
+          apiKey: "sk-test-key",
+        },
+      });
+      expect(res.statusCode).toBe(401);
+    });
+
+    // ── test connection ───────────────────────────────────────────────
+
+    it("POST /api/admin/config/test-connection requires auth", async () => {
+      const res = await app.inject({
+        method: "POST",
+        url: "/api/admin/config/test-connection",
+        payload: { provider: "mimo" },
+      });
+      expect(res.statusCode).toBe(401);
+    });
+
+    it("POST /api/admin/config/test-connection returns result for unknown provider with empty key", async () => {
+      const res = await app.inject({
+        method: "POST",
+        url: "/api/admin/config/test-connection",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: { provider: "mimo" },
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body).toHaveProperty("mimo");
+      // Without a real API key, the connection test should fail gracefully
+      expect(body.mimo).toHaveProperty("ok");
+      expect(body.mimo).toHaveProperty("message");
+    });
+
+    it("POST /api/admin/config/test-connection with provider=all tests all three", async () => {
+      const res = await app.inject({
+        method: "POST",
+        url: "/api/admin/config/test-connection",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: { provider: "all" },
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body).toHaveProperty("mimo");
+      expect(body).toHaveProperty("deepseek");
+      expect(body).toHaveProperty("seedance");
+    });
+
+    it("POST /api/admin/config/test-connection rejects unknown provider", async () => {
+      const res = await app.inject({
+        method: "POST",
+        url: "/api/admin/config/test-connection",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: { provider: "unknown" },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject(errorShape("BAD_REQUEST"));
+    });
+
+    it("POST /api/admin/config/test-connection defaults to all when no body", async () => {
+      const res = await app.inject({
+        method: "POST",
+        url: "/api/admin/config/test-connection",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: {},
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body).toHaveProperty("mimo");
+      expect(body).toHaveProperty("deepseek");
+      expect(body).toHaveProperty("seedance");
+    });
+
+    it("PUT config endpoints all require valid admin token", async () => {
+      for (const provider of ["mimo", "deepseek", "seedance"]) {
+        const res = await app.inject({
+          method: "PUT",
+          url: `/api/admin/config/${provider}`,
+          headers: { "content-type": "application/json" },
+          payload: {
+            baseUrl: "https://example.com/v1",
+            apiKey: "sk-test-key",
+          },
+        });
+        expect(res.statusCode).toBe(401);
+      }
+    });
+
+    // ── key masking in PUT responses ─────────────────────────────────
+
+    it("PUT /api/admin/config/mimo returns masked key in response", async () => {
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/admin/config/mimo",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: {
+          baseUrl: "https://example.com/v1",
+          apiKey: "sk-this-is-a-very-secret-key-12345678",
+        },
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      // The response key must be masked (never returns raw key in PUT response)
+      expect(body.apiKey).toContain("****");
+      expect(body.apiKey).not.toBe("sk-this-is-a-very-secret-key-12345678");
+    });
   });
 });

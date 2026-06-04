@@ -1,0 +1,210 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { ZodError } from "zod";
+import {
+  getMaskedAiConfig,
+  getMiMoConfig,
+  getDeepSeekConfig,
+  getSeedanceConfig,
+  maskKey,
+  setMiMoConfig,
+  setDeepSeekConfig,
+  setSeedanceConfig,
+} from "../config/runtimeConfigStore";
+
+// ── Admin 认证 ────────────────────────────────────────────────────────
+// Demo 默认 token 为 "demo-admin-token"。生产环境通过 ADMIN_TOKEN 覆盖。
+
+function getAdminToken(): string {
+  return process.env.ADMIN_TOKEN ?? "demo-admin-token";
+}
+
+function extractBearerToken(request: FastifyRequest): string | undefined {
+  const header = request.headers.authorization;
+  if (!header) return undefined;
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match?.[1];
+}
+
+// ── 错误响应格式 ─────────────────────────────────────────────────────
+
+function formatZodError(error: ZodError) {
+  return {
+    error: "Request validation failed",
+    code: "ZOD_VALIDATION_ERROR",
+    details: error.issues.map((issue) => ({
+      path: issue.path.join("."),
+      message: issue.message,
+    })),
+  };
+}
+
+// ── 路由注册 ─────────────────────────────────────────────────────────
+// 使用 Fastify scoped plugin：addHook 只影响本 scope 内的路由，
+// 不会污染其他业务路由。
+
+export async function adminConfigRoutes(app: FastifyInstance) {
+  void app.register(async function adminScope(admin) {
+    // ── 认证守卫：只对此 scope 内的路由生效 ──────────────────────
+    admin.addHook("onRequest", async (request, reply) => {
+      const token = extractBearerToken(request);
+      const expected = getAdminToken();
+
+      if (!token || token !== expected) {
+        // 使用 return 停止生命周期，防止 handler 继续执行
+        return reply.status(401).send({
+          error: "Unauthorized: invalid or missing admin token",
+          code: "UNAUTHORIZED",
+        });
+      }
+    });
+
+    // ── GET /api/admin/config ─────────────────────────────────────
+    // 返回所有 AI provider 配置，API key 脱敏
+
+    admin.get("/api/admin/config", async () => {
+      return getMaskedAiConfig();
+    });
+
+    // ── PUT /api/admin/config/mimo ────────────────────────────────
+
+    admin.put("/api/admin/config/mimo", async (request, reply) => {
+      try {
+        const updated = setMiMoConfig(request.body);
+        return { ...updated, apiKey: maskKey(updated.apiKey) };
+      } catch (error) {
+        if (error instanceof ZodError) {
+          return reply.status(400).send(formatZodError(error));
+        }
+        throw error;
+      }
+    });
+
+    // ── PUT /api/admin/config/deepseek ────────────────────────────
+
+    admin.put("/api/admin/config/deepseek", async (request, reply) => {
+      try {
+        const updated = setDeepSeekConfig(request.body);
+        return { ...updated, apiKey: maskKey(updated.apiKey) };
+      } catch (error) {
+        if (error instanceof ZodError) {
+          return reply.status(400).send(formatZodError(error));
+        }
+        throw error;
+      }
+    });
+
+    // ── PUT /api/admin/config/seedance ────────────────────────────
+
+    admin.put("/api/admin/config/seedance", async (request, reply) => {
+      try {
+        const updated = setSeedanceConfig(request.body);
+        return { ...updated, apiKey: maskKey(updated.apiKey) };
+      } catch (error) {
+        if (error instanceof ZodError) {
+          return reply.status(400).send(formatZodError(error));
+        }
+        throw error;
+      }
+    });
+
+    // ── POST /api/admin/config/test-connection ────────────────────
+    // 测试各提供者连接。使用配置的 baseUrl 发送请求，返回连接状态。
+    // 错误信息安全脱敏，不暴露内部细节。
+
+    async function testProviderConnection(
+      provider: string,
+      baseUrl: string,
+      apiKey: string,
+    ): Promise<{ ok: boolean; message: string }> {
+      if (!apiKey || apiKey.length === 0) {
+        return { ok: false, message: "API key not configured" };
+      }
+
+      if (!baseUrl) {
+        return { ok: false, message: "Base URL not configured" };
+      }
+
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10_000);
+
+        const response = await fetch(`${baseUrl}/models`, {
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          signal: controller.signal,
+        });
+
+        clearTimeout(timeout);
+
+        if (response.ok || response.status === 404) {
+          // 404 on /models is still a valid connection (endpoint reached)
+          return { ok: true, message: `${provider} connection successful` };
+        }
+
+        if (response.status === 401 || response.status === 403) {
+          return {
+            ok: false,
+            message: `${provider} authentication failed — check API key`,
+          };
+        }
+
+        return {
+          ok: false,
+          message: `${provider} returned status ${response.status}`,
+        };
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : "Unknown error";
+        // 安全脱敏：不暴露 URL 或详细网络错误
+        if (msg.includes("abort") || msg.includes("AbortError")) {
+          return { ok: false, message: `${provider} connection timed out` };
+        }
+        return { ok: false, message: `${provider} connection failed` };
+      }
+    }
+
+    admin.post("/api/admin/config/test-connection", async (request, reply) => {
+      const body = request.body as { provider?: string } | undefined;
+      const target = body?.provider ?? "all";
+
+      const results: Record<string, { ok: boolean; message: string }> = {};
+
+      if (target === "all" || target === "mimo") {
+        const config = getMiMoConfig();
+        results.mimo = await testProviderConnection(
+          "MiMo",
+          config.baseUrl,
+          config.apiKey,
+        );
+      }
+
+      if (target === "all" || target === "deepseek") {
+        const config = getDeepSeekConfig();
+        results.deepseek = await testProviderConnection(
+          "DeepSeek",
+          config.baseUrl,
+          config.apiKey,
+        );
+      }
+
+      if (target === "all" || target === "seedance") {
+        const config = getSeedanceConfig();
+        results.seedance = await testProviderConnection(
+          "Seedance",
+          config.baseUrl,
+          config.apiKey,
+        );
+      }
+
+      if (Object.keys(results).length === 0) {
+        return reply.status(400).send({
+          error: `Unknown provider: ${target}`,
+          code: "BAD_REQUEST",
+        });
+      }
+
+      return results;
+    });
+  });
+}
