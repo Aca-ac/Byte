@@ -170,6 +170,8 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
           storedAs: "uuid-test.jpg",
           sizeBytes: 1024,
           mimeType: "image/jpeg",
+          publicUrl: "/media/uuid-test.jpg",
+          analysisStatus: "pending" as const,
         },
       ],
     });
@@ -205,6 +207,8 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
       storedAs: "uuid-sample.mp4",
       sizeBytes: 1024,
       mimeType: "video/mp4",
+      publicUrl: "/media/uuid-sample.mp4",
+      analysisStatus: "pending" as const,
     });
     mockAnalyzeSample.mockResolvedValue(analyzedStructure);
 
@@ -256,6 +260,8 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
       storedAs: "uuid-sample.mp4",
       sizeBytes: 1024,
       mimeType: "video/mp4",
+      publicUrl: "/media/uuid-sample.mp4",
+      analysisStatus: "pending" as const,
     });
     mockAnalyzeSample.mockRejectedValue(new Error("Analysis error"));
 
@@ -286,6 +292,8 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
       storedAs: "uuid-sample.mp4",
       sizeBytes: 1024,
       mimeType: "video/mp4",
+      publicUrl: "/media/uuid-sample.mp4",
+      analysisStatus: "pending" as const,
     });
     mockAnalyzeSample.mockResolvedValue(analyzedStructure);
 
@@ -548,6 +556,8 @@ describe("Editable brief generation", () => {
           storedAs: "uuid-brief-test.jpg",
           sizeBytes: 2048,
           mimeType: "image/jpeg",
+          publicUrl: "/media/uuid-brief-test.jpg",
+          analysisStatus: "pending" as const,
         },
       ],
     });

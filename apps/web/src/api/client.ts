@@ -13,6 +13,8 @@ export interface UploadAssetResponse extends MaterialAsset {
   storedAs: string;
   sizeBytes: number;
   mimeType: string;
+  publicUrl: string;
+  analysisStatus: "pending" | "analyzing" | "ready" | "error";
 }
 
 export interface UploadBatchResponse {

@@ -85,6 +85,13 @@ export const ContentBriefSchema = z.object({
 // strength 表示素材本身的质量/可用度（0~1）。
 // filePath 为上传后的服务端存储路径（可选）。
 
+export const AnalysisStatusSchema = z.enum([
+  "pending",
+  "analyzing",
+  "ready",
+  "error",
+]);
+
 export const MaterialAssetSchema = z.object({
   id: z.string().min(1),
   type: AssetTypeSchema,
@@ -95,6 +102,8 @@ export const MaterialAssetSchema = z.object({
   strength: z.number().min(0).max(1),
   filePath: z.string().optional(),
   sizeBytes: z.number().int().nonnegative().optional(),
+  publicUrl: z.string().optional(),
+  analysisStatus: AnalysisStatusSchema.optional(),
 });
 
 // ── 视频元数据（VideoMetadata）────────────────────────────────
@@ -258,6 +267,7 @@ export type MaterialAsset = z.infer<typeof MaterialAssetSchema>;
 export type GapReport = z.infer<typeof GapReportSchema>;
 export type TimelineScene = z.infer<typeof TimelineSceneSchema>;
 export type GeneratedTimeline = z.infer<typeof GeneratedTimelineSchema>;
+export type AnalysisStatus = z.infer<typeof AnalysisStatusSchema>;
 export type GenerationOptions = z.infer<typeof GenerationOptionsSchema>;
 export type VideoMetadata = z.infer<typeof VideoMetadataSchema>;
 export type SceneBoundary = z.infer<typeof SceneBoundarySchema>;

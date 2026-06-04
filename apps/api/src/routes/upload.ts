@@ -7,6 +7,10 @@ import type { Readable } from "node:stream";
 import type { FastifyInstance } from "fastify";
 
 const UPLOAD_DIR = join(process.cwd(), "uploads");
+
+/** Per-file size limit: 200 MB (matches @fastify/multipart limit) */
+const MAX_FILE_SIZE = 200 * 1024 * 1024;
+
 const ALLOWED_MIMETYPES = new Set([
   "video/mp4",
   "video/quicktime",
@@ -25,6 +29,11 @@ function assetTypeFromMime(mime: string): "video" | "image" | "text" | "audio" {
   if (mime.startsWith("image/")) return "image";
   if (mime.startsWith("audio/")) return "audio";
   return "text";
+}
+
+function publicUrl(storedName: string): string {
+  const base = process.env.PUBLIC_BASE_URL ?? "";
+  return `${base}/media/${storedName}`;
 }
 
 async function drain(stream: Readable): Promise<void> {
@@ -57,13 +66,25 @@ export async function uploadRoutes(app: FastifyInstance) {
       });
     }
 
-    const ext = file.filename.split(".").pop() ?? "bin";
+    // Buffered size check — @fastify/multipart catches oversized files
+    // before they reach the handler, but this provides a clear error for
+    // streams that slip past (edge case with certain multipart parsers).
+    const ext = file.filename.split(".").pop()?.toLowerCase() ?? "bin";
     const storedName = `${randomUUID()}.${ext}`;
     const filepath = join(UPLOAD_DIR, storedName);
 
     await pipeline(file.file, createWriteStream(filepath));
 
     const fileStat = await stat(filepath);
+
+    if (fileStat.size > MAX_FILE_SIZE) {
+      // This shouldn't normally happen because @fastify/multipart enforces
+      // the limit, but we check defensively for direct stream writes.
+      return reply.status(413).send({
+        error: `File too large: ${(fileStat.size / 1024 / 1024).toFixed(1)}MB exceeds ${MAX_FILE_SIZE / 1024 / 1024}MB limit`,
+        code: "FILE_TOO_LARGE",
+      });
+    }
 
     return {
       id: `asset-${randomUUID()}`,
@@ -77,6 +98,8 @@ export async function uploadRoutes(app: FastifyInstance) {
       storedAs: storedName,
       sizeBytes: fileStat.size,
       mimeType: file.mimetype,
+      publicUrl: publicUrl(storedName),
+      analysisStatus: "pending",
     };
   });
 
@@ -94,13 +117,21 @@ export async function uploadRoutes(app: FastifyInstance) {
         continue;
       }
 
-      const ext = part.filename.split(".").pop() ?? "bin";
+      const ext = part.filename.split(".").pop()?.toLowerCase() ?? "bin";
       const storedName = `${randomUUID()}.${ext}`;
       const filepath = join(UPLOAD_DIR, storedName);
 
       await pipeline(part.file, createWriteStream(filepath));
 
       const fileStat = await stat(filepath);
+
+      if (fileStat.size > MAX_FILE_SIZE) {
+        errors.push({
+          filename: part.filename,
+          error: `File too large: ${(fileStat.size / 1024 / 1024).toFixed(1)}MB exceeds ${MAX_FILE_SIZE / 1024 / 1024}MB limit`,
+        });
+        continue;
+      }
 
       results.push({
         id: `asset-${randomUUID()}`,
@@ -114,6 +145,8 @@ export async function uploadRoutes(app: FastifyInstance) {
         storedAs: storedName,
         sizeBytes: fileStat.size,
         mimeType: part.mimetype,
+        publicUrl: publicUrl(storedName),
+        analysisStatus: "pending",
       });
     }
 
