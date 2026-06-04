@@ -608,6 +608,111 @@ describe("HTTP API", () => {
     expect(res.json().details.length).toBeGreaterThan(0);
   });
 
+  // ---- upload response fields -------------------------------------------------
+
+  it("POST /api/upload returns publicUrl and analysisStatus in response", async () => {
+    const { body, headers } = multipartPayload({});
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/upload",
+      headers,
+      payload: body,
+    });
+    expect(res.statusCode).toBe(200);
+    const data = res.json();
+    expect(data.publicUrl).toMatch(/^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/i);
+    expect(data.analysisStatus).toBe("pending");
+  });
+
+  it("POST /api/upload/batch returns publicUrl and analysisStatus for each asset", async () => {
+    const boundary = "----batchfields";
+    const parts = [
+      `--${boundary}`,
+      `Content-Disposition: form-data; name="file"; filename="a.jpg"`,
+      "Content-Type: image/jpeg",
+      "",
+      "aaa",
+      `--${boundary}`,
+      `Content-Disposition: form-data; name="file"; filename="b.png"`,
+      "Content-Type: image/png",
+      "",
+      "bbbb",
+      `--${boundary}--`,
+    ];
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/upload/batch",
+      headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+      payload: parts.join("\r\n") + "\r\n",
+    });
+    expect(res.statusCode).toBe(200);
+    const data = res.json();
+    for (const asset of data.assets) {
+      expect(asset.publicUrl).toMatch(/^\/media\//);
+      expect(asset.analysisStatus).toBe("pending");
+    }
+  });
+
+  // ---- media serving -----------------------------------------------------------
+
+  it("GET /media/:filename serves an uploaded file with correct content type", async () => {
+    // First upload a file
+    const { body, headers } = multipartPayload({});
+    const uploadRes = await app.inject({
+      method: "POST",
+      url: "/api/upload",
+      headers,
+      payload: body,
+    });
+    expect(uploadRes.statusCode).toBe(200);
+    const uploaded = uploadRes.json();
+    const storedName: string = uploaded.storedAs;
+
+    // Then fetch it via the media route
+    const mediaRes = await app.inject({
+      method: "GET",
+      url: `/media/${storedName}`,
+    });
+    expect(mediaRes.statusCode).toBe(200);
+    expect(mediaRes.headers["content-type"]).toContain("image/jpeg");
+    expect(mediaRes.headers["cache-control"]).toContain("max-age");
+    expect(mediaRes.body).toBe("fake-image-bytes");
+  });
+
+  it("GET /media/:filename returns 404 for non-existent file", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/media/00000000-0000-0000-0000-000000000000.jpg",
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({
+      error: expect.stringContaining("not found"),
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("GET /media/:filename rejects path traversal attempts (normalized before routing)", async () => {
+    // URL normalization collapses ../ sequences before they reach the route,
+    // so a traversal attempt becomes a request to a different path entirely.
+    // Fastify returns 404 for paths that don't match any route.
+    const res = await app.inject({
+      method: "GET",
+      url: "/media/../../../etc/passwd",
+    });
+    // After normalization the path no longer matches /media/:filename,
+    // so Fastify returns 404 (not found) rather than reaching our handler.
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("GET /media/:filename rejects names without UUID format", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/media/not-a-uuid.jpg",
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe("BAD_REQUEST");
+  });
+
   // ---- error response consistency ----------------------------------------
 
   it("POST /api/generate/stream sends error event when provider throws mid-stream", async () => {

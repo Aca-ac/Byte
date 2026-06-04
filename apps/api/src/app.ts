@@ -25,6 +25,7 @@ import type {
 import { analyzeSample, generatePlan } from "./pipeline/generate";
 import { createAiProvider, type AiProvider, type AiProviderMode } from "./providers";
 import { adminConfigRoutes } from "./routes/adminConfig";
+import { mediaRoutes } from "./routes/media";
 import { uploadRoutes } from "./routes/upload";
 import {
   adjustBodySchema,
@@ -81,6 +82,7 @@ export function createApp(options: CreateAppOptions = {}) {
   });
 
   void app.register(uploadRoutes);
+  void app.register(mediaRoutes);
   void app.register(adminConfigRoutes);
 
   // unified error handler

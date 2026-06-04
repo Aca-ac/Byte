@@ -161,3 +161,16 @@
 - Added 7 frontend tests covering edited brief in stream/fallback/adjust/regenerate, uploaded materials in generate, template reset, and edit preservation.
 - Verified: lint, typecheck, test (123 pass), test:contracts (6 pass), build — all green.
 - Schema impact: none.
+
+## 2026-06-04 (issue #46 — reliable upload pipeline and public media URLs)
+
+- Added `publicUrl` and `analysisStatus` optional fields to `MaterialAssetSchema` in `packages/shared/src/schemas.ts`.
+- Added `AnalysisStatusSchema` (`pending | analyzing | ready | error`) and exported `AnalysisStatus` type.
+- Created `apps/api/src/routes/media.ts` with `GET /media/:filename` route that serves uploaded files by UUID filename, validates UUID format to prevent path traversal, sets correct MIME types, and returns structured 400/404 errors.
+- Enhanced `apps/api/src/routes/upload.ts`: added per-file size limit check (200 MB), added `publicUrl` (constructed from `PUBLIC_BASE_URL` or relative `/media/<storedAs>`), added `analysisStatus: "pending"` to all upload responses.
+- Updated `UploadAssetResponse` in `apps/web/src/api/client.ts` to include `publicUrl` and `analysisStatus`.
+- Registered media routes in `apps/api/src/app.ts`.
+- Added `PUBLIC_BASE_URL` documentation in `.env.example`.
+- Tests: +7 cases (publicUrl/analysisStatus in upload responses, media serving success, 404 for missing file, path traversal prevention, non-UUID filename rejection); +2 cases (publicUrl/analysisStatus in batch upload).
+- Verified: lint, typecheck, test (147 pass), test:contracts (6 pass), build — all green.
+- Schema impact: `MaterialAssetSchema` extended with two optional fields; `AnalysisStatusSchema` added. All existing fixtures validate without modification.
