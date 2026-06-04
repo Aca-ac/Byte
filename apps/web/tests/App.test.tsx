@@ -64,6 +64,10 @@ Object.defineProperty(window, "matchMedia", {
   })),
 });
 
+beforeEach(() => {
+  window.localStorage.clear();
+});
+
 const baseStructure = demoCases[0].structure;
 const baseTimeline = demoCases[0].timeline;
 
@@ -587,6 +591,37 @@ describe("Demo smoke coverage", () => {
     expect(balancedBtn).toHaveAttribute("aria-pressed", "false");
   });
 
+  it("switches desktop UI copy to English without export overclaim", async () => {
+    const user = userEvent.setup();
+    renderApp("/imitate");
+
+    await user.click(
+      screen.getByRole("button", { name: /切换语言/ }),
+    );
+
+    expect(
+      screen.getByRole("button", { name: /High tempo/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /高节奏版/ }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: /Edit/ }));
+
+    expect(
+      screen.getByRole("heading", { name: /Edit & Review/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Adjustment controls/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Apply adjustments/ }),
+    ).toBeInTheDocument();
+
+    const body = document.body.textContent ?? "";
+    expect(body).not.toMatch(/Edit & Export/);
+    expect(body).not.toMatch(/Export plan/);
+    expect(body).not.toMatch(/调整参数/);
+  });
+
   it("template switch keeps idle status", async () => {
     const user = userEvent.setup();
     renderApp();
@@ -736,11 +771,12 @@ describe("Demo smoke coverage", () => {
   });
 
   it("no claims of final rendered video or complete video understanding", () => {
-    renderApp();
+    renderApp("/edit");
 
     const body = document.body.textContent ?? "";
     expect(body).not.toMatch(/最终视频/);
     expect(body).not.toMatch(/视频导出/);
+    expect(body).not.toMatch(/结果编辑与导出/);
     expect(body).not.toMatch(/完整视频理解/);
     expect(body).not.toMatch(/真实成片/);
   });

@@ -27,6 +27,14 @@ import { useTranslation } from "./I18nContext";
 
 export const versionOptions = ["稳态展示版", "高节奏版", "高共鸣版"] as const;
 export type VersionLabel = (typeof versionOptions)[number];
+export const versionOptionLabelKeys: Record<
+  VersionLabel,
+  "version.stable" | "version.fast" | "version.resonance"
+> = {
+  稳态展示版: "version.stable",
+  高节奏版: "version.fast",
+  高共鸣版: "version.resonance",
+};
 
 interface WorkspaceContextValue {
   // selections

@@ -132,6 +132,15 @@
 - Verified local visual QA at desktop 1440px, tablet 980px, and mobile 390px with no horizontal page overflow at 390px.
 - No changes to shared schema, backend API, or renderer/export product behavior.
 
+## 2026-06-03 (issue #26 final frontend QA and walkthrough)
+
+- Fixed the root `dev` script so `corepack pnpm dev` starts both `@bod/api` and `@bod/web` after the shared build.
+- Tightened P0 UI copy: edit flow now says review/check instead of export, and mapping labels describe a new plan rather than a new video.
+- Completed English desktop labels for version buttons and inspector adjustment controls.
+- Added smoke coverage for English desktop copy and no export-overclaim wording on the edit route.
+- Added `docs/demo-walkthrough.md` with a 3-5 minute desktop demo route, fallback wording, and capability boundaries.
+- No changes to shared schema, backend API, or renderer/export product behavior.
+
 ## 2026-06-04 (cloud deployment and CD)
 
 - Added GitHub Actions deploy workflow for manual deployment and post-CI deployment from `main`.
