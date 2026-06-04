@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { Readable } from "node:stream";
@@ -32,7 +32,7 @@ function assetTypeFromMime(mime: string): "video" | "image" | "text" | "audio" {
 }
 
 function publicUrl(storedName: string): string {
-  const base = process.env.PUBLIC_BASE_URL ?? "";
+  const base = (process.env.PUBLIC_BASE_URL ?? "").replace(/\/+$/, "");
   return `${base}/media/${storedName}`;
 }
 
@@ -78,8 +78,7 @@ export async function uploadRoutes(app: FastifyInstance) {
     const fileStat = await stat(filepath);
 
     if (fileStat.size > MAX_FILE_SIZE) {
-      // This shouldn't normally happen because @fastify/multipart enforces
-      // the limit, but we check defensively for direct stream writes.
+      await unlink(filepath).catch(() => {});
       return reply.status(413).send({
         error: `File too large: ${(fileStat.size / 1024 / 1024).toFixed(1)}MB exceeds ${MAX_FILE_SIZE / 1024 / 1024}MB limit`,
         code: "FILE_TOO_LARGE",
@@ -126,6 +125,7 @@ export async function uploadRoutes(app: FastifyInstance) {
       const fileStat = await stat(filepath);
 
       if (fileStat.size > MAX_FILE_SIZE) {
+        await unlink(filepath).catch(() => {});
         errors.push({
           filename: part.filename,
           error: `File too large: ${(fileStat.size / 1024 / 1024).toFixed(1)}MB exceeds ${MAX_FILE_SIZE / 1024 / 1024}MB limit`,
