@@ -59,7 +59,7 @@ const dictionary = {
     "panel.mapping.legend.scene": "新片段",
     "panel.mapping.legend.gap": "要补的",
     "mapping.track.sample": "样例",
-    "mapping.track.timeline": "新视频",
+    "mapping.track.timeline": "新方案",
     "mapping.connector": "套用结构",
 
     // MaterialPool
@@ -97,6 +97,9 @@ const dictionary = {
     "common.prev": "上一步",
     "common.theme.toggle": "切换主题",
     "common.locale.toggle": "切换语言",
+    "version.stable": "稳态展示版",
+    "version.fast": "高节奏版",
+    "version.resonance": "高共鸣版",
 
     // Parse page
     "parse.hero.kicker": "STEP 01 · 样例理解",
@@ -129,8 +132,8 @@ const dictionary = {
 
     // Edit page
     "edit.hero.kicker": "STEP 03 · 结果编辑",
-    "edit.hero.title": "结果编辑与导出",
-    "edit.hero.desc": "调分镜、节奏与包装，补齐缺口。",
+    "edit.hero.title": "结果编辑与检查",
+    "edit.hero.desc": "调分镜、节奏与包装，检查素材缺口与方案说明。",
     "edit.packaging.title": "包装摘要",
     "edit.validation.title": "校验说明",
 
@@ -233,7 +236,7 @@ const dictionary = {
     "panel.mapping.legend.scene": "New clips",
     "panel.mapping.legend.gap": "To fill",
     "mapping.track.sample": "Sample",
-    "mapping.track.timeline": "New video",
+    "mapping.track.timeline": "New plan",
     "mapping.connector": "Apply structure",
 
     // MaterialPool
@@ -266,11 +269,14 @@ const dictionary = {
     "nav.step.edit": "Edit",
     "nav.step.parse.desc": "Upload sample · Extract structure",
     "nav.step.imitate.desc": "Add brief · Transfer & generate",
-    "nav.step.edit.desc": "Tune scenes · Export plan",
+    "nav.step.edit.desc": "Tune scenes · Review plan",
     "common.next": "Next",
     "common.prev": "Back",
     "common.theme.toggle": "Toggle theme",
     "common.locale.toggle": "Toggle language",
+    "version.stable": "Stable demo",
+    "version.fast": "High tempo",
+    "version.resonance": "High resonance",
 
     // Parse page
     "parse.hero.kicker": "STEP 01 · Sample Understanding",
@@ -303,8 +309,8 @@ const dictionary = {
 
     // Edit page
     "edit.hero.kicker": "STEP 03 · Result Editing",
-    "edit.hero.title": "Edit & Export",
-    "edit.hero.desc": "Fine-tune scenes, pacing and packaging on the timeline and review gap handling.",
+    "edit.hero.title": "Edit & Review",
+    "edit.hero.desc": "Fine-tune scenes, pacing and packaging while reviewing gaps and plan notes.",
     "edit.packaging.title": "Packaging Summary",
     "edit.validation.title": "Validation Notes",
 
@@ -314,18 +320,18 @@ const dictionary = {
     "density.high": "High",
 
     // Inspector adjustments
-    "inspector.adjust.title": "调整参数",
-    "inspector.adjust.pacing": "节奏",
-    "inspector.adjust.packaging": "包装风格",
-    "inspector.adjust.ending": "结尾表达",
-    "inspector.adjust.apply": "应用调整",
-    "inspector.adjust.applying": "调整中...",
-    "inspector.pacing.balanced": "平衡",
-    "inspector.pacing.fast": "快节奏",
-    "inspector.packaging.standard": "标准",
-    "inspector.packaging.strong": "强节奏",
-    "inspector.ending.natural": "自然收尾",
-    "inspector.ending.cta": "行动号召",
+    "inspector.adjust.title": "Adjustment controls",
+    "inspector.adjust.pacing": "Pacing",
+    "inspector.adjust.packaging": "Packaging style",
+    "inspector.adjust.ending": "Ending expression",
+    "inspector.adjust.apply": "Apply adjustments",
+    "inspector.adjust.applying": "Applying...",
+    "inspector.pacing.balanced": "Balanced",
+    "inspector.pacing.fast": "Fast",
+    "inspector.packaging.standard": "Standard",
+    "inspector.packaging.strong": "High energy",
+    "inspector.ending.natural": "Natural close",
+    "inspector.ending.cta": "Call to action",
     "inspector.section.script": "Subtitle",
     "inspector.section.visual": "Visual",
     "inspector.section.material": "Assets used",

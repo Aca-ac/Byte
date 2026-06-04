@@ -3,6 +3,7 @@ import { Target, Sparkles, ArrowRight, Users, Flag } from "lucide-react";
 import { useTranslation } from "../contexts/I18nContext";
 import {
   useWorkspace,
+  versionOptionLabelKeys,
   versionOptions,
 } from "../contexts/WorkspaceContext";
 import { MaterialPool } from "../components/MaterialPool";
@@ -95,7 +96,7 @@ export function ImitatePage() {
                   aria-pressed={option === versionLabel}
                   onClick={() => setVersionLabel(option)}
                 >
-                  {option}
+                  {t(versionOptionLabelKeys[option])}
                 </button>
               ))}
             </div>
