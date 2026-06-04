@@ -149,3 +149,15 @@
 - Updated root `build` and `typecheck` ordering so `@bod/renderer` is built before `@bod/api`, matching the API package dependency graph.
 - Added `@bod/api` `start` script for the production service, using `tsx src/server.ts` while CI still builds all packages.
 - No changes to shared schema, frontend behavior, AI provider behavior, or P0/P1 rendering scope.
+
+## 2026-06-04 (issue #50 — wire editable brief into generation)
+
+- Added `userBrief` and `briefDirty` state to `WorkspaceContext`, with `updateBrief()` for controlled edits.
+- `handleGenerate`, `handleAdjust`, and `regenerateScene` now send the current user brief instead of `activeDemo.brief`.
+- Template switch resets brief to the new template default when not edited; preserves user edits when `briefDirty` is true (syncs `templateId` only).
+- Replaced read-only `ImitatePage` brief display with controlled inputs for title, audience, goal, keyMessage, sourceText, and constraints.
+- Added generation hint showing which brief title will be used (`imitate.brief.current`).
+- Added i18n keys for sourceText, constraints, and current-brief hint (zh/en).
+- Added 7 frontend tests covering edited brief in stream/fallback/adjust/regenerate, uploaded materials in generate, template reset, and edit preservation.
+- Verified: lint, typecheck, test (123 pass), test:contracts (6 pass), build — all green.
+- Schema impact: none.

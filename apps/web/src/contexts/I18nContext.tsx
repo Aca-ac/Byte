@@ -127,6 +127,9 @@ const dictionary = {
     "imitate.brief.audience": "目标人群",
     "imitate.brief.goal": "创作目标",
     "imitate.brief.keymessage": "核心信息",
+    "imitate.brief.sourcetext": "素材关键词",
+    "imitate.brief.constraints": "创作约束",
+    "imitate.brief.current": "本次生成将使用",
     "imitate.version.title": "生成版本",
     "imitate.generate.hint": "用结构和素材拼出时间线",
 
@@ -304,6 +307,9 @@ const dictionary = {
     "imitate.brief.audience": "Audience",
     "imitate.brief.goal": "Goal",
     "imitate.brief.keymessage": "Key Message",
+    "imitate.brief.sourcetext": "Source keywords",
+    "imitate.brief.constraints": "Constraints",
+    "imitate.brief.current": "Will generate with",
     "imitate.version.title": "Generation Version",
     "imitate.generate.hint": "Generate an editable timeline from structure and assets",
 

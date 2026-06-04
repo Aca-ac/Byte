@@ -23,6 +23,7 @@ export function ImitatePage() {
     setVersionLabel,
     selectedSceneId,
     setSelectedSceneId,
+    updateBrief,
     handleGenerate,
     handleMaterialUpload,
   } = useWorkspace();
@@ -46,34 +47,88 @@ export function ImitatePage() {
               </div>
             </div>
             <div className="brief-body">
-              <h3 className="brief-title">{brief.title}</h3>
+              <div className="brief-field">
+                <label className="brief-field-label" htmlFor="brief-title">
+                  {t("imitate.brief.title")}
+                </label>
+                <input
+                  id="brief-title"
+                  className="brief-input"
+                  value={brief.title}
+                  onChange={(e) => updateBrief({ title: e.target.value })}
+                  aria-label={t("imitate.brief.title")}
+                />
+              </div>
               <div className="brief-field">
                 <span className="brief-field-label">
                   <Users size={12} aria-hidden="true" />
                   {t("imitate.brief.audience")}
                 </span>
-                <p>{brief.audience}</p>
+                <input
+                  id="brief-audience"
+                  className="brief-input"
+                  value={brief.audience}
+                  onChange={(e) => updateBrief({ audience: e.target.value })}
+                  aria-label={t("imitate.brief.audience")}
+                />
               </div>
               <div className="brief-field">
                 <span className="brief-field-label">
                   <Flag size={12} aria-hidden="true" />
                   {t("imitate.brief.goal")}
                 </span>
-                <p>{brief.goal}</p>
+                <input
+                  id="brief-goal"
+                  className="brief-input"
+                  value={brief.goal}
+                  onChange={(e) => updateBrief({ goal: e.target.value })}
+                  aria-label={t("imitate.brief.goal")}
+                />
               </div>
               <div className="brief-field">
                 <span className="brief-field-label">
                   <Sparkles size={12} aria-hidden="true" />
                   {t("imitate.brief.keymessage")}
                 </span>
-                <p>{brief.keyMessage}</p>
+                <input
+                  id="brief-keymessage"
+                  className="brief-input"
+                  value={brief.keyMessage}
+                  onChange={(e) => updateBrief({ keyMessage: e.target.value })}
+                  aria-label={t("imitate.brief.keymessage")}
+                />
               </div>
-              <textarea
-                id="brief-input"
-                className="brief-input"
-                defaultValue={`${brief.title}\n${brief.keyMessage}`}
-                aria-label={t("imitate.brief.title")}
-              />
+              <div className="brief-field">
+                <label className="brief-field-label" htmlFor="brief-sourcetext">
+                  {t("imitate.brief.sourcetext")}
+                </label>
+                <textarea
+                  id="brief-sourcetext"
+                  className="brief-input"
+                  value={brief.sourceText}
+                  onChange={(e) => updateBrief({ sourceText: e.target.value })}
+                  aria-label={t("imitate.brief.sourcetext")}
+                />
+              </div>
+              <div className="brief-field">
+                <label className="brief-field-label" htmlFor="brief-constraints">
+                  {t("imitate.brief.constraints")}
+                </label>
+                <textarea
+                  id="brief-constraints"
+                  className="brief-input"
+                  value={brief.constraints.join("\n")}
+                  onChange={(e) =>
+                    updateBrief({
+                      constraints: e.target.value
+                        .split("\n")
+                        .map((line) => line.trim())
+                        .filter(Boolean),
+                    })
+                  }
+                  aria-label={t("imitate.brief.constraints")}
+                />
+              </div>
             </div>
           </section>
 
@@ -110,6 +165,9 @@ export function ImitatePage() {
                 {t("rail.generate.btn")}
               </button>
               <p className="hint">{t("imitate.generate.hint")}</p>
+              <p className="hint">
+                {t("imitate.brief.current")}: {brief.title}
+              </p>
             </div>
           </section>
         </div>

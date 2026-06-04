@@ -407,6 +407,211 @@ describe("Streaming generation workflow", () => {
   });
 });
 
+describe("Editable brief generation", () => {
+  const knowledgeBrief = demoCases.find(
+    (demoCase) => demoCase.structure.templateId === "knowledge-explainer",
+  )!.brief;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  async function editBriefFields(
+    user: ReturnType<typeof userEvent.setup>,
+    values: { title?: string; keyMessage?: string; sourceText?: string },
+  ) {
+    if (values.title !== undefined) {
+      const titleInput = screen.getByLabelText(/创作主题/);
+      await user.clear(titleInput);
+      await user.type(titleInput, values.title);
+    }
+    if (values.keyMessage !== undefined) {
+      const keyMessageInput = screen.getByLabelText(/核心信息/);
+      await user.clear(keyMessageInput);
+      await user.type(keyMessageInput, values.keyMessage);
+    }
+    if (values.sourceText !== undefined) {
+      const sourceTextInput = screen.getByLabelText(/素材关键词/);
+      await user.clear(sourceTextInput);
+      await user.type(sourceTextInput, values.sourceText);
+    }
+  }
+
+  it("sends edited brief in generateTimelineStream request", async () => {
+    const mockStream = vi.mocked(generateTimelineStream);
+    mockStream.mockImplementation(async () => {});
+
+    const user = userEvent.setup();
+    renderApp("/imitate");
+
+    await editBriefFields(user, {
+      title: "用户新主题标题",
+      keyMessage: "用户新的核心信息",
+      sourceText: "用户素材关键词",
+    });
+    await user.click(screen.getByRole("button", { name: /生成智能时间线/ }));
+
+    await waitFor(() => {
+      const callInput = mockStream.mock.calls[0][0];
+      expect(callInput.brief.title).toBe("用户新主题标题");
+      expect(callInput.brief.keyMessage).toBe("用户新的核心信息");
+      expect(callInput.brief.sourceText).toBe("用户素材关键词");
+    });
+  });
+
+  it("falls back to /api/generate with edited brief when stream fails", async () => {
+    const mockStream = vi.mocked(generateTimelineStream);
+    const mockGenerate = vi.mocked(generateTimeline);
+
+    mockStream.mockRejectedValue(new Error("Stream failed"));
+    mockGenerate.mockResolvedValue({
+      gapReport: {},
+      timeline: baseTimeline,
+    });
+
+    const user = userEvent.setup();
+    renderApp("/imitate");
+
+    await editBriefFields(user, {
+      title: "fallback 主题",
+      keyMessage: "fallback 核心信息",
+      sourceText: "fallback 素材",
+    });
+    await user.click(screen.getByRole("button", { name: /生成智能时间线/ }));
+
+    await waitFor(() => {
+      const callInput = mockGenerate.mock.calls[0][0];
+      expect(callInput.brief.title).toBe("fallback 主题");
+      expect(callInput.brief.keyMessage).toBe("fallback 核心信息");
+      expect(callInput.brief.sourceText).toBe("fallback 素材");
+    });
+  });
+
+  it("uses edited brief in adjustTimeline", async () => {
+    const mockAdjust = vi.mocked(adjustTimeline);
+    mockAdjust.mockResolvedValue({ timeline: baseTimeline });
+
+    const user = userEvent.setup();
+    renderApp("/imitate");
+
+    await editBriefFields(user, {
+      title: "调整用主题",
+      keyMessage: "调整用核心信息",
+    });
+    await goToEdit(user);
+    await user.click(screen.getByRole("button", { name: /应用调整/ }));
+
+    await waitFor(() => {
+      const callInput = mockAdjust.mock.calls[0][0];
+      expect(callInput.brief.title).toBe("调整用主题");
+      expect(callInput.brief.keyMessage).toBe("调整用核心信息");
+      expect(callInput.brief.title).not.toBe(demoCases[0].brief.title);
+    });
+  });
+
+  it("uses edited brief in regenerateScene", async () => {
+    const mockAdjust = vi.mocked(adjustTimeline);
+    mockAdjust.mockResolvedValue({ timeline: baseTimeline });
+
+    const user = userEvent.setup();
+    renderApp("/imitate");
+
+    await editBriefFields(user, {
+      title: "重做分镜主题",
+      keyMessage: "重做分镜核心信息",
+    });
+    await goToEdit(user);
+    await user.click(screen.getByRole("button", { name: /重做这一段/ }));
+
+    await waitFor(() => {
+      const callInput = mockAdjust.mock.calls[0][0];
+      expect(callInput.brief.title).toBe("重做分镜主题");
+      expect(callInput.brief.keyMessage).toBe("重做分镜核心信息");
+    });
+  });
+
+  it("uses uploaded materials in generate request", async () => {
+    const mockUploadFiles = vi.mocked(uploadFiles);
+    const mockStream = vi.mocked(generateTimelineStream);
+    mockStream.mockImplementation(async () => {});
+
+    mockUploadFiles.mockResolvedValue({
+      assets: [
+        {
+          id: "asset-uploaded-brief-test",
+          type: "image",
+          label: "uploaded-brief-test.jpg",
+          description: "uploaded for brief test",
+          tags: ["image"],
+          usableForSlotIds: [],
+          strength: 0.5,
+          storedAs: "uuid-brief-test.jpg",
+          sizeBytes: 2048,
+          mimeType: "image/jpeg",
+        },
+      ],
+    });
+
+    const user = userEvent.setup();
+    renderApp("/imitate");
+
+    await user.click(screen.getByRole("button", { name: /导入媒体/ }));
+    const file = new File(["test"], "uploaded-brief-test.jpg", {
+      type: "image/jpeg",
+    });
+    const input = document.querySelector(
+      'input[type="file"][multiple]',
+    ) as HTMLInputElement;
+    await user.upload(input, file);
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/uploaded-brief-test/).length).toBeGreaterThan(
+        0,
+      );
+    });
+
+    await user.click(screen.getByRole("button", { name: /生成智能时间线/ }));
+
+    await waitFor(() => {
+      const callInput = mockStream.mock.calls[0][0];
+      expect(
+        callInput.materials.some(
+          (asset) => asset.id === "asset-uploaded-brief-test",
+        ),
+      ).toBe(true);
+    });
+  });
+
+  it("resets brief to new template default when not edited", async () => {
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(
+      screen.getByRole("button", { name: /^知识科普 \/ 职场技能/ }),
+    );
+    await goToImitate(user);
+
+    expect(screen.getByLabelText(/创作主题/)).toHaveValue(knowledgeBrief.title);
+  });
+
+  it("preserves edited brief when switching templates", async () => {
+    const user = userEvent.setup();
+    renderApp("/imitate");
+
+    await editBriefFields(user, { title: "用户保留的主题标题" });
+    await user.click(screen.getByRole("link", { name: /爆款解析/ }));
+    await user.click(
+      screen.getByRole("button", { name: /^知识科普 \/ 职场技能/ }),
+    );
+    await goToImitate(user);
+
+    expect(screen.getByLabelText(/创作主题/)).toHaveValue("用户保留的主题标题");
+    expect(screen.getByLabelText(/创作主题/)).not.toHaveValue(
+      knowledgeBrief.title,
+    );
+  });
+});
+
 describe("Editor timeline visualization", () => {
   beforeEach(() => {
     vi.clearAllMocks();

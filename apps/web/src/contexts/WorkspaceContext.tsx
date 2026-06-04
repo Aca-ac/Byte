@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  type ContentBrief,
   type GeneratedTimeline,
   type GenerationOptions,
   type MaterialAsset,
@@ -46,7 +47,7 @@ interface WorkspaceContextValue {
   selectedSceneId: string | null;
 
   // derived data
-  brief: ReturnType<typeof getDemoByTemplate>["brief"];
+  brief: ContentBrief;
   displayStructure: ViralStructure;
   displayMaterials: MaterialAsset[];
   activeTimeline: GeneratedTimeline;
@@ -59,6 +60,7 @@ interface WorkspaceContextValue {
   setTemplateId: (id: TemplateId) => void;
   setVersionLabel: (label: VersionLabel) => void;
   setSelectedSceneId: (id: string | null) => void;
+  updateBrief: (patch: Partial<ContentBrief>) => void;
   handleGenerate: () => Promise<void>;
   handleSampleUpload: (file: File) => Promise<void>;
   handleMaterialUpload: (files: File[]) => Promise<void>;
@@ -91,6 +93,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [regeneratingSceneId, setRegeneratingSceneId] = useState<string | null>(
     null,
   );
+  const [userBrief, setUserBrief] = useState<ContentBrief>(
+    () => getDemoByTemplate("local-life-record").brief,
+  );
+  const [briefDirty, setBriefDirty] = useState(false);
 
   const activeDemo = useMemo(
     () => getDemoByTemplate(templateId),
@@ -124,16 +130,26 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setSelectedSceneId(null);
   }
 
+  function updateBrief(patch: Partial<ContentBrief>) {
+    setUserBrief((prev) => ({ ...prev, ...patch }));
+    setBriefDirty(true);
+  }
+
   function setTemplateId(id: TemplateId) {
     setTemplateIdState(id);
     resetToDemo();
+    if (!briefDirty) {
+      setUserBrief(getDemoByTemplate(id).brief);
+    } else {
+      setUserBrief((prev) => ({ ...prev, templateId: id }));
+    }
     setStatus(t("status.idle"));
   }
 
   async function handleGenerate() {
     const generateInput = {
       structure: displayStructure,
-      brief: activeDemo.brief,
+      brief: userBrief,
       materials: displayMaterials,
       options,
     };
@@ -228,7 +244,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     try {
       const result = await adjustTimeline({
         structure: displayStructure,
-        brief: activeDemo.brief,
+        brief: userBrief,
         materials: displayMaterials,
         options,
         adjustments,
@@ -259,7 +275,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     try {
       const result = await adjustTimeline({
         structure: displayStructure,
-        brief: activeDemo.brief,
+        brief: userBrief,
         materials: displayMaterials,
         options,
         adjustments: { pacing: options.pacing },
@@ -291,7 +307,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     isAdjusting,
     regeneratingSceneId,
     selectedSceneId,
-    brief: activeDemo.brief,
+    brief: userBrief,
     displayStructure,
     displayMaterials,
     activeTimeline,
@@ -302,6 +318,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setTemplateId,
     setVersionLabel,
     setSelectedSceneId,
+    updateBrief,
     handleGenerate,
     handleSampleUpload,
     handleMaterialUpload,
