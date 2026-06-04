@@ -56,15 +56,19 @@ jobs:
             sudo nginx -t
             sudo systemctl reload nginx
 
+            api_ready=0
             for attempt in {1..30}; do
               if curl -fsS http://127.0.0.1:8787/health; then
-                exit 0
+                api_ready=1
+                break
               fi
               echo "API health check not ready yet (attempt \${attempt}/30)."
               sleep 2
             done
 
-            sudo systemctl status bytedance-api --no-pager || true
-            sudo journalctl -u bytedance-api -n 80 --no-pager || true
-            exit 1
+            if [ "\$api_ready" -ne 1 ]; then
+              sudo systemctl status bytedance-api --no-pager || true
+              sudo journalctl -u bytedance-api -n 80 --no-pager || true
+              exit 1
+            fi
           EOF
