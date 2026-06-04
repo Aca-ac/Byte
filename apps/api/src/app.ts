@@ -24,6 +24,7 @@ import type {
 } from "./analysis/types";
 import { analyzeSample, generatePlan } from "./pipeline/generate";
 import { createAiProvider, type AiProvider, type AiProviderMode } from "./providers";
+import { adminConfigRoutes } from "./routes/adminConfig";
 import { uploadRoutes } from "./routes/upload";
 import {
   adjustBodySchema,
@@ -80,6 +81,7 @@ export function createApp(options: CreateAppOptions = {}) {
   });
 
   void app.register(uploadRoutes);
+  void app.register(adminConfigRoutes);
 
   // unified error handler
   app.setErrorHandler((error: FastifyError | ZodError | Error, _request, reply) => {

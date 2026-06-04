@@ -212,6 +212,39 @@ export const GenerationOptionsSchema = z.object({
   versionLabel: z.string().min(1).default("稳态展示版"),
 });
 
+// ── 运行时 AI 配置（Provider Configs）──────────────────────────
+// 服务端运行时配置，支持 MiMo、DeepSeek、Seedance 三家提供者。
+// API key 在存储时保持原值，返回前端时脱敏（仅显示首尾各4位）。
+
+export const MiMoConfigSchema = z.object({
+  baseUrl: z.string().url().default("https://api.volcengine.com/v1"),
+  apiKey: z.string().min(1),
+  model: z.string().min(1).default("mimo-v1"),
+  fps: z.number().int().positive().default(30),
+  mediaResolution: z.string().min(1).default("1080p"),
+});
+
+export const DeepSeekConfigSchema = z.object({
+  baseUrl: z.string().url().default("https://api.deepseek.com/v1"),
+  apiKey: z.string().min(1),
+  model: z.string().min(1).default("deepseek-chat"),
+});
+
+export const SeedanceConfigSchema = z.object({
+  baseUrl: z.string().url().default("https://api.volcengine.com/v1"),
+  apiKey: z.string().min(1),
+  model: z.string().min(1).default("seedance-v1"),
+  duration: z.number().int().positive().default(10),
+  ratio: z.string().min(1).default("16:9"),
+  quality: z.enum(["low", "medium", "high"]).default("high"),
+});
+
+export const AiConfigSchema = z.object({
+  mimo: MiMoConfigSchema,
+  deepseek: DeepSeekConfigSchema,
+  seedance: SeedanceConfigSchema,
+});
+
 // ── 类型导出 ──────────────────────────────────────────────────
 // 所有类型由 z.infer 从 schema 推导，保持单一真相源。
 // 外部模块只需 import 这些类型即可获得完整的类型安全。
@@ -228,3 +261,7 @@ export type GeneratedTimeline = z.infer<typeof GeneratedTimelineSchema>;
 export type GenerationOptions = z.infer<typeof GenerationOptionsSchema>;
 export type VideoMetadata = z.infer<typeof VideoMetadataSchema>;
 export type SceneBoundary = z.infer<typeof SceneBoundarySchema>;
+export type MiMoConfig = z.infer<typeof MiMoConfigSchema>;
+export type DeepSeekConfig = z.infer<typeof DeepSeekConfigSchema>;
+export type SeedanceConfig = z.infer<typeof SeedanceConfigSchema>;
+export type AiConfig = z.infer<typeof AiConfigSchema>;
