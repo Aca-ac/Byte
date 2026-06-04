@@ -131,3 +131,12 @@
 - Verified: lint, typecheck, test (35 pass), test:contracts (2 pass), build — all green.
 - Verified local visual QA at desktop 1440px, tablet 980px, and mobile 390px with no horizontal page overflow at 390px.
 - No changes to shared schema, backend API, or renderer/export product behavior.
+
+## 2026-06-04 (cloud deployment and CD)
+
+- Added GitHub Actions deploy workflow for manual deployment and post-CI deployment from `main`.
+- Added deployment documentation for the Ubuntu 24.04 + nginx + systemd setup on `vincentt.xyz`.
+- Added reusable nginx and systemd templates under `deploy/`.
+- Updated root `build` and `typecheck` ordering so `@bod/renderer` is built before `@bod/api`, matching the API package dependency graph.
+- Added `@bod/api` `start` script for the production service, using `tsx src/server.ts` while CI still builds all packages.
+- No changes to shared schema, frontend behavior, AI provider behavior, or P0/P1 rendering scope.
