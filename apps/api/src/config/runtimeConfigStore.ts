@@ -20,7 +20,8 @@ import {
 
 // ── 脱敏工具 ─────────────────────────────────────────────────────────
 
-function maskKey(key: string): string {
+/** 脱敏 API key：显示首 4 位 + **** + 末 4 位 */
+export function maskKey(key: string): string {
   if (key.length <= 8) return key.slice(0, 2) + "****";
   return key.slice(0, 4) + "****" + key.slice(-4);
 }

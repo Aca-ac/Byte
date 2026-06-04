@@ -680,12 +680,6 @@ describe("HTTP API", () => {
     authorization: "Bearer demo-admin-token",
   };
 
-  function adminHeaders(token?: string) {
-    return {
-      authorization: `Bearer ${token ?? "demo-admin-token"}`,
-    };
-  }
-
   describe("Admin AI Config API", () => {
     beforeAll(() => {
       resetRuntimeConfig();
@@ -710,7 +704,7 @@ describe("HTTP API", () => {
       const res = await app.inject({
         method: "GET",
         url: "/api/admin/config",
-        headers: adminHeaders("wrong-token"),
+        headers: { authorization: "Bearer wrong-token" },
       });
       expect(res.statusCode).toBe(401);
       expect(res.json()).toMatchObject(errorShape("UNAUTHORIZED"));
