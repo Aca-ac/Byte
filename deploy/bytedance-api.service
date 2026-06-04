@@ -1,0 +1,15 @@
+[Unit]
+Description=ByteDanceOneDragon API
+After=network.target
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/var/www/ByteDanceOneDragon
+EnvironmentFile=/var/www/ByteDanceOneDragon/.env
+ExecStart=/usr/bin/corepack pnpm --filter @bod/api start
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

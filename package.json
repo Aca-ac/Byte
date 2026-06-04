@@ -6,9 +6,9 @@
   "packageManager": "pnpm@11.3.0",
   "scripts": {
     "dev": "corepack pnpm --filter @bod/shared build && corepack pnpm --parallel --filter @bod/api --filter @bod/web dev",
-    "build": "corepack pnpm --filter @bod/shared build && corepack pnpm --filter @bod/api build && corepack pnpm --filter @bod/web build && corepack pnpm --filter @bod/renderer build",
+    "build": "corepack pnpm --filter @bod/shared build && corepack pnpm --filter @bod/renderer build && corepack pnpm --filter @bod/api build && corepack pnpm --filter @bod/web build",
     "lint": "corepack pnpm --filter @bod/shared lint && corepack pnpm --filter @bod/api lint && corepack pnpm --filter @bod/web lint && corepack pnpm --filter @bod/renderer lint",
-    "typecheck": "corepack pnpm --filter @bod/shared build && corepack pnpm --filter @bod/api typecheck && corepack pnpm --filter @bod/web typecheck && corepack pnpm --filter @bod/renderer typecheck",
+    "typecheck": "corepack pnpm --filter @bod/shared build && corepack pnpm --filter @bod/renderer build && corepack pnpm --filter @bod/api typecheck && corepack pnpm --filter @bod/web typecheck && corepack pnpm --filter @bod/renderer typecheck",
     "test": "corepack pnpm --filter @bod/shared test && corepack pnpm --filter @bod/api test && corepack pnpm --filter @bod/web test && corepack pnpm --filter @bod/renderer test",
     "test:contracts": "corepack pnpm --filter @bod/shared test:contracts",
     "format:check": "prettier --check ."
