@@ -10,6 +10,13 @@ import {
   ViralStructureSchema,
   type ViralStructure,
 } from "@bod/shared";
+import {
+  rankMaterialsForSlot,
+  selectStrategy,
+  detectVersionStyle,
+  type VersionStyle,
+  VERSION_SCRIPTS,
+} from "./sharedMockUtils";
 import type {
   AdjustPlanInput,
   AiProvider,
@@ -119,144 +126,6 @@ function pickStructure(input: AnalyzeSampleInput, counter: { value: number }): V
   });
 }
 
-// ── 素材匹配算法 ──────────────────────────────────────────────
-// 对每个 (slot, asset) 对计算适配度得分（0~1），返回排序后的匹配列表。
-//
-// 评分维度（权重）：
-//   explicitSlot  0.35 — 素材的 usableForSlotIds 是否显式声明了该槽位
-//   tagOverlap    0.30 — 素材标签与槽位 role/beat/visualNeed 的 Jaccard 重叠度
-//   typeMatch     0.20 — 素材类型是否在槽位的 requiredAssetTypes 中
-//   strength      0.15 — 素材自身质量分
-
-interface RankedMatch {
-  asset: MaterialAsset;
-  score: number;
-  breakdown: {
-    explicitSlot: number;
-    tagOverlap: number;
-    typeMatch: number;
-    strength: number;
-  };
-}
-
-function jaccardOverlap(tagsA: string[], tagsB: string[]): number {
-  const setA = new Set(tagsA.map((t) => t.toLowerCase()));
-  const setB = new Set(tagsB.map((t) => t.toLowerCase()));
-  if (setB.size === 0) return 0;
-  let intersection = 0;
-  for (const item of setA) {
-    if (setB.has(item)) intersection++;
-  }
-  return intersection / setB.size;
-}
-
-function extractSlotKeywords(slot: StructureSlot): string[] {
-  const text = `${slot.role} ${slot.beat} ${slot.visualNeed}`.toLowerCase();
-  // split on Chinese/English word boundaries and punctuation
-  return [...new Set(text.split(/[\s,，、。/；;]+/).filter(Boolean))];
-}
-
-function rankMaterialsForSlot(
-  slot: StructureSlot,
-  materials: MaterialAsset[],
-): RankedMatch[] {
-  const slotKeywords = extractSlotKeywords(slot);
-
-  return materials
-    .map((asset) => {
-      const explicitSlot =
-        asset.usableForSlotIds.length === 0
-          ? 0.3 // no explicit mapping → neutral
-          : asset.usableForSlotIds.includes(slot.id)
-            ? 1.0
-            : 0.0;
-
-      const tagOverlap = jaccardOverlap(asset.tags, slotKeywords);
-
-      const typeMatch = slot.requiredAssetTypes.includes(asset.type) ? 1.0 : 0.2;
-
-      // weighted: explicit mapping most important, then tag semantics, then type, then strength
-      const score = Number(
-        (
-          explicitSlot * 0.35 +
-          tagOverlap * 0.30 +
-          typeMatch * 0.20 +
-          asset.strength * 0.15
-        ).toFixed(4),
-      );
-
-      return {
-        asset,
-        score,
-        breakdown: { explicitSlot, tagOverlap, typeMatch, strength: asset.strength },
-      };
-    })
-    .sort((a, b) => b.score - a.score);
-}
-
-// ── 补全策略决策 ──────────────────────────────────────────────
-// 当某个槽位没有合适素材时，根据槽位特征和最佳匹配得分推荐补全策略。
-// 规则优先级：强匹配 → reuse | 弱视觉匹配 → packaging | 有文案 → copywriting | 早期阶段 → packaging | 其他 → reorder
-
-type GapStrategy = "reorder" | "copywriting" | "packaging" | "aigc" | "reuse";
-
-function selectStrategy(
-  slot: StructureSlot,
-  ranked: RankedMatch[],
-): { strategy: GapStrategy; note: string } {
-  const best = ranked[0];
-
-  // strong direct match → reuse
-  if (best && best.score >= 0.70) {
-    return {
-      strategy: "reuse",
-      note: `${best.asset.label} (score ${best.score.toFixed(2)}) directly supports ${slot.role}.`,
-    };
-  }
-
-  // weak match with image/video → packaging can bridge the gap
-  if (
-    best &&
-    best.score >= 0.40 &&
-    ["video", "image"].includes(best.asset.type)
-  ) {
-    return {
-      strategy: "packaging",
-      note: `${best.asset.label} partially matches ${slot.role} (score ${best.score.toFixed(2)}); packaging can strengthen the visual.`,
-    };
-  }
-
-  // text asset available → use copywriting
-  const textMatch = ranked.find((r) => r.asset.type === "text" && r.score >= 0.25);
-  if (textMatch) {
-    return {
-      strategy: "copywriting",
-      note: `No direct visual for ${slot.role}; use text asset "${textMatch.asset.label}" as caption/subtitle fill.`,
-    };
-  }
-
-  // slot is in early phases → reorder to reduce dependency
-  if (slot.phase === "hook" || slot.phase === "setup") {
-    return {
-      strategy: "packaging",
-      note: `No material for opening slot ${slot.role}; use title card and motion graphics as stand-in.`,
-    };
-  }
-
-  if (slot.phase === "development" || slot.phase === "proof") {
-    return {
-      strategy: "reorder",
-      note: `No material for ${slot.role}; consider bringing forward a weaker-but-available slot, or use AIGC fill.`,
-    };
-  }
-
-  // fallback
-  return {
-    strategy: "reuse",
-    note: `Last resort for ${slot.role}: repurpose any available asset via cropping/zooming.`,
-  };
-}
-
 // ── 素材缺口报告生成 ──────────────────────────────────────────
 // 遍历结构的所有槽位，对每个槽位执行 rankMaterialsForSlot：
 //   - 得分 ≥ 0.55 → 归入 reusableAssets（可复用）
@@ -319,52 +188,6 @@ function buildGapReport(
     ],
   });
 }
-
-// ── 脚本生成 ──────────────────────────────────────────────────
-// 根据 versionLabel 和 pacing 选择脚本风格（balanced / fast / emotional），
-// 为每个槽位的 phase 生成对应的文案模板。
-
-type VersionStyle = "balanced" | "fast" | "emotional";
-
-function detectVersionStyle(options: GenerationOptions): VersionStyle {
-  // versionLabel takes priority as the explicit creative direction
-  if (options.versionLabel?.includes("共鸣")) return "emotional";
-  if (options.versionLabel?.includes("节奏")) return "fast";
-  // fallback to pacing
-  if (options.pacing === "fast") return "fast";
-  if (options.pacing === "slow") return "emotional";
-  return "balanced";
-}
-
-const VERSION_SCRIPTS: Record<
-  VersionStyle,
-  Record<string, (brief: GeneratePlanInput["brief"]) => string>
-> = {
-  balanced: {
-    hook: (b) => `${b.title}，${b.keyMessage.slice(0, 20)}...`,
-    setup: (b) => `很多人以为${b.sourceText.slice(0, 15)}就够了，其实不然。`,
-    development: (b) => `拆开来看，${b.keyMessage}`,
-    proof: (b) => `看一个例子：${b.sourceText.slice(0, 20)}`,
-    transition: () => `换个角度。`,
-    cta: (b) => `所以，${b.goal}，从今天开始。`,
-  },
-  fast: {
-    hook: (b) => `${b.title.slice(0, 12)}，你一定没见过！`,
-    setup: (b) => `还在${b.sourceText.slice(0, 8)}？完全错了！`,
-    development: (b) => `记住这一条：${b.keyMessage.slice(0, 18)}`,
-    proof: (b) => `直接看效果！${b.sourceText.slice(0, 12)}`,
-    transition: () => `还没完！`,
-    cta: (b) => `现在就去${b.goal.slice(0, 12)}！`,
-  },
-  emotional: {
-    hook: (b) => `你有没有这种感觉...${b.title.slice(0, 15)}`,
-    setup: (b) => `其实我们都在${b.sourceText.slice(0, 12)}里找答案。`,
-    development: (b) => `真正打动人的是，${b.keyMessage}`,
-    proof: (b) => `讲个故事吧：${b.sourceText.slice(0, 18)}`,
-    transition: () => `你也有过这种时刻吧？`,
-    cta: (b) => `愿我们都能${b.goal}。`,
-  },
-};
 
 function buildSceneScript(
   slot: StructureSlot,
