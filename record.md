@@ -194,3 +194,22 @@
 - Added 4 new tests: material batch success with file info, partial failure with error details, full failure status, preview image rendering from publicUrl.
 - Verified: lint, typecheck, test (47 web + 95 api + 6 shared + 3 renderer = 151 total pass), test:contracts (6 pass), build — all green.
 - Schema impact: none. All changes use existing `MaterialAssetSchema` fields (`sizeBytes`, `publicUrl`, `analysisStatus`). `previewUrl` handled via web-local `UploadAssetResponse` type.
+
+## 2026-06-05 (issue #52 — admin settings UI for model keys and prompts)
+
+- Added `/admin` route to `App.tsx` with `AdminPage` component.
+- Added admin link (Settings icon) in top bar navigation via `AppLayout.tsx`.
+- Admin page has token gate: requires `ADMIN_TOKEN` input before any API requests.
+- Token stored in `sessionStorage` only; model API keys are NEVER persisted in browser.
+- After unlock, calls `GET /api/admin/config` with `Authorization: Bearer <token>` header.
+- Displays three provider config cards: MiMo, DeepSeek, Seedance.
+- Each card shows masked key (e.g. `abcd****efgh`) and allows entering a new full key.
+- Save sends only user-entered full key; masked keys are stripped before sending.
+- Test connection calls `POST /api/admin/config/test-connection` per provider with loading/success/error states.
+- Prompt templates section shown as disabled/pending, referencing #44 for backend prompt registry.
+- Added admin API client functions: `fetchAdminConfig`, `updateMiMoConfig`, `updateDeepSeekConfig`, `updateSeedanceConfig`, `testConnection`.
+- Added 30 i18n keys (zh/en) for admin page.
+- Added CSS styles for admin token gate, provider cards, fields, actions, test results, prompt section.
+- Added 17 admin tests: token gate (3), unlock and config display (5), save provider (3), test connection (3), prompt templates (2), security (2).
+- Verified: lint, typecheck, test (64 web + 95 api + 6 shared + 3 renderer = 168 total pass), test:contracts (6 pass), build — all green.
+- Schema impact: none. Admin config types are web-local, not in shared schema.

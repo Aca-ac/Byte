@@ -1,5 +1,5 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { Sparkles, Moon, Sun, Languages, Activity } from "lucide-react";
+import { Sparkles, Moon, Sun, Languages, Activity, Settings } from "lucide-react";
 import { DynamicBackground } from "./DynamicBackground";
 import { useTheme } from "../contexts/ThemeContext";
 import { useTranslation } from "../contexts/I18nContext";
@@ -58,6 +58,15 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="top-bar-right">
+          <NavLink
+            to="/admin"
+            className={({ isActive }) => `chrome-btn ${isActive ? "chrome-btn--active" : ""}`}
+            aria-label={t("admin.nav")}
+            title={t("admin.nav")}
+            data-testid="admin-nav-link"
+          >
+            <Settings size={16} />
+          </NavLink>
           <div className="api-status" role="status">
             <Activity size={13} aria-hidden="true" />
             <span>{status}</span>

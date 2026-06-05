@@ -254,3 +254,141 @@ export async function generateTimelineStream(
     reader.releaseLock();
   }
 }
+
+// ---- Admin config types (web-local, not in shared schema) ----
+
+export interface AdminMiMoConfig {
+  baseUrl: string;
+  apiKey: string; // masked on GET, full key on PUT
+  model: string;
+  fps: number;
+  mediaResolution: string;
+}
+
+export interface AdminDeepSeekConfig {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+}
+
+export interface AdminSeedanceConfig {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  duration: number;
+  ratio: string;
+  quality: "low" | "medium" | "high";
+}
+
+export interface AdminAiConfig {
+  mimo: AdminMiMoConfig;
+  deepseek: AdminDeepSeekConfig;
+  seedance: AdminSeedanceConfig;
+}
+
+export interface TestConnectionResult {
+  ok: boolean;
+  message: string;
+}
+
+export interface TestConnectionResponse {
+  mimo?: TestConnectionResult;
+  deepseek?: TestConnectionResult;
+  seedance?: TestConnectionResult;
+}
+
+// ---- Admin API functions ----
+
+function adminHeaders(token: string): HeadersInit {
+  return {
+    "content-type": "application/json",
+    Authorization: `Bearer ${token}`,
+  };
+}
+
+export async function fetchAdminConfig(token: string): Promise<AdminAiConfig> {
+  const response = await fetch("/api/admin/config", {
+    headers: adminHeaders(token),
+  });
+  if (!response.ok) {
+    throw parseUploadError(response.status);
+  }
+  return response.json();
+}
+
+export async function updateMiMoConfig(
+  token: string,
+  config: Omit<AdminMiMoConfig, "apiKey"> & { apiKey?: string },
+): Promise<AdminMiMoConfig> {
+  const body: Record<string, unknown> = { ...config };
+  // Never send empty or masked key — only send if user provided a new full key
+  if (!body.apiKey || (typeof body.apiKey === "string" && body.apiKey.includes("****"))) {
+    delete body.apiKey;
+  }
+  const response = await fetch("/api/admin/config/mimo", {
+    method: "PUT",
+    headers: adminHeaders(token),
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => undefined);
+    throw parseUploadError(response.status, err);
+  }
+  return response.json();
+}
+
+export async function updateDeepSeekConfig(
+  token: string,
+  config: Omit<AdminDeepSeekConfig, "apiKey"> & { apiKey?: string },
+): Promise<AdminDeepSeekConfig> {
+  const body: Record<string, unknown> = { ...config };
+  if (!body.apiKey || (typeof body.apiKey === "string" && body.apiKey.includes("****"))) {
+    delete body.apiKey;
+  }
+  const response = await fetch("/api/admin/config/deepseek", {
+    method: "PUT",
+    headers: adminHeaders(token),
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => undefined);
+    throw parseUploadError(response.status, err);
+  }
+  return response.json();
+}
+
+export async function updateSeedanceConfig(
+  token: string,
+  config: Omit<AdminSeedanceConfig, "apiKey"> & { apiKey?: string },
+): Promise<AdminSeedanceConfig> {
+  const body: Record<string, unknown> = { ...config };
+  if (!body.apiKey || (typeof body.apiKey === "string" && body.apiKey.includes("****"))) {
+    delete body.apiKey;
+  }
+  const response = await fetch("/api/admin/config/seedance", {
+    method: "PUT",
+    headers: adminHeaders(token),
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => undefined);
+    throw parseUploadError(response.status, err);
+  }
+  return response.json();
+}
+
+export async function testConnection(
+  token: string,
+  provider: "mimo" | "deepseek" | "seedance",
+): Promise<TestConnectionResponse> {
+  const response = await fetch("/api/admin/config/test-connection", {
+    method: "POST",
+    headers: adminHeaders(token),
+    body: JSON.stringify({ provider }),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => undefined);
+    throw parseUploadError(response.status, err);
+  }
+  return response.json();
+}
