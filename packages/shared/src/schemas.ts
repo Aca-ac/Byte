@@ -254,6 +254,82 @@ export const AiConfigSchema = z.object({
   seedance: SeedanceConfigSchema,
 });
 
+// ═══════════════════════════════════════════════════════════════
+// Seedance 视频生成 — 共享协议
+// ═══════════════════════════════════════════════════════════════
+
+/** Seedance 视频生成的输入：单个场景的生成参数 */
+export const SeedanceGenerationInputSchema = z.object({
+  sceneId: z.string().min(1),
+  prompt: z.string().min(2),
+  durationSeconds: z.number().int().positive(),
+  ratio: z.string().min(1).default("16:9"),
+});
+
+/** Seedance 任务状态枚举 */
+export const SeedanceTaskStatusEnum = z.enum([
+  "queued",
+  "running",
+  "succeeded",
+  "failed",
+]);
+
+/** Seedance 任务状态 */
+export const SeedanceTaskStatusSchema = z.object({
+  taskId: z.string().min(1),
+  status: SeedanceTaskStatusEnum,
+  progress: z.number().int().min(0).max(100).optional(),
+  resultUrl: z.string().optional(),
+  error: z.string().optional(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+
+/** 视频生成 job 状态 */
+export const VideoJobStatusEnum = z.enum([
+  "queued",
+  "running",
+  "succeeded",
+  "failed",
+  "fallback",
+]);
+
+/** 视频生成 job */
+export const VideoJobSchema = z.object({
+  jobId: z.string().min(1),
+  status: VideoJobStatusEnum,
+  input: SeedanceGenerationInputSchema,
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  resultUrl: z.string().optional(),
+  error: z.string().optional(),
+  fallbackUsed: z.boolean().default(false),
+  seedanceTaskId: z.string().optional(),
+});
+
+/** POST /api/video/generate 请求体（与 SeedanceGenerationInputSchema 完全一致） */
+export const VideoGenerateRequestSchema = SeedanceGenerationInputSchema;
+
+/** POST /api/video/generate 响应 */
+export const VideoGenerateResponseSchema = z.object({
+  jobId: z.string().min(1),
+  status: VideoJobStatusEnum,
+  createdAt: z.string().min(1),
+});
+
+/** GET /api/video/jobs/:id 响应 */
+export const VideoJobStatusResponseSchema = z.object({
+  jobId: z.string().min(1),
+  status: VideoJobStatusEnum,
+  input: SeedanceGenerationInputSchema,
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  progress: z.number().int().min(0).max(100).optional(),
+  resultUrl: z.string().optional(),
+  error: z.string().optional(),
+  fallbackUsed: z.boolean().default(false),
+});
+
 // ── 类型导出 ──────────────────────────────────────────────────
 // 所有类型由 z.infer 从 schema 推导，保持单一真相源。
 // 外部模块只需 import 这些类型即可获得完整的类型安全。
@@ -275,3 +351,11 @@ export type MiMoConfig = z.infer<typeof MiMoConfigSchema>;
 export type DeepSeekConfig = z.infer<typeof DeepSeekConfigSchema>;
 export type SeedanceConfig = z.infer<typeof SeedanceConfigSchema>;
 export type AiConfig = z.infer<typeof AiConfigSchema>;
+export type SeedanceGenerationInput = z.infer<typeof SeedanceGenerationInputSchema>;
+export type SeedanceTaskStatusEnum = z.infer<typeof SeedanceTaskStatusEnum>;
+export type SeedanceTaskStatus = z.infer<typeof SeedanceTaskStatusSchema>;
+export type VideoJobStatusEnum = z.infer<typeof VideoJobStatusEnum>;
+export type VideoJob = z.infer<typeof VideoJobSchema>;
+export type VideoGenerateRequest = z.infer<typeof VideoGenerateRequestSchema>;
+export type VideoGenerateResponse = z.infer<typeof VideoGenerateResponseSchema>;
+export type VideoJobStatusResponse = z.infer<typeof VideoJobStatusResponseSchema>;

@@ -4,7 +4,9 @@ import { createMockMiMoProvider } from "./mockMimoProvider";
 import { createMockDeepSeekProvider } from "./mockDeepseekProvider";
 import { createMiMoProvider } from "./mimoProvider";
 import { createDeepSeekProvider } from "./deepseekProvider";
-import type { AiProvider } from "./types";
+import { createSeedanceProvider } from "./seedanceProvider";
+import { createMockSeedanceProvider, resetMockSeedanceStore } from "./mockSeedanceProvider";
+import type { AiProvider, SeedanceProvider } from "./types";
 
 export type AiProviderMode = "mock" | "openai-compatible";
 
@@ -22,6 +24,15 @@ export function createAiProvider(mode: AiProviderMode = "mock"): AiProvider {
   return createMockAiProvider();
 }
 
+export type SeedanceProviderMode = "mock" | "real";
+
+export function createSeedanceProviderByMode(mode: SeedanceProviderMode = "mock"): SeedanceProvider {
+  if (mode === "real") {
+    return createSeedanceProvider();
+  }
+  return createMockSeedanceProvider();
+}
+
 export {
   createMockAiProvider,
   createOpenAiCompatibleProvider,
@@ -29,6 +40,11 @@ export {
   createMockDeepSeekProvider,
   createMiMoProvider,
   createDeepSeekProvider,
+  createSeedanceProvider,
+  createMockSeedanceProvider,
+  resetMockSeedanceStore,
 };
+
+export type { SeedanceProvider };
 
 export * from "./types";
