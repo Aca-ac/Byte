@@ -23,10 +23,11 @@ import type {
   ShotClassification,
 } from "./analysis/types";
 import { analyzeSample, generatePlan } from "./pipeline/generate";
-import { createAiProvider, type AiProvider, type AiProviderMode } from "./providers";
+import { createAiProvider, createSeedanceProviderByMode, type AiProvider, type AiProviderMode, type SeedanceProviderMode } from "./providers";
 import { adminConfigRoutes } from "./routes/adminConfig";
 import { mediaRoutes } from "./routes/media";
 import { uploadRoutes } from "./routes/upload";
+import { videoRoutes } from "./routes/video";
 import {
   adjustBodySchema,
   analyzeSampleBodySchema,
@@ -60,6 +61,7 @@ function formatZodError(error: ZodError): ErrorResponse {
 
 interface CreateAppOptions {
   aiProvider?: AiProviderMode | AiProvider;
+  seedanceProvider?: SeedanceProviderMode | import("./providers").SeedanceProvider;
 }
 
 export function createApp(options: CreateAppOptions = {}) {
@@ -73,6 +75,13 @@ export function createApp(options: CreateAppOptions = {}) {
             "mock",
         );
 
+  const seedanceProvider: import("./providers").SeedanceProvider =
+    typeof options.seedanceProvider === "object" && options.seedanceProvider !== null
+      ? options.seedanceProvider
+      : createSeedanceProviderByMode(
+          (options.seedanceProvider as SeedanceProviderMode) ?? "mock",
+        );
+
   void app.register(cors, {
     origin: process.env.WEB_ORIGIN ?? true,
   });
@@ -84,6 +93,7 @@ export function createApp(options: CreateAppOptions = {}) {
   void app.register(uploadRoutes);
   void app.register(mediaRoutes);
   void app.register(adminConfigRoutes);
+  void app.register(videoRoutes, { seedance: seedanceProvider });
 
   // unified error handler
   app.setErrorHandler((error: FastifyError | ZodError | Error, _request, reply) => {
@@ -122,6 +132,7 @@ export function createApp(options: CreateAppOptions = {}) {
     ok: true,
     service: "ByteDanceOneDragon API",
     provider: provider.name,
+    seedance: seedanceProvider.name,
   }));
 
   app.get("/api/templates", async () => ({

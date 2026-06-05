@@ -385,3 +385,34 @@ export interface OrchestratorOutput {
   failedStep?: string;
   timing: StepTiming[];
 }
+
+// ═══════════════════════════════════════════════════════════════
+// Seedance / Video Job — 从 @bod/shared 重导出共享协议
+// ═══════════════════════════════════════════════════════════════
+
+export {
+  SeedanceGenerationInputSchema,
+  SeedanceTaskStatusEnum,
+  SeedanceTaskStatusSchema,
+  VideoJobStatusEnum,
+  VideoJobSchema,
+  VideoGenerateRequestSchema,
+  VideoGenerateResponseSchema,
+  VideoJobStatusResponseSchema,
+} from "@bod/shared";
+
+export type {
+  SeedanceGenerationInput,
+  SeedanceTaskStatus,
+  VideoJob,
+  VideoGenerateRequest,
+  VideoGenerateResponse,
+  VideoJobStatusResponse,
+} from "@bod/shared";
+
+/** Seedance Provider 接口 */
+export interface SeedanceProvider {
+  name: string;
+  createTask(input: import("@bod/shared").SeedanceGenerationInput): Promise<import("@bod/shared").SeedanceTaskStatus>;
+  pollTask(taskId: string): Promise<import("@bod/shared").SeedanceTaskStatus>;
+}
