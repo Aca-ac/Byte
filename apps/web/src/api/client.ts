@@ -14,12 +14,34 @@ export interface UploadAssetResponse extends MaterialAsset {
   sizeBytes: number;
   mimeType: string;
   publicUrl: string;
+  previewUrl?: string;
   analysisStatus: "pending" | "analyzing" | "ready" | "error";
 }
 
 export interface UploadBatchResponse {
   assets: UploadAssetResponse[];
   errors?: { filename: string; error: string }[];
+}
+
+export interface UploadError {
+  status: number;
+  message: string;
+  details?: string;
+}
+
+export function parseUploadError(status: number, body?: { error?: string; details?: string }): UploadError {
+  const fallbackMessages: Record<number, string> = {
+    400: "upload.error.400",
+    413: "upload.error.413",
+    415: "upload.error.415",
+    500: "upload.error.500",
+  };
+
+  return {
+    status,
+    message: body?.error ?? fallbackMessages[status] ?? "upload.error.unknown",
+    details: body?.details,
+  };
 }
 
 // ---- streaming types (web-local) ----
@@ -44,7 +66,13 @@ export async function uploadFile(file: File): Promise<UploadAssetResponse> {
   form.append("file", file);
   const response = await fetch("/api/upload", { method: "POST", body: form });
   if (!response.ok) {
-    throw new Error(`Upload failed: ${response.status}`);
+    let body: { error?: string; details?: string } | undefined;
+    try {
+      body = await response.json();
+    } catch {
+      // ignore parse error
+    }
+    throw parseUploadError(response.status, body);
   }
   return (await response.json()) as UploadAssetResponse;
 }
@@ -59,7 +87,13 @@ export async function uploadFiles(files: File[]): Promise<UploadBatchResponse> {
     body: form,
   });
   if (!response.ok) {
-    throw new Error(`Batch upload failed: ${response.status}`);
+    let body: { error?: string; details?: string } | undefined;
+    try {
+      body = await response.json();
+    } catch {
+      // ignore parse error
+    }
+    throw parseUploadError(response.status, body);
   }
   return (await response.json()) as UploadBatchResponse;
 }
@@ -76,7 +110,13 @@ export async function analyzeSample(input: {
     body: JSON.stringify(input),
   });
   if (!response.ok) {
-    throw new Error(`Analyze failed: ${response.status}`);
+    let body: { error?: string; details?: string } | undefined;
+    try {
+      body = await response.json();
+    } catch {
+      // ignore parse error
+    }
+    throw parseUploadError(response.status, body);
   }
   return (await response.json()) as ViralStructure;
 }

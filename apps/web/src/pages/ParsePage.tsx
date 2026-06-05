@@ -1,10 +1,33 @@
 import { useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { UploadCloud, ArrowRight, Clock, Film, Gauge, Type } from "lucide-react";
+import {
+  UploadCloud,
+  ArrowRight,
+  Clock,
+  Film,
+  Gauge,
+  Type,
+  CheckCircle2,
+  AlertTriangle,
+  Loader2,
+  Info,
+} from "lucide-react";
 import { structureTemplates } from "@bod/shared";
 import { useTranslation } from "../contexts/I18nContext";
-import { useWorkspace } from "../contexts/WorkspaceContext";
+import { useWorkspace, type SampleStatus } from "../contexts/WorkspaceContext";
 import { StructurePanel } from "../components/StructurePanel";
+
+const sampleStatusConfig: Record<
+  SampleStatus,
+  { icon: typeof CheckCircle2; className: string; labelKey: string }
+> = {
+  idle: { icon: Info, className: "sample-status--idle", labelKey: "status.idle" },
+  uploading: { icon: Loader2, className: "sample-status--uploading", labelKey: "sample.status.uploading" },
+  analyzing: { icon: Loader2, className: "sample-status--analyzing", labelKey: "sample.status.analyzing" },
+  analyzed: { icon: CheckCircle2, className: "sample-status--analyzed", labelKey: "sample.status.analyzed" },
+  failed: { icon: AlertTriangle, className: "sample-status--failed", labelKey: "sample.status.failed" },
+  "fallback-demo": { icon: Info, className: "sample-status--fallback", labelKey: "sample.status.fallback" },
+};
 
 export function ParsePage() {
   const { t } = useTranslation();
@@ -14,6 +37,8 @@ export function ParsePage() {
     templateId,
     setTemplateId,
     displayStructure,
+    sampleStatus,
+    sampleError,
     handleSampleUpload,
   } = useWorkspace();
 
@@ -59,6 +84,7 @@ export function ParsePage() {
                 type="button"
                 className="btn-primary"
                 onClick={() => sampleInputRef.current?.click()}
+                disabled={sampleStatus === "uploading" || sampleStatus === "analyzing"}
               >
                 <UploadCloud size={16} />
                 {t("parse.upload.cta")}
@@ -73,6 +99,22 @@ export function ParsePage() {
                 className="hidden-input"
                 onChange={onSampleChange}
               />
+              {sampleStatus !== "idle" && (() => {
+                const config = sampleStatusConfig[sampleStatus];
+                const StatusIcon = config.icon;
+                return (
+                  <div className={`sample-status-badge ${config.className}`} data-testid="sample-status">
+                    <StatusIcon size={14} aria-hidden="true" />
+                    <span>{t(config.labelKey)}</span>
+                  </div>
+                );
+              })()}
+              {sampleError && (
+                <div className="sample-error-detail" data-testid="sample-error">
+                  <AlertTriangle size={12} aria-hidden="true" />
+                  <span>{sampleError}</span>
+                </div>
+              )}
               <div className="upload-current">
                 <span className="upload-current-label">
                   {t("parse.upload.current")}

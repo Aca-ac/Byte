@@ -220,15 +220,15 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
     await user.upload(input, file);
 
     await waitFor(() => {
-      expect(screen.getByText(/样例结构已准备/)).toBeInTheDocument();
+      expect(screen.getByTestId("sample-status")).toHaveTextContent(/视频结构分析完成/);
       expect(screen.getAllByText(/分析钩子/)[0]).toBeInTheDocument();
       expect(screen.getByText(/分析得到的结构摘要/)).toBeInTheDocument();
     });
   });
 
-  it("falls back to demo case when upload fails", async () => {
+  it("shows failed status when upload fails, not misleading ready text", async () => {
     const mockUploadFile = vi.mocked(uploadFile);
-    mockUploadFile.mockRejectedValue(new Error("Network error"));
+    mockUploadFile.mockRejectedValue({ status: 500, message: "upload.error.500" });
 
     const user = userEvent.setup();
     renderApp();
@@ -238,14 +238,12 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
     await user.upload(input, file);
 
     await waitFor(() => {
-      expect(screen.getByText(/样例结构已准备/)).toBeInTheDocument();
-      expect(
-        screen.getByRole("heading", { name: /视频结构/ }),
-      ).toBeInTheDocument();
+      expect(screen.getByTestId("sample-status")).toHaveTextContent(/样例上传或分析失败/);
+      expect(screen.queryByText(/样例结构已准备/)).not.toBeInTheDocument();
     });
   });
 
-  it("falls back to demo case when analyze fails", async () => {
+  it("shows fallback-demo status when analyze fails, not misleading ready text", async () => {
     const mockUploadFile = vi.mocked(uploadFile);
     const mockAnalyzeSample = vi.mocked(analyzeSample);
 
@@ -273,7 +271,8 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
     await user.upload(input, file);
 
     await waitFor(() => {
-      expect(screen.getByText(/样例结构已准备/)).toBeInTheDocument();
+      expect(screen.getByTestId("sample-status")).toHaveTextContent(/演示样例兜底/);
+      expect(screen.queryByText(/样例结构已准备/)).not.toBeInTheDocument();
     });
   });
 
@@ -314,6 +313,151 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
 
     expect(screen.getAllByText(/知识盲盒开场/).length).toBeGreaterThan(0);
     expect(screen.queryAllByText(/分析钩子/).length).toBe(0);
+  });
+
+  it("shows material upload status after batch upload with file info", async () => {
+    const mockUploadFiles = vi.mocked(uploadFiles);
+    mockUploadFiles.mockResolvedValue({
+      assets: [
+        {
+          id: "asset-batch-1",
+          type: "image",
+          label: "photo.jpg",
+          description: "a photo",
+          tags: ["photo", "outdoor"],
+          usableForSlotIds: [],
+          strength: 0.8,
+          storedAs: "uuid-photo.jpg",
+          sizeBytes: 204800,
+          mimeType: "image/jpeg",
+          publicUrl: "/media/uuid-photo.jpg",
+          analysisStatus: "pending" as const,
+        },
+        {
+          id: "asset-batch-2",
+          type: "video",
+          label: "clip.mp4",
+          description: "a video clip",
+          tags: ["video"],
+          usableForSlotIds: [],
+          strength: 0.6,
+          storedAs: "uuid-clip.mp4",
+          sizeBytes: 5242880,
+          mimeType: "video/mp4",
+          publicUrl: "/media/uuid-clip.mp4",
+          analysisStatus: "pending" as const,
+        },
+      ],
+    });
+
+    const user = userEvent.setup();
+    renderApp("/imitate");
+
+    await user.click(screen.getByRole("button", { name: /导入媒体/ }));
+    const file1 = new File(["photo"], "photo.jpg", { type: "image/jpeg" });
+    const file2 = new File(["clip"], "clip.mp4", { type: "video/mp4" });
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(input, [file1, file2]);
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/photo/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/clip/).length).toBeGreaterThan(0);
+      expect(screen.getByTestId("material-upload-status")).toHaveTextContent(/素材已上传/);
+    });
+  });
+
+  it("shows partial failure details when some materials fail", async () => {
+    const mockUploadFiles = vi.mocked(uploadFiles);
+    mockUploadFiles.mockResolvedValue({
+      assets: [
+        {
+          id: "asset-partial-ok",
+          type: "image",
+          label: "good.jpg",
+          description: "good image",
+          tags: ["image"],
+          usableForSlotIds: [],
+          strength: 0.7,
+          storedAs: "uuid-good.jpg",
+          sizeBytes: 1024,
+          mimeType: "image/jpeg",
+          publicUrl: "/media/uuid-good.jpg",
+          analysisStatus: "pending" as const,
+        },
+      ],
+      errors: [
+        { filename: "bad.exe", error: "Unsupported file format" },
+      ],
+    });
+
+    const user = userEvent.setup();
+    renderApp("/imitate");
+
+    await user.click(screen.getByRole("button", { name: /导入媒体/ }));
+    const goodFile = new File(["good"], "good.jpg", { type: "image/jpeg" });
+    const badFile = new File(["bad"], "bad.exe", { type: "application/octet-stream" });
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(input, [goodFile, badFile]);
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/good/).length).toBeGreaterThan(0);
+      expect(screen.getByTestId("material-upload-status")).toHaveTextContent(/部分素材上传失败/);
+      expect(screen.getByTestId("material-upload-errors")).toHaveTextContent(/bad\.exe/);
+      expect(screen.getByTestId("material-upload-errors")).toHaveTextContent(/Unsupported/);
+    });
+  });
+
+  it("shows failed status when all material uploads fail", async () => {
+    const mockUploadFiles = vi.mocked(uploadFiles);
+    mockUploadFiles.mockRejectedValue({ status: 413, message: "upload.error.413" });
+
+    const user = userEvent.setup();
+    renderApp("/imitate");
+
+    await user.click(screen.getByRole("button", { name: /导入媒体/ }));
+    const file = new File(["x".repeat(300 * 1024 * 1024)], "huge.mp4", { type: "video/mp4" });
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(input, file);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("material-upload-status")).toHaveTextContent(/素材上传失败/);
+    });
+  });
+
+  it("renders preview image when publicUrl is provided", async () => {
+    const mockUploadFiles = vi.mocked(uploadFiles);
+    mockUploadFiles.mockResolvedValue({
+      assets: [
+        {
+          id: "asset-preview",
+          type: "image",
+          label: "preview-test.jpg",
+          description: "image with preview",
+          tags: ["image"],
+          usableForSlotIds: [],
+          strength: 0.9,
+          storedAs: "uuid-preview.jpg",
+          sizeBytes: 4096,
+          mimeType: "image/jpeg",
+          publicUrl: "/media/uuid-preview.jpg",
+          analysisStatus: "ready" as const,
+        },
+      ],
+    });
+
+    const user = userEvent.setup();
+    renderApp("/imitate");
+
+    await user.click(screen.getByRole("button", { name: /导入媒体/ }));
+    const file = new File(["img"], "preview-test.jpg", { type: "image/jpeg" });
+    const input = document.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+    await user.upload(input, file);
+
+    await waitFor(() => {
+      const img = screen.getByAltText("preview-test.jpg");
+      expect(img).toBeInTheDocument();
+      expect(img).toHaveAttribute("src", "/media/uuid-preview.jpg");
+    });
   });
 });
 

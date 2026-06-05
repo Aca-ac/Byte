@@ -174,3 +174,23 @@
 - Tests: +7 cases (publicUrl/analysisStatus in upload responses, media serving success, 404 for missing file, path traversal prevention, non-UUID filename rejection); +2 cases (publicUrl/analysisStatus in batch upload).
 - Verified: lint, typecheck, test (147 pass), test:contracts (6 pass), build — all green.
 - Schema impact: `MaterialAssetSchema` extended with two optional fields; `AnalysisStatusSchema` added. All existing fixtures validate without modification.
+
+## 2026-06-05 (issue #51 — upload and analysis UX for sample and materials)
+
+- Added typed sample upload states: `idle | uploading | analyzing | analyzed | failed | fallback-demo` to `WorkspaceContext`.
+- Added typed material upload states: `idle | uploading | uploaded | partial-failed | failed` with per-file error tracking to `WorkspaceContext`.
+- Sample upload failure now shows explicit "样例上传或分析失败" status with error details — no longer shows misleading "样例结构已准备就绪".
+- Sample analyze failure now shows "正在使用演示样例兜底" — clearly labeled as demo fallback, not disguised as success.
+- Material batch upload partial failure preserves successful assets and displays per-file error reasons.
+- Material batch upload full failure shows "素材上传失败" with error details.
+- `handleSampleUpload` and `handleMaterialUpload` now use structured `UploadError` from API client with HTTP status code parsing (400/413/415/500).
+- `ParsePage` shows sample upload status badge with animated icons for uploading/analyzing states.
+- `MaterialPool` enhanced: shows real file size, MIME type, tags, analysis status, image thumbnails from `publicUrl`, video badge for video assets.
+- `MaterialPool` accepts `uploadErrors`, `uploadStatus`, `uploadError` props for displaying batch upload results.
+- Updated `UploadAssetResponse` in `apps/web/src/api/client.ts` to include `previewUrl` (optional).
+- Added `parseUploadError()` helper for structured error parsing from backend responses.
+- Added 21 new i18n keys (zh/en) for upload states, error messages, and material card details.
+- Updated 3 existing tests to verify honest status messaging instead of misleading "样例结构已准备就绪".
+- Added 4 new tests: material batch success with file info, partial failure with error details, full failure status, preview image rendering from publicUrl.
+- Verified: lint, typecheck, test (47 web + 95 api + 6 shared + 3 renderer = 151 total pass), test:contracts (6 pass), build — all green.
+- Schema impact: none. All changes use existing `MaterialAssetSchema` fields (`sizeBytes`, `publicUrl`, `analysisStatus`). `previewUrl` handled via web-local `UploadAssetResponse` type.

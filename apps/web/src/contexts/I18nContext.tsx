@@ -22,6 +22,36 @@ const dictionary = {
     "status.sample.ready": "样例结构已准备就绪",
     "status.error": "出现错误",
 
+    // Sample upload states
+    "sample.status.uploading": "样例上传中…",
+    "sample.status.analyzing": "视频结构分析中…",
+    "sample.status.analyzed": "视频结构分析完成",
+    "sample.status.failed": "样例上传或分析失败",
+    "sample.status.fallback": "正在使用演示样例兜底",
+
+    // Material upload states
+    "material.status.uploading": "素材上传中…",
+    "material.status.uploaded": "素材已上传",
+    "material.status.partial": "部分素材上传失败",
+    "material.status.failed": "素材上传失败",
+
+    // Upload error details
+    "upload.error.network": "网络错误，请检查连接后重试",
+    "upload.error.400": "请求格式错误",
+    "upload.error.413": "文件过大",
+    "upload.error.415": "不支持的文件格式",
+    "upload.error.500": "服务器错误，请稍后重试",
+    "upload.error.unknown": "上传失败",
+
+    // Material card details
+    "material.card.analyzed": "已分析",
+    "material.card.pending": "等待分析",
+    "material.card.analyzing": "分析中",
+    "material.card.error": "分析失败",
+    "material.card.tags": "标签",
+    "material.card.size": "大小",
+    "material.card.type": "类型",
+
     "rail.title": "智能创作工作区",
     "rail.subtitle": "结构化重组 · 智能填充 · 多轨预览",
     "rail.tabs.template": "模板资产",
@@ -202,6 +232,36 @@ const dictionary = {
     "status.sample.ready": "Sample structure ready",
     "status.error": "An error occurred",
 
+    // Sample upload states
+    "sample.status.uploading": "Uploading sample…",
+    "sample.status.analyzing": "Analyzing video structure…",
+    "sample.status.analyzed": "Video structure analysis complete",
+    "sample.status.failed": "Sample upload or analysis failed",
+    "sample.status.fallback": "Using demo sample as fallback",
+
+    // Material upload states
+    "material.status.uploading": "Uploading materials…",
+    "material.status.uploaded": "Materials uploaded",
+    "material.status.partial": "Some materials failed to upload",
+    "material.status.failed": "Material upload failed",
+
+    // Upload error details
+    "upload.error.network": "Network error — check your connection and retry",
+    "upload.error.400": "Invalid request format",
+    "upload.error.413": "File too large",
+    "upload.error.415": "Unsupported file format",
+    "upload.error.500": "Server error — please try again later",
+    "upload.error.unknown": "Upload failed",
+
+    // Material card details
+    "material.card.analyzed": "Analyzed",
+    "material.card.pending": "Pending analysis",
+    "material.card.analyzing": "Analyzing",
+    "material.card.error": "Analysis failed",
+    "material.card.tags": "Tags",
+    "material.card.size": "Size",
+    "material.card.type": "Type",
+
     "rail.title": "AI Creator Console",
     "rail.subtitle": "Deconstruction · Smart Fill · Multi-track",
     "rail.tabs.template": "Templates",
@@ -366,12 +426,10 @@ const dictionary = {
   }
 };
 
-type DictKeys = keyof typeof dictionary.zh;
-
 interface I18nContextType {
   locale: Locale;
   toggleLocale: () => void;
-  t: (key: DictKeys) => string;
+  t: (key: string) => string;
 }
 
 const I18nContext = createContext<I18nContextType | undefined>(undefined);
@@ -392,8 +450,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     localStorage.setItem("bod-locale", newLocale);
   };
 
-  const t = (key: DictKeys): string => {
-    return dictionary[locale][key] || key;
+  const t = (key: string): string => {
+    return (dictionary[locale] as Record<string, string>)[key] || key;
   };
 
   return (

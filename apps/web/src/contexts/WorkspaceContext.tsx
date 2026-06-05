@@ -22,9 +22,33 @@ import {
   uploadFile,
   uploadFiles,
   type Adjustments,
+  type UploadError,
 } from "../api/client";
 import { getDemoByTemplate, getGapScenes } from "../utils/helpers";
 import { useTranslation } from "./I18nContext";
+
+// ── Upload state types ──────────────────────────────────────────
+
+export type SampleStatus =
+  | "idle"
+  | "uploading"
+  | "analyzing"
+  | "analyzed"
+  | "failed"
+  | "fallback-demo";
+
+export type MaterialStatus =
+  | "idle"
+  | "uploading"
+  | "uploaded"
+  | "partial-failed"
+  | "failed";
+
+export interface MaterialsState {
+  status: MaterialStatus;
+  errors: { filename: string; error: string }[];
+  uploadError?: string;
+}
 
 export const versionOptions = ["稳态展示版", "高节奏版", "高共鸣版"] as const;
 export type VersionLabel = (typeof versionOptions)[number];
@@ -45,6 +69,11 @@ interface WorkspaceContextValue {
   isAdjusting: boolean;
   regeneratingSceneId: string | null;
   selectedSceneId: string | null;
+
+  // upload states
+  sampleStatus: SampleStatus;
+  sampleError: string | null;
+  materialsState: MaterialsState;
 
   // derived data
   brief: ContentBrief;
@@ -88,6 +117,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [activeMaterials, setActiveMaterials] =
     useState<MaterialAsset[] | null>(null);
 
+  // Upload state tracking
+  const [sampleStatus, setSampleStatus] = useState<SampleStatus>("idle");
+  const [sampleError, setSampleError] = useState<string | null>(null);
+  const [materialsState, setMaterialsState] = useState<MaterialsState>({
+    status: "idle",
+    errors: [],
+  });
+
   const [selectedSceneId, setSelectedSceneId] = useState<string | null>(null);
   const [isAdjusting, setIsAdjusting] = useState(false);
   const [regeneratingSceneId, setRegeneratingSceneId] = useState<string | null>(
@@ -128,6 +165,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setActiveMaterials(null);
     setGeneratedTimeline(null);
     setSelectedSceneId(null);
+    setSampleStatus("idle");
+    setSampleError(null);
+    setMaterialsState({ status: "idle", errors: [] });
   }
 
   function updateBrief(patch: Partial<ContentBrief>) {
@@ -192,49 +232,83 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }
 
   async function handleSampleUpload(file: File) {
-    setStatus(t("status.uploading"));
+    setSampleStatus("uploading");
+    setSampleError(null);
+    setStatus(t("sample.status.uploading"));
+
+    let uploadResult;
     try {
-      const uploadResult = await uploadFile(file);
-      try {
-        setStatus(t("status.analyzing"));
-        const structure = await analyzeSample({
-          sampleName: file.name,
-          templateId,
-          uploadedFileName: uploadResult.storedAs,
-        });
-        setActiveStructure(structure);
-        setStatus(t("status.sample.ready"));
-        return;
-      } catch {
-        setActiveStructure(null);
-        setStatus(t("status.sample.ready"));
-      }
+      uploadResult = await uploadFile(file);
+    } catch (err) {
+      const uploadErr = err as UploadError;
+      setSampleStatus("failed");
+      setSampleError(uploadErr.details ?? uploadErr.message);
+      setStatus(t("sample.status.failed"));
+      return;
+    }
+
+    setSampleStatus("analyzing");
+    setStatus(t("sample.status.analyzing"));
+
+    try {
+      const structure = await analyzeSample({
+        sampleName: file.name,
+        templateId,
+        uploadedFileName: uploadResult.storedAs,
+      });
+      setActiveStructure(structure);
+      setSampleStatus("analyzed");
+      setSampleError(null);
+      setStatus(t("sample.status.analyzed"));
     } catch {
-      setStatus(t("status.sample.ready"));
+      // Analyze failed — fall back to demo with clear labeling
+      setActiveStructure(null);
+      setSampleStatus("fallback-demo");
+      setSampleError(null);
+      setStatus(t("sample.status.fallback"));
     }
   }
 
   async function handleMaterialUpload(files: File[]) {
-    setStatus(t("status.uploading"));
+    setMaterialsState({ status: "uploading", errors: [] });
+    setStatus(t("material.status.uploading"));
+
+    let result;
     try {
-      const result = await uploadFiles(files);
-      if (result.assets.length > 0) {
-        setActiveMaterials((prev) => {
-          const base = prev ?? displayMaterials;
-          return [...base, ...result.assets];
-        });
-        setStatus(t("status.idle"));
-      }
-      if (
-        result.errors &&
-        result.errors.length > 0 &&
-        result.assets.length === 0
-      ) {
-        setStatus(t("status.error"));
-      }
-    } catch (e) {
-      console.error(e);
-      setStatus(t("status.error"));
+      result = await uploadFiles(files);
+    } catch (err) {
+      const uploadErr = err as UploadError;
+      setMaterialsState({
+        status: "failed",
+        errors: [],
+        uploadError: uploadErr.details ?? uploadErr.message,
+      });
+      setStatus(t("material.status.failed"));
+      return;
+    }
+
+    // Merge successful assets
+    if (result.assets.length > 0) {
+      setActiveMaterials((prev) => {
+        const base = prev ?? displayMaterials;
+        return [...base, ...result.assets];
+      });
+    }
+
+    // Determine material status based on success/failure ratio
+    const batchErrors = result.errors ?? [];
+    if (result.assets.length > 0 && batchErrors.length > 0) {
+      // Partial success
+      setMaterialsState({ status: "partial-failed", errors: batchErrors });
+      setStatus(t("material.status.partial"));
+    } else if (batchErrors.length > 0 && result.assets.length === 0) {
+      // All failed
+      setMaterialsState({ status: "failed", errors: batchErrors });
+      setStatus(t("material.status.failed"));
+    } else {
+      // All succeeded
+      setMaterialsState({ status: "uploaded", errors: [] });
+      setStatus(t("material.status.uploaded"));
     }
   }
 
@@ -307,6 +381,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     isAdjusting,
     regeneratingSceneId,
     selectedSceneId,
+    sampleStatus,
+    sampleError,
+    materialsState,
     brief: userBrief,
     displayStructure,
     displayMaterials,

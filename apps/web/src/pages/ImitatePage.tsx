@@ -26,6 +26,7 @@ export function ImitatePage() {
     updateBrief,
     handleGenerate,
     handleMaterialUpload,
+    materialsState,
   } = useWorkspace();
 
   return (
@@ -187,6 +188,9 @@ export function ImitatePage() {
             materials={displayMaterials}
             constraints={brief.constraints}
             onMaterialUpload={handleMaterialUpload}
+            uploadErrors={materialsState.errors}
+            uploadStatus={materialsState.status}
+            uploadError={materialsState.uploadError}
           />
         </div>
       </div>
