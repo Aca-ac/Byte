@@ -1,5 +1,9 @@
 import { createMockAiProvider } from "./mockProvider";
 import { createOpenAiCompatibleProvider } from "./openAiCompatibleProvider";
+import { createMockMiMoProvider } from "./mockMimoProvider";
+import { createMockDeepSeekProvider } from "./mockDeepseekProvider";
+import { createMiMoProvider } from "./mimoProvider";
+import { createDeepSeekProvider } from "./deepseekProvider";
 import type { AiProvider } from "./types";
 
 export type AiProviderMode = "mock" | "openai-compatible";
@@ -17,5 +21,14 @@ export function createAiProvider(mode: AiProviderMode = "mock"): AiProvider {
 
   return createMockAiProvider();
 }
+
+export {
+  createMockAiProvider,
+  createOpenAiCompatibleProvider,
+  createMockMiMoProvider,
+  createMockDeepSeekProvider,
+  createMiMoProvider,
+  createDeepSeekProvider,
+};
 
 export * from "./types";
