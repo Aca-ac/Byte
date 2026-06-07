@@ -4,7 +4,25 @@ import {
   GeneratedTimelineSchema,
   MaterialAssetSchema,
   ViralStructureSchema,
+  VideoUnderstandingOutputSchema,
+  VideoSceneDescriptionSchema,
+  MaterialUnderstandingOutputSchema,
+  MaterialUnderstandingItemSchema,
+  PipelineStageSchema,
+  PipelineRunStatusSchema,
+  ShotTypeSchema,
+  RhythmPatternSchema,
+  VideoSourceInputSchema,
+  StructureAnalysisInputSchema,
+  OrchestratorInputSchema,
+  StepTimingSchema,
+  VideoGenerationPrepSchema,
+  AiPipelineRunSchema,
+  SeedanceGenerationInputSchema,
+  SeedanceTaskStatusSchema,
+  VideoJobSchema,
   demoCases,
+  fixtures,
 } from "../src/index";
 
 describe("structure protocol contracts", () => {
@@ -85,5 +103,552 @@ describe("structure protocol contracts", () => {
     };
 
     expect(() => GeneratedTimelineSchema.parse(invalidTimeline)).toThrow();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Sprint 2 Schema Contracts — Pipeline Enums
+// ═══════════════════════════════════════════════════════════════
+
+describe("Sprint 2 schemas — pipeline enums", () => {
+  it("PipelineStageSchema accepts all 5 pipeline stages", () => {
+    const stages = [
+      "sample-video-understanding",
+      "structure-analysis",
+      "material-understanding",
+      "transfer-planning",
+      "video-generation",
+    ];
+    for (const stage of stages) {
+      expect(() => PipelineStageSchema.parse(stage)).not.toThrow();
+    }
+  });
+
+  it("PipelineStageSchema rejects invalid stage names", () => {
+    expect(() => PipelineStageSchema.parse("unknown-stage")).toThrow();
+    expect(() => PipelineStageSchema.parse("")).toThrow();
+    expect(() => PipelineStageSchema.parse("video-understanding")).toThrow();
+  });
+
+  it("PipelineRunStatusSchema accepts all 4 status values", () => {
+    for (const status of ["queued", "running", "succeeded", "failed"]) {
+      expect(() => PipelineRunStatusSchema.parse(status)).not.toThrow();
+    }
+  });
+
+  it("PipelineRunStatusSchema rejects invalid status values", () => {
+    expect(() => PipelineRunStatusSchema.parse("pending")).toThrow();
+    expect(() => PipelineRunStatusSchema.parse("completed")).toThrow();
+    expect(() => PipelineRunStatusSchema.parse("")).toThrow();
+  });
+
+  it("ShotTypeSchema accepts all 7 shot types", () => {
+    const types = ["wide", "medium", "close_up", "detail", "motion", "static", "fast_cut"];
+    for (const t of types) {
+      expect(() => ShotTypeSchema.parse(t)).not.toThrow();
+    }
+  });
+
+  it("ShotTypeSchema rejects unknown shot types", () => {
+    expect(() => ShotTypeSchema.parse("unknown")).toThrow();
+    expect(() => ShotTypeSchema.parse("pan")).toThrow();
+  });
+
+  it("RhythmPatternSchema accepts all 4 patterns", () => {
+    for (const p of ["fast_cut", "slow_build", "balanced", "irregular"]) {
+      expect(() => RhythmPatternSchema.parse(p)).not.toThrow();
+    }
+  });
+
+  it("RhythmPatternSchema rejects unknown patterns", () => {
+    expect(() => RhythmPatternSchema.parse("random")).toThrow();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Sprint 2 Schema Contracts — Video Source Input
+// ═══════════════════════════════════════════════════════════════
+
+describe("Sprint 2 schemas — video source input", () => {
+  it("accepts URL-based input", () => {
+    const input = {
+      sourceType: "url",
+      url: "https://cdn.example.com/videos/sample.mp4",
+    };
+    expect(() => VideoSourceInputSchema.parse(input)).not.toThrow();
+  });
+
+  it("accepts Base64 input", () => {
+    const input = {
+      sourceType: "base64",
+      content: "AAAAIGZ0eXBpc29t",
+    };
+    expect(() => VideoSourceInputSchema.parse(input)).not.toThrow();
+  });
+
+  it("accepts file path input", () => {
+    const input = {
+      sourceType: "file",
+      filePath: "uploads/abc-123.mp4",
+    };
+    expect(() => VideoSourceInputSchema.parse(input)).not.toThrow();
+  });
+
+  it("rejects URL input with invalid URL", () => {
+    const input = {
+      sourceType: "url",
+      url: "not-a-url",
+    };
+    expect(() => VideoSourceInputSchema.parse(input)).toThrow();
+  });
+
+  it("rejects base64 input with empty content", () => {
+    const input = {
+      sourceType: "base64",
+      content: "",
+    };
+    expect(() => VideoSourceInputSchema.parse(input)).toThrow();
+  });
+
+  it("rejects unknown sourceType", () => {
+    const input = {
+      sourceType: "stream",
+      url: "https://example.com",
+    };
+    expect(() => VideoSourceInputSchema.parse(input)).toThrow();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Sprint 2 Schema Contracts — Video Understanding
+// ═══════════════════════════════════════════════════════════════
+
+describe("Sprint 2 schemas — video understanding", () => {
+  it("accepts valid VideoUnderstandingOutput", () => {
+    const output = {
+      id: "vu-test-001",
+      sampleName: "test.mp4",
+      analyzedAt: "2026-06-07T10:00:00Z",
+      durationSeconds: 31,
+      scenes: [
+        {
+          sceneIndex: 0,
+          startTimeSeconds: 0,
+          endTimeSeconds: 5,
+          description: "开场街口远景",
+          objects: ["招牌", "人群"],
+          actions: ["行走"],
+          onScreenText: [],
+          shotType: "wide",
+        },
+      ],
+      overallSummary: "生活探店短视频，烟火气风格",
+      styleNotes: ["真实感强"],
+      detectedStructure: {
+        estimatedPhases: ["hook", "cta"],
+        rhythmPattern: "balanced",
+        dominantShotTypes: ["wide"],
+      },
+      processingNotes: ["mock"],
+    };
+    expect(() => VideoUnderstandingOutputSchema.parse(output)).not.toThrow();
+  });
+
+  it("rejects VideoUnderstandingOutput with empty scenes", () => {
+    const output = {
+      id: "vu-test-002",
+      sampleName: "test.mp4",
+      analyzedAt: "2026-06-07T10:00:00Z",
+      durationSeconds: 31,
+      scenes: [],
+      overallSummary: "test video summary here",
+      styleNotes: [],
+      detectedStructure: {
+        estimatedPhases: ["hook"],
+        rhythmPattern: "balanced",
+        dominantShotTypes: [],
+      },
+      processingNotes: [],
+    };
+    expect(() => VideoUnderstandingOutputSchema.parse(output)).toThrow();
+  });
+
+  it("rejects VideoUnderstandingOutput with invalid shotType", () => {
+    const output = {
+      id: "vu-test-003",
+      sampleName: "test.mp4",
+      analyzedAt: "2026-06-07T10:00:00Z",
+      durationSeconds: 31,
+      scenes: [
+        {
+          sceneIndex: 0,
+          startTimeSeconds: 0,
+          endTimeSeconds: 5,
+          description: "test scene",
+          objects: [],
+          actions: [],
+          onScreenText: [],
+          shotType: "pan",
+        },
+      ],
+      overallSummary: "test video summary here",
+      styleNotes: [],
+      detectedStructure: {
+        estimatedPhases: ["hook"],
+        rhythmPattern: "balanced",
+        dominantShotTypes: [],
+      },
+      processingNotes: [],
+    };
+    expect(() => VideoUnderstandingOutputSchema.parse(output)).toThrow();
+  });
+
+  it("validates VideoSceneDescription separately", () => {
+    const scene = {
+      sceneIndex: 0,
+      startTimeSeconds: 0,
+      endTimeSeconds: 5,
+      description: "test scene description",
+      objects: ["obj1"],
+      actions: ["act1"],
+      onScreenText: ["text1"],
+      shotType: "close_up",
+    };
+    expect(() => VideoSceneDescriptionSchema.parse(scene)).not.toThrow();
+  });
+
+  it("accepts StructureAnalysisInput with valid video understanding", () => {
+    const input = {
+      videoUnderstanding: {
+        id: "vu-test",
+        sampleName: "test.mp4",
+        analyzedAt: "2026-06-07T10:00:00Z",
+        durationSeconds: 31,
+        scenes: [
+          {
+            sceneIndex: 0,
+            startTimeSeconds: 0,
+            endTimeSeconds: 5,
+            description: "test scene",
+            objects: [],
+            actions: [],
+            onScreenText: [],
+            shotType: "medium",
+          },
+        ],
+        overallSummary: "test video summary for contract",
+        styleNotes: [],
+        detectedStructure: {
+          estimatedPhases: ["hook"],
+          rhythmPattern: "balanced",
+          dominantShotTypes: [],
+        },
+        processingNotes: [],
+      },
+      templateId: "local-life-record",
+      sampleName: "test.mp4",
+    };
+    expect(() => StructureAnalysisInputSchema.parse(input)).not.toThrow();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Sprint 2 Schema Contracts — Material Understanding
+// ═══════════════════════════════════════════════════════════════
+
+describe("Sprint 2 schemas — material understanding", () => {
+  it("accepts valid MaterialUnderstandingOutput", () => {
+    const output = {
+      id: "mu-test-001",
+      analyzedMaterials: [
+        {
+          assetId: "asset-1",
+          slotId: "slot-1",
+          relevanceScore: 0.85,
+          reasoning: "直接匹配，标签重叠度高",
+          suggestedUse: "直接用于 hook 场景",
+        },
+      ],
+      coverageAssessment: "1/4 槽位有合适素材",
+      coverageScore: 0.25,
+      materialGaps: [
+        {
+          slotId: "slot-2",
+          slotRole: "路线展开",
+          reason: "缺少移动镜头素材",
+        },
+      ],
+      recommendations: ["需要补充素材"],
+    };
+    expect(() => MaterialUnderstandingOutputSchema.parse(output)).not.toThrow();
+  });
+
+  it("rejects MaterialUnderstandingOutput with score > 1", () => {
+    const output = {
+      id: "mu-test-002",
+      analyzedMaterials: [],
+      coverageAssessment: "test",
+      coverageScore: 1.5,
+      materialGaps: [],
+      recommendations: [],
+    };
+    expect(() => MaterialUnderstandingOutputSchema.parse(output)).toThrow();
+  });
+
+  it("rejects MaterialUnderstandingItem with score < 0", () => {
+    const item = {
+      assetId: "asset-1",
+      slotId: "slot-1",
+      relevanceScore: -0.1,
+      reasoning: "test",
+      suggestedUse: "test",
+    };
+    expect(() => MaterialUnderstandingItemSchema.parse(item)).toThrow();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Sprint 2 Schema Contracts — Pipeline Run
+// ═══════════════════════════════════════════════════════════════
+
+describe("Sprint 2 schemas — AiPipelineRun", () => {
+  it("accepts valid pipeline run with succeeded status", () => {
+    const run = {
+      id: "run-001",
+      stage: "transfer-planning",
+      status: "succeeded",
+      createdAt: "2026-06-07T10:00:00Z",
+      updatedAt: "2026-06-07T10:00:05Z",
+      progress: 100,
+    };
+    expect(() => AiPipelineRunSchema.parse(run)).not.toThrow();
+  });
+
+  it("accepts valid pipeline run with failed status and error", () => {
+    const run = {
+      id: "run-002",
+      stage: "material-understanding",
+      status: "failed",
+      createdAt: "2026-06-07T10:00:00Z",
+      updatedAt: "2026-06-07T10:00:03Z",
+      error: "DeepSeek API rate limited (429)",
+    };
+    expect(() => AiPipelineRunSchema.parse(run)).not.toThrow();
+  });
+
+  it("accepts valid pipeline run with queued status", () => {
+    const run = {
+      id: "run-003",
+      stage: "video-generation",
+      status: "queued",
+      createdAt: "2026-06-07T10:00:00Z",
+      updatedAt: "2026-06-07T10:00:00Z",
+    };
+    expect(() => AiPipelineRunSchema.parse(run)).not.toThrow();
+  });
+
+  it("rejects pipeline run with invalid stage", () => {
+    const run = {
+      id: "run-004",
+      stage: "invalid-stage",
+      status: "running",
+      createdAt: "2026-06-07T10:00:00Z",
+      updatedAt: "2026-06-07T10:00:01Z",
+    };
+    expect(() => AiPipelineRunSchema.parse(run)).toThrow();
+  });
+
+  it("rejects pipeline run with invalid status", () => {
+    const run = {
+      id: "run-005",
+      stage: "sample-video-understanding",
+      status: "pending",
+      createdAt: "2026-06-07T10:00:00Z",
+      updatedAt: "2026-06-07T10:00:01Z",
+    };
+    expect(() => AiPipelineRunSchema.parse(run)).toThrow();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Sprint 2 Schema Contracts — Orchestrator
+// ═══════════════════════════════════════════════════════════════
+
+describe("Sprint 2 schemas — orchestrator", () => {
+  it("accepts valid OrchestratorInput", () => {
+    const dc = demoCases[0];
+    const input = {
+      sampleName: "test.mp4",
+      templateId: dc.structure.templateId,
+      durationSeconds: 31,
+      brief: dc.brief,
+      materials: dc.materials,
+    };
+    expect(() => OrchestratorInputSchema.parse(input)).not.toThrow();
+  });
+
+  it("accepts valid StepTiming", () => {
+    const timing = {
+      stepName: "sampleVideoUnderstanding",
+      durationMs: 1200,
+    };
+    expect(() => StepTimingSchema.parse(timing)).not.toThrow();
+  });
+
+  it("rejects StepTiming with negative durationMs", () => {
+    const timing = {
+      stepName: "test",
+      durationMs: -1,
+    };
+    expect(() => StepTimingSchema.parse(timing)).toThrow();
+  });
+
+  it("accepts valid VideoGenerationPrep", () => {
+    const prep = {
+      readyForGeneration: true,
+      scenesForGeneration: [
+        {
+          sceneId: "scene-1",
+          sceneTitle: "入口钩子",
+          prompt: "test prompt",
+          durationSeconds: 3,
+          ratio: "16:9",
+          sourceSlotPhase: "hook",
+        },
+      ],
+      estimatedTotalDuration: 31,
+      notes: ["准备 1 个 Seedance 生成任务"],
+    };
+    expect(() => VideoGenerationPrepSchema.parse(prep)).not.toThrow();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Sprint 2 Schema Contracts — Video Generation Job
+// ═══════════════════════════════════════════════════════════════
+
+describe("Sprint 2 schemas — video generation job", () => {
+  it("accepts successful video generation job", () => {
+    const job = {
+      jobId: "job-001",
+      status: "succeeded",
+      input: {
+        sceneId: "scene-1",
+        prompt: "test prompt for video generation",
+        durationSeconds: 5,
+        ratio: "16:9",
+      },
+      createdAt: "2026-06-07T10:00:00Z",
+      updatedAt: "2026-06-07T10:00:12Z",
+      resultUrl: "https://cdn.example.com/generated/video.mp4",
+      fallbackUsed: false,
+      seedanceTaskId: "seedance-task-abc",
+    };
+    expect(() => VideoJobSchema.parse(job)).not.toThrow();
+  });
+
+  it("accepts failed video generation job", () => {
+    const job = {
+      jobId: "job-002",
+      status: "failed",
+      input: {
+        sceneId: "scene-2",
+        prompt: "test prompt",
+        durationSeconds: 5,
+      },
+      createdAt: "2026-06-07T10:00:00Z",
+      updatedAt: "2026-06-07T10:00:05Z",
+      error: "Seedance API timeout",
+      fallbackUsed: true,
+    };
+    expect(() => VideoJobSchema.parse(job)).not.toThrow();
+  });
+
+  it("rejects job with invalid status", () => {
+    const job = {
+      jobId: "job-003",
+      status: "pending",
+      input: {
+        sceneId: "scene-1",
+        prompt: "test",
+        durationSeconds: 5,
+      },
+      createdAt: "2026-06-07T10:00:00Z",
+      updatedAt: "2026-06-07T10:00:01Z",
+    };
+    expect(() => VideoJobSchema.parse(job)).toThrow();
+  });
+
+  it("accepts SeedanceGenerationInput", () => {
+    const input = {
+      sceneId: "scene-1",
+      prompt: "学校旁边这条夜市，最像放学后的家。",
+      durationSeconds: 3,
+      ratio: "16:9",
+    };
+    expect(() => SeedanceGenerationInputSchema.parse(input)).not.toThrow();
+  });
+
+  it("accepts all SeedanceTaskStatus values", () => {
+    for (const status of ["queued", "running", "succeeded", "failed"]) {
+      const task = {
+        taskId: "task-1",
+        status,
+        createdAt: "2026-06-07T10:00:00Z",
+        updatedAt: "2026-06-07T10:00:01Z",
+      };
+      expect(() => SeedanceTaskStatusSchema.parse(task)).not.toThrow();
+    }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Sprint 2 Schema Contracts — Fixtures
+// ═══════════════════════════════════════════════════════════════
+
+describe("Sprint 2 schemas — pipeline fixtures", () => {
+  it("video-understanding fixture satisfies VideoUnderstandingOutputSchema", () => {
+    expect(() =>
+      VideoUnderstandingOutputSchema.parse(fixtures.videoUnderstanding),
+    ).not.toThrow();
+  });
+
+  it("material-understanding fixture satisfies MaterialUnderstandingOutputSchema", () => {
+    expect(() =>
+      MaterialUnderstandingOutputSchema.parse(fixtures.materialUnderstanding),
+    ).not.toThrow();
+  });
+
+  it("video-generation-job fixture satisfies VideoJobSchema", () => {
+    expect(() =>
+      VideoJobSchema.parse(fixtures.videoGenerationJob),
+    ).not.toThrow();
+  });
+
+  it("pipeline-run fixture satisfies AiPipelineRunSchema", () => {
+    expect(() =>
+      AiPipelineRunSchema.parse(fixtures.pipelineRun),
+    ).not.toThrow();
+  });
+
+  it("video-understanding fixture has expected scene count", () => {
+    const vu = fixtures.videoUnderstanding;
+    expect(vu.scenes.length).toBe(4);
+    expect(vu.detectedStructure.rhythmPattern).toBe("balanced");
+    expect(vu.overallSummary.length).toBeGreaterThan(10);
+  });
+
+  it("material-understanding fixture has expected gap count", () => {
+    const mu = fixtures.materialUnderstanding;
+    expect(mu.analyzedMaterials.length).toBe(3);
+    expect(mu.materialGaps.length).toBe(1);
+    expect(mu.coverageScore).toBe(0.72);
+  });
+
+  it("video-generation-job fixture shows succeeded status", () => {
+    const job = fixtures.videoGenerationJob;
+    expect(job.status).toBe("succeeded");
+    expect(job.resultUrl).toBeTruthy();
+    expect(job.fallbackUsed).toBe(false);
   });
 });

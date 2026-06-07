@@ -330,6 +330,272 @@ export const VideoJobStatusResponseSchema = z.object({
   fallbackUsed: z.boolean().default(false),
 });
 
+// ═══════════════════════════════════════════════════════════════
+// Pipeline 共享枚举
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * Pipeline 阶段枚举 — 描述 AI 视频创作流水线的每个阶段。
+ * 用于 AiPipelineRun 的 stage 字段，避免使用泛型字符串。
+ */
+export const PipelineStageSchema = z.enum([
+  "sample-video-understanding",
+  "structure-analysis",
+  "material-understanding",
+  "transfer-planning",
+  "video-generation",
+]);
+
+/**
+ * Pipeline 执行状态枚举 — 描述每个阶段的执行状态。
+ * 与 SeedanceTaskStatusEnum 值一致，统一复用。
+ */
+export const PipelineRunStatusSchema = z.enum([
+  "queued",
+  "running",
+  "succeeded",
+  "failed",
+]);
+
+// ═══════════════════════════════════════════════════════════════
+// 视频理解 — MiMo 输出
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * 镜头类型枚举 — MiMo 视频理解中识别的镜头类型。
+ * 区别于 FFmpeg 启发式分类，这是语义理解的结果。
+ */
+export const ShotTypeSchema = z.enum([
+  "wide",
+  "medium",
+  "close_up",
+  "detail",
+  "motion",
+  "static",
+  "fast_cut",
+]);
+
+/**
+ * 节奏模式枚举 — MiMo 检测到的视频整体节奏模式。
+ */
+export const RhythmPatternSchema = z.enum([
+  "fast_cut",
+  "slow_build",
+  "balanced",
+  "irregular",
+]);
+
+/**
+ * 视频场景描述 — MiMo 视频理解中识别的单个场景。
+ * 语义理解结果，包含检测到的物体、动作、屏幕文字。
+ * 区别于 SceneBoundary（FFmpeg 物理检测），这是语义层面的场景分析。
+ */
+export const VideoSceneDescriptionSchema = z.object({
+  sceneIndex: z.number().int().min(0),
+  startTimeSeconds: z.number().min(0),
+  endTimeSeconds: z.number().positive(),
+  description: z.string().min(2),
+  objects: z.array(z.string().min(1)),
+  actions: z.array(z.string().min(1)),
+  onScreenText: z.array(z.string().min(1)),
+  shotType: ShotTypeSchema.default("medium"),
+});
+
+/**
+ * 视频理解结果 — MiMo 对样本视频的语义理解输出。
+ *
+ * 含义：MiMo 从视频中提取的语义信息（场景描述、物体、动作、节奏模式）。
+ * 不是：生成的视频内容、渲染结果、或 FFmpeg 物理分析数据。
+ *
+ * 与 VideoMetadataSchema（ffprobe 物理数据）的区别：
+ * - VideoMetadataSchema: 物理属性（分辨率、帧率、编码）
+ * - VideoUnderstandingOutputSchema: 语义理解（场景内容、风格、结构检测）
+ */
+export const VideoUnderstandingOutputSchema = z.object({
+  id: z.string().min(1),
+  sampleName: z.string().min(1),
+  analyzedAt: z.string().min(1),
+  durationSeconds: z.number().positive(),
+  scenes: z.array(VideoSceneDescriptionSchema).min(1),
+  overallSummary: z.string().min(8),
+  styleNotes: z.array(z.string().min(1)),
+  detectedStructure: z.object({
+    estimatedPhases: z.array(z.string().min(1)),
+    rhythmPattern: RhythmPatternSchema,
+    dominantShotTypes: z.array(z.string().min(1)),
+  }),
+  processingNotes: z.array(z.string().min(1)),
+});
+
+/** 别名 — 与 VideoUnderstandingOutputSchema 相同，用于强调"结果"语义 */
+export const VideoUnderstandingResultSchema = VideoUnderstandingOutputSchema;
+
+// ═══════════════════════════════════════════════════════════════
+// 视频源输入 — 支持 URL / Base64 / 文件路径
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * 视频源输入 — 判别联合，支持三种输入方式：
+ * - url: 远程视频 URL
+ * - base64: Base64 编码的视频内容
+ * - file: 本地文件路径（上传后）
+ */
+export const VideoSourceInputSchema = z.discriminatedUnion("sourceType", [
+  z.object({
+    sourceType: z.literal("url"),
+    url: z.string().url(),
+  }),
+  z.object({
+    sourceType: z.literal("base64"),
+    content: z.string().min(1),
+  }),
+  z.object({
+    sourceType: z.literal("file"),
+    filePath: z.string().min(1),
+  }),
+]);
+
+// ═══════════════════════════════════════════════════════════════
+// 结构分析输入
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * 结构分析输入 — MiMo 结构分析的输入。
+ * 从视频理解结果中提取 ViralStructure。
+ */
+export const StructureAnalysisInputSchema = z.object({
+  videoUnderstanding: VideoUnderstandingOutputSchema,
+  templateId: TemplateIdSchema,
+  sampleName: z.string().min(1),
+  durationSeconds: z.number().positive().optional(),
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 素材理解 — DeepSeek 输出
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * 素材理解条目 — DeepSeek 对单个素材与单个槽位的匹配分析。
+ */
+export const MaterialUnderstandingItemSchema = z.object({
+  assetId: z.string().min(1),
+  slotId: z.string().min(1),
+  relevanceScore: z.number().min(0).max(1),
+  reasoning: z.string().min(2),
+  suggestedUse: z.string().min(2),
+});
+
+/**
+ * 素材理解结果 — DeepSeek 对全部素材的覆盖分析。
+ *
+ * 含义：DeepSeek 对用户素材与结构槽位匹配关系的推理结果。
+ * 不是：视频理解结果（那是 MiMo 的职责）。
+ */
+export const MaterialUnderstandingOutputSchema = z.object({
+  id: z.string().min(1),
+  analyzedMaterials: z.array(MaterialUnderstandingItemSchema),
+  coverageAssessment: z.string().min(2),
+  coverageScore: z.number().min(0).max(1),
+  materialGaps: z.array(
+    z.object({
+      slotId: z.string().min(1),
+      slotRole: z.string().min(1),
+      reason: z.string().min(2),
+    }),
+  ),
+  recommendations: z.array(z.string().min(1)),
+});
+
+/** 别名 — 与 MaterialUnderstandingOutputSchema 相同，用于强调"结果"语义 */
+export const MaterialUnderstandingResultSchema = MaterialUnderstandingOutputSchema;
+
+// ═══════════════════════════════════════════════════════════════
+// 编排器输入/输出
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * 编排器输入 — 完整的 AI 流水线输入参数。
+ */
+export const OrchestratorInputSchema = z.object({
+  sampleName: z.string().min(1),
+  templateId: TemplateIdSchema,
+  videoFilePath: z.string().optional(),
+  videoMetadata: VideoMetadataSchema.optional(),
+  durationSeconds: z.number().positive().optional(),
+  brief: ContentBriefSchema,
+  materials: z.array(MaterialAssetSchema),
+  options: GenerationOptionsSchema.optional(),
+});
+
+/** 单步时间统计 */
+export const StepTimingSchema = z.object({
+  stepName: z.string().min(1),
+  durationMs: z.number().int().nonnegative(),
+});
+
+/**
+ * 视频生成准备 — Seedance 生成参数（不实际调用 Seedance）。
+ * 编排器 Step 5 的输出，为下游 Seedance 调用准备参数。
+ */
+export const VideoGenerationPrepSchema = z.object({
+  readyForGeneration: z.boolean(),
+  scenesForGeneration: z.array(
+    z.object({
+      sceneId: z.string().min(1),
+      sceneTitle: z.string().min(1),
+      prompt: z.string().min(2),
+      durationSeconds: z.number().positive(),
+      ratio: z.string().min(1).default("16:9"),
+      sourceSlotPhase: z.string().min(1),
+    }),
+  ),
+  estimatedTotalDuration: z.number().positive(),
+  notes: z.array(z.string().min(1)),
+});
+
+/**
+ * 编排器输出 — 完整的 AI 流水线输出。
+ * 包含每一步的结果（如果该步成功）和错误信息（如果失败）。
+ */
+export const OrchestratorOutputSchema = z.object({
+  ok: z.boolean(),
+  videoUnderstanding: VideoUnderstandingOutputSchema.optional(),
+  structure: ViralStructureSchema.optional(),
+  materialUnderstanding: MaterialUnderstandingOutputSchema.optional(),
+  transferPlan: z
+    .object({
+      gapReport: GapReportSchema,
+      timeline: GeneratedTimelineSchema,
+    })
+    .optional(),
+  videoGenerationPrep: VideoGenerationPrepSchema.optional(),
+  error: z.string().optional(),
+  failedStep: z.string().optional(),
+  timing: z.array(StepTimingSchema),
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Pipeline 执行状态
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * AI Pipeline 执行记录 — 代表一次完整的流水线执行。
+ * 用于前端进度 UI、编排器状态追踪、重试管理。
+ *
+ * 注意：这是一次执行的状态记录，不是流水线定义本身。
+ */
+export const AiPipelineRunSchema = z.object({
+  id: z.string().min(1),
+  stage: PipelineStageSchema,
+  status: PipelineRunStatusSchema,
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  progress: z.number().int().min(0).max(100).optional(),
+  input: z.unknown().optional(),
+  output: z.unknown().optional(),
+  error: z.string().optional(),
+});
+
 // ── 类型导出 ──────────────────────────────────────────────────
 // 所有类型由 z.infer 从 schema 推导，保持单一真相源。
 // 外部模块只需 import 这些类型即可获得完整的类型安全。
@@ -359,3 +625,20 @@ export type VideoJob = z.infer<typeof VideoJobSchema>;
 export type VideoGenerateRequest = z.infer<typeof VideoGenerateRequestSchema>;
 export type VideoGenerateResponse = z.infer<typeof VideoGenerateResponseSchema>;
 export type VideoJobStatusResponse = z.infer<typeof VideoJobStatusResponseSchema>;
+export type PipelineStage = z.infer<typeof PipelineStageSchema>;
+export type PipelineRunStatus = z.infer<typeof PipelineRunStatusSchema>;
+export type ShotType = z.infer<typeof ShotTypeSchema>;
+export type RhythmPattern = z.infer<typeof RhythmPatternSchema>;
+export type VideoSceneDescription = z.infer<typeof VideoSceneDescriptionSchema>;
+export type VideoUnderstandingOutput = z.infer<typeof VideoUnderstandingOutputSchema>;
+export type VideoUnderstandingResult = z.infer<typeof VideoUnderstandingResultSchema>;
+export type VideoSourceInput = z.infer<typeof VideoSourceInputSchema>;
+export type StructureAnalysisInput = z.infer<typeof StructureAnalysisInputSchema>;
+export type MaterialUnderstandingItem = z.infer<typeof MaterialUnderstandingItemSchema>;
+export type MaterialUnderstandingOutput = z.infer<typeof MaterialUnderstandingOutputSchema>;
+export type MaterialUnderstandingResult = z.infer<typeof MaterialUnderstandingResultSchema>;
+export type OrchestratorInput = z.infer<typeof OrchestratorInputSchema>;
+export type StepTiming = z.infer<typeof StepTimingSchema>;
+export type VideoGenerationPrep = z.infer<typeof VideoGenerationPrepSchema>;
+export type OrchestratorOutput = z.infer<typeof OrchestratorOutputSchema>;
+export type AiPipelineRun = z.infer<typeof AiPipelineRunSchema>;

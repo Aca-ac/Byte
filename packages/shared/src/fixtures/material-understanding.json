@@ -1,0 +1,39 @@
+{
+  "id": "mu-structure-local-life-001",
+  "analyzedMaterials": [
+    {
+      "assetId": "asset-night-sign",
+      "slotId": "slot-local-hook",
+      "relevanceScore": 0.86,
+      "reasoning": "夜市入口照片 → 地点钩子 (explicit slot match, tag overlap: 入口/招牌/人群 vs 地点钩子)",
+      "suggestedUse": "直接用于地点钩子场景"
+    },
+    {
+      "assetId": "asset-food-closeup",
+      "slotId": "slot-local-detail",
+      "relevanceScore": 0.91,
+      "reasoning": "烤冷面特写 → 细节特写 (explicit slot match, tag overlap: 食物/特写/手作 vs 细节特写)",
+      "suggestedUse": "直接用于细节特写场景"
+    },
+    {
+      "assetId": "asset-copy-note",
+      "slotId": "slot-local-cta",
+      "relevanceScore": 0.72,
+      "reasoning": "情绪文案 → 情绪收束 (explicit slot match, type: text in requiredAssetTypes)",
+      "suggestedUse": "直接用于情绪收束场景"
+    }
+  ],
+  "coverageAssessment": "3/4 个槽位有合适素材，1 个槽位存在缺口",
+  "coverageScore": 0.72,
+  "materialGaps": [
+    {
+      "slotId": "slot-local-route",
+      "slotRole": "路线展开",
+      "reason": "缺少移动镜头类视频素材，仅有入口照片无法建立行走路径感"
+    }
+  ],
+  "recommendations": [
+    "路线展开槽位需要补充移动镜头素材",
+    "可用入口照片配合地图感箭头和文字转场模拟路线感"
+  ]
+}

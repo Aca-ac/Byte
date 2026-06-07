@@ -1,0 +1,17 @@
+{
+  "videoId": "video-old-town-food-walk-001",
+  "sourceType": "file",
+  "filePath": "uploads/old-town-food-walk.mp4",
+  "sampleName": "old-town-food-walk.mp4",
+  "templateId": "local-life-record",
+  "durationSeconds": 31,
+  "metadata": {
+    "durationSeconds": 31,
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "codec": "h264",
+    "format": "mp4",
+    "bitrate": 5200000
+  }
+}

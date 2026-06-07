@@ -1,0 +1,64 @@
+{
+  "id": "vu-old-town-food-walk-001",
+  "sampleName": "old-town-food-walk.mp4",
+  "analyzedAt": "2026-06-07T10:00:00Z",
+  "durationSeconds": 31,
+  "scenes": [
+    {
+      "sceneIndex": 0,
+      "startTimeSeconds": 0,
+      "endTimeSeconds": 5.2,
+      "description": "街口远景，招牌亮灯，人群缓慢走动，环境声先入",
+      "objects": ["招牌", "街灯", "人群"],
+      "actions": ["行走", "驻足"],
+      "onScreenText": [],
+      "shotType": "wide"
+    },
+    {
+      "sceneIndex": 1,
+      "startTimeSeconds": 5.2,
+      "endTimeSeconds": 12.8,
+      "description": "沿路线推进，路牌、门脸、排队镜头，行走路径清晰",
+      "objects": ["路牌", "门脸", "排队人群"],
+      "actions": ["走路", "排队", "指路"],
+      "onScreenText": ["路线箭头"],
+      "shotType": "motion"
+    },
+    {
+      "sceneIndex": 2,
+      "startTimeSeconds": 12.8,
+      "endTimeSeconds": 25.1,
+      "description": "食物特写密集展示，摊主手部动作，食物翻转瞬间",
+      "objects": ["烤冷面", "调料", "摊主手"],
+      "actions": ["翻面", "加料", "装盘"],
+      "onScreenText": ["卖点卡片"],
+      "shotType": "close_up"
+    },
+    {
+      "sceneIndex": 3,
+      "startTimeSeconds": 25.1,
+      "endTimeSeconds": 31,
+      "description": "夜景空镜，人物背影渐远，音乐降低，情绪收束",
+      "objects": ["夜景", "背影"],
+      "actions": ["渐行渐远"],
+      "onScreenText": [],
+      "shotType": "wide"
+    }
+  ],
+  "overallSummary": "视频以街口远景钩子开场，沿路线推进到店铺细节，用食物特写建立沉浸感，最后以夜景空镜和人物背影收束情绪。整体节奏从快到慢，符合生活探店的烟火气风格。",
+  "styleNotes": [
+    "模板类型: local-life-record",
+    "总时长: 31s",
+    "烟火气风格，真实感强",
+    "中文字幕叠加增强信息传递"
+  ],
+  "detectedStructure": {
+    "estimatedPhases": ["hook", "development", "proof", "cta"],
+    "rhythmPattern": "balanced",
+    "dominantShotTypes": ["wide", "motion", "close_up"]
+  },
+  "processingNotes": [
+    "检测到 4 个主要场景段落",
+    "镜头类型分布: wide(2), motion(1), close_up(1)"
+  ]
+}

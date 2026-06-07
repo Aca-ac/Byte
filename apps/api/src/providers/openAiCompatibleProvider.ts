@@ -3,6 +3,7 @@ import {
   GeneratedTimelineSchema,
   ViralStructureSchema,
 } from "@bod/shared";
+import { OPENAI_COMPAT_SYSTEM_PROMPT } from "../prompts";
 import type {
   AdjustPlanInput,
   AiProvider,
@@ -128,7 +129,7 @@ async function requestJson(
           {
             role: "system",
             content:
-              "You are a video structure transfer engine. Return strict JSON only. Do not claim rendered video output.",
+              OPENAI_COMPAT_SYSTEM_PROMPT,
           },
           { role: "user", content: prompt },
         ],
@@ -176,7 +177,7 @@ async function* requestStream(
           {
             role: "system",
             content:
-              "You are a video structure transfer engine. Return strict JSON only.",
+              OPENAI_COMPAT_SYSTEM_PROMPT,
           },
           { role: "user", content: prompt },
         ],
