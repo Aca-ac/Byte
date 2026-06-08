@@ -32,21 +32,14 @@ import type {
 // ═══════════════════════════════════════════════════════════════
 // MiMo Provider — 视频理解专用提供者
 // ═══════════════════════════════════════════════════════════════
-
-/** MiMo 视频理解的输入：视频路径/URL + 样本元信息 */
-export interface VideoUnderstandingInput {
-  videoFilePath?: string;
-  sampleName: string;
-  templateId: TemplateId;
-  durationSeconds?: number;
-  videoMetadata?: VideoMetadata;
-}
+// VideoUnderstandingInput 类型已迁移至 @bod/shared，由 VideoUnderstandingInputSchema 推导。
+// MiMoProvider 接口引用来自 @bod/shared 的类型。
 
 /** MiMo Provider 接口 */
 export interface MiMoProvider {
   name: string;
   understandVideo(
-    input: VideoUnderstandingInput,
+    input: import("@bod/shared").VideoUnderstandingInput,
   ): Promise<import("@bod/shared").VideoUnderstandingOutput>;
   analyzeStructure(input: import("@bod/shared").StructureAnalysisInput): Promise<ViralStructure>;
 }
@@ -54,21 +47,7 @@ export interface MiMoProvider {
 // ═══════════════════════════════════════════════════════════════
 // DeepSeek Provider — 推理与规划专用提供者
 // ═══════════════════════════════════════════════════════════════
-
-/** DeepSeek 素材理解的输入 */
-export interface MaterialUnderstandingInput {
-  materials: MaterialAsset[];
-  structure: ViralStructure;
-  brief: ContentBrief;
-}
-
-/** DeepSeek 迁移规划的输入 */
-export interface TransferPlanningInput {
-  structure: ViralStructure;
-  brief: ContentBrief;
-  materialUnderstanding: import("@bod/shared").MaterialUnderstandingOutput;
-  options?: GenerationOptions;
-}
+// MaterialUnderstandingInput / TransferPlanningInput 类型已迁移至 @bod/shared。
 
 /** DeepSeek 迁移规划的输出 */
 export type TransferPlanningOutput = {
@@ -80,10 +59,10 @@ export type TransferPlanningOutput = {
 export interface DeepSeekProvider {
   name: string;
   understandMaterials(
-    input: MaterialUnderstandingInput,
+    input: import("@bod/shared").MaterialUnderstandingInput,
   ): Promise<import("@bod/shared").MaterialUnderstandingOutput>;
   planTransfer(
-    input: TransferPlanningInput,
+    input: import("@bod/shared").TransferPlanningInput,
   ): Promise<TransferPlanningOutput>;
 }
 
@@ -159,11 +138,14 @@ export interface GeneratePlanStreamChunk {
 // ═══════════════════════════════════════════════════════════════
 
 export {
+  VideoUnderstandingInputSchema,
   VideoUnderstandingOutputSchema,
   VideoSceneDescriptionSchema,
   StructureAnalysisInputSchema,
+  MaterialUnderstandingInputSchema,
   MaterialUnderstandingItemSchema,
   MaterialUnderstandingOutputSchema,
+  TransferPlanningInputSchema,
   OrchestratorInputSchema,
   OrchestratorOutputSchema,
   StepTimingSchema,
@@ -179,12 +161,15 @@ export {
 } from "@bod/shared";
 
 export type {
+  VideoUnderstandingInput,
   VideoUnderstandingOutput,
   VideoSceneDescription,
   StructureAnalysisInput,
+  MaterialUnderstandingInput,
   MaterialUnderstandingItem,
   MaterialUnderstandingOutput,
   MaterialUnderstandingResult,
+  TransferPlanningInput,
   OrchestratorInput,
   OrchestratorOutput,
   StepTiming,

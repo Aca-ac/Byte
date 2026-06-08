@@ -358,8 +358,20 @@ export const PipelineRunStatusSchema = z.enum([
 ]);
 
 // ═══════════════════════════════════════════════════════════════
-// 视频理解 — MiMo 输出
+// 视频理解 — MiMo 输入/输出
 // ═══════════════════════════════════════════════════════════════
+
+/**
+ * MiMo 视频理解的输入：视频路径/URL + 样本元信息。
+ * 来自 API 层的请求参数或编排器的上游输出。
+ */
+export const VideoUnderstandingInputSchema = z.object({
+  videoFilePath: z.string().optional(),
+  sampleName: z.string().min(1),
+  templateId: TemplateIdSchema,
+  durationSeconds: z.number().positive().optional(),
+  videoMetadata: VideoMetadataSchema.optional(),
+});
 
 /**
  * 镜头类型枚举 — MiMo 视频理解中识别的镜头类型。
@@ -471,8 +483,15 @@ export const StructureAnalysisInputSchema = z.object({
 });
 
 // ═══════════════════════════════════════════════════════════════
-// 素材理解 — DeepSeek 输出
+// 素材理解 — DeepSeek 输入/输出
 // ═══════════════════════════════════════════════════════════════
+
+/** DeepSeek 素材理解的输入：素材列表 + 结构骨架 + 内容简报 */
+export const MaterialUnderstandingInputSchema = z.object({
+  materials: z.array(MaterialAssetSchema).min(1),
+  structure: ViralStructureSchema,
+  brief: ContentBriefSchema,
+});
 
 /**
  * 素材理解条目 — DeepSeek 对单个素材与单个槽位的匹配分析。
@@ -508,6 +527,14 @@ export const MaterialUnderstandingOutputSchema = z.object({
 
 /** 别名 — 与 MaterialUnderstandingOutputSchema 相同，用于强调"结果"语义 */
 export const MaterialUnderstandingResultSchema = MaterialUnderstandingOutputSchema;
+
+/** DeepSeek 迁移规划的输入：结构 + 简报 + 素材理解结果 + 生成选项 */
+export const TransferPlanningInputSchema = z.object({
+  structure: ViralStructureSchema,
+  brief: ContentBriefSchema,
+  materialUnderstanding: MaterialUnderstandingOutputSchema,
+  options: GenerationOptionsSchema.optional(),
+});
 
 // ═══════════════════════════════════════════════════════════════
 // 编排器输入/输出
@@ -629,6 +656,7 @@ export type PipelineStage = z.infer<typeof PipelineStageSchema>;
 export type PipelineRunStatus = z.infer<typeof PipelineRunStatusSchema>;
 export type ShotType = z.infer<typeof ShotTypeSchema>;
 export type RhythmPattern = z.infer<typeof RhythmPatternSchema>;
+export type VideoUnderstandingInput = z.infer<typeof VideoUnderstandingInputSchema>;
 export type VideoSceneDescription = z.infer<typeof VideoSceneDescriptionSchema>;
 export type VideoUnderstandingOutput = z.infer<typeof VideoUnderstandingOutputSchema>;
 export type VideoUnderstandingResult = z.infer<typeof VideoUnderstandingResultSchema>;
@@ -636,7 +664,9 @@ export type VideoSourceInput = z.infer<typeof VideoSourceInputSchema>;
 export type StructureAnalysisInput = z.infer<typeof StructureAnalysisInputSchema>;
 export type MaterialUnderstandingItem = z.infer<typeof MaterialUnderstandingItemSchema>;
 export type MaterialUnderstandingOutput = z.infer<typeof MaterialUnderstandingOutputSchema>;
+export type MaterialUnderstandingInput = z.infer<typeof MaterialUnderstandingInputSchema>;
 export type MaterialUnderstandingResult = z.infer<typeof MaterialUnderstandingResultSchema>;
+export type TransferPlanningInput = z.infer<typeof TransferPlanningInputSchema>;
 export type OrchestratorInput = z.infer<typeof OrchestratorInputSchema>;
 export type StepTiming = z.infer<typeof StepTimingSchema>;
 export type VideoGenerationPrep = z.infer<typeof VideoGenerationPrepSchema>;

@@ -10,4 +10,4 @@ export {
   buildOpenAiGeneratePrompt,
   buildOpenAiAdjustPrompt,
   buildSeedanceScenePrompt,
-} from "./templates";
+} from "@bod/shared";
