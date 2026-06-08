@@ -4,7 +4,7 @@ import {
 } from "@bod/shared";
 import { getDeepSeekConfig } from "../config/runtimeConfigStore";
 import {
-  DEEPSEEK_SYSTEM_PROMPT,
+  getSystemPrompt,
   buildMaterialUnderstandingPrompt,
   buildTransferPlanningPrompt,
 } from "../prompts";
@@ -57,7 +57,7 @@ export function createDeepSeekProvider(): DeepSeekProvider {
       const result = await requestJson(
         config,
         getDeepSeekConfig().model,
-        DEEPSEEK_SYSTEM_PROMPT,
+        getSystemPrompt("deepseek", "understandMaterials"),
         prompt,
       );
       return MaterialUnderstandingOutputSchema.parse(result);
@@ -78,7 +78,7 @@ export function createDeepSeekProvider(): DeepSeekProvider {
       const result = await requestJson(
         config,
         getDeepSeekConfig().model,
-        DEEPSEEK_SYSTEM_PROMPT,
+        getSystemPrompt("deepseek", "planTransfer"),
         prompt,
       );
       const objectPayload = result as Record<string, unknown>;
