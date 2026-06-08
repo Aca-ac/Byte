@@ -2,7 +2,7 @@ import { ViralStructureSchema } from "@bod/shared";
 import type { ViralStructure } from "@bod/shared";
 import { getMiMoConfig } from "../config/runtimeConfigStore";
 import {
-  MIMO_SYSTEM_PROMPT,
+  getSystemPrompt,
   buildVideoUnderstandingPrompt,
   buildStructureAnalysisPrompt,
 } from "../prompts";
@@ -56,7 +56,7 @@ export function createMiMoProvider(): MiMoProvider {
       }
 
       const prompt = buildVideoUnderstandingPrompt(input);
-      const result = await requestJson(http, model, MIMO_SYSTEM_PROMPT, prompt);
+      const result = await requestJson(http, model, getSystemPrompt("mimo", "understandVideo"), prompt);
       return VideoUnderstandingOutputSchema.parse(result);
     },
 
@@ -72,7 +72,7 @@ export function createMiMoProvider(): MiMoProvider {
       }
 
       const prompt = buildStructureAnalysisPrompt(input);
-      const result = await requestJson(http, model, MIMO_SYSTEM_PROMPT, prompt);
+      const result = await requestJson(http, model, getSystemPrompt("mimo", "analyzeStructure"), prompt);
       return ViralStructureSchema.parse(result);
     },
   };
