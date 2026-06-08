@@ -1,0 +1,15 @@
+{
+  "id": "run-old-town-food-walk-001",
+  "stage": "transfer-planning",
+  "status": "succeeded",
+  "createdAt": "2026-06-07T10:00:00Z",
+  "updatedAt": "2026-06-07T10:00:05Z",
+  "progress": 100,
+  "timing": [
+    { "stepName": "sampleVideoUnderstanding", "durationMs": 1200 },
+    { "stepName": "structureAnalysis", "durationMs": 800 },
+    { "stepName": "materialUnderstanding", "durationMs": 950 },
+    { "stepName": "transferPlanning", "durationMs": 1100 },
+    { "stepName": "videoGenerationPrep", "durationMs": 5 }
+  ]
+}

@@ -1,5 +1,6 @@
 import { ZodError } from "zod";
 import type { GeneratedTimeline } from "@bod/shared";
+import { buildSeedanceScenePrompt } from "../prompts";
 import type {
   MiMoProvider,
   DeepSeekProvider,
@@ -31,7 +32,7 @@ function buildVideoGenerationPrep(timeline: GeneratedTimeline): VideoGenerationP
   const scenesForGeneration = timeline.scenes.map((scene) => ({
     sceneId: scene.id,
     sceneTitle: scene.title,
-    prompt: `${scene.script}\n\n视觉方向: ${scene.visualDirection}\n包装: ${scene.packaging.join(", ")}`,
+    prompt: buildSeedanceScenePrompt(scene.script, scene.visualDirection, scene.packaging),
     durationSeconds: scene.durationSeconds,
     ratio: "16:9",
     sourceSlotPhase: scene.id.split("-").slice(1).join("-"),
