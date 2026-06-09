@@ -29,6 +29,13 @@ import {
 
 const RENDER_DIR = join(process.cwd(), "renders");
 
+// UUID v4 + "job-" 前缀的模式 — 拒绝路径穿越攻击
+// 渲染文件命名格式：job-{uuid}.mp4
+const RENDER_FILENAME_RE = /^job-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mp4$/i;
+
+// Remotion 渲染进度（内存存储，仅用于非 Seedance 任务）
+const remotionProgress = new Map<string, number>();
+
 // ── Remotion fallback ────────────────────────────────────────────
 
 /** 从 prompt 构建最简单的单场景时间线用于 Remotion fallback */
@@ -73,11 +80,12 @@ async function renderWithRemotion(
   const result = await renderTimeline({
     timeline,
     outputPath,
-    onProgress: () => {
-      // Progress updates could be stored in job metadata if needed
+    onProgress: (percent: number) => {
+      remotionProgress.set(jobId, percent);
     },
   });
 
+  remotionProgress.set(jobId, 100);
   return result.outputPath;
 }
 
@@ -267,16 +275,118 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
       failed: 0,
     };
 
+    // Remotion 渲染中的任务使用实际进度
+    const progress =
+      job.fallbackUsed && job.status === "running"
+        ? remotionProgress.get(job.jobId) ?? fallbackProgress[job.status]
+        : fallbackProgress[job.status];
+
     return VideoJobStatusResponseSchema.parse({
       jobId: job.jobId,
       status: job.status,
       input: job.input,
       createdAt: job.createdAt,
       updatedAt: job.updatedAt,
-      progress: fallbackProgress[job.status],
+      progress,
       resultUrl: job.resultUrl,
       error: job.error,
       fallbackUsed: job.fallbackUsed,
+    });
+  });
+
+  // ── GET /api/renders/:filename ───────────────────────────────
+  // 公开渲染文件访问路由，带路径穿越保护（与 media.ts 模式一致）
+
+  app.get("/api/renders/:filename", async (request, reply) => {
+    const { filename } = request.params as { filename: string };
+
+    // 仅允许 job-{uuid}.mp4 格式，拒绝路径穿越
+    if (!RENDER_FILENAME_RE.test(filename)) {
+      return reply.status(400).send({
+        error: "Invalid render filename",
+        code: "BAD_REQUEST",
+      });
+    }
+
+    const filepath = join(RENDER_DIR, filename);
+
+    try {
+      const fileStat = await stat(filepath);
+      if (!fileStat.isFile()) {
+        return reply.status(404).send({
+          error: "Render not found",
+          code: "NOT_FOUND",
+        });
+      }
+
+      reply.type("video/mp4");
+      reply.header("cache-control", "public, max-age=3600");
+      return reply.send(createReadStream(filepath));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        return reply.status(404).send({
+          error: "Render not found",
+          code: "NOT_FOUND",
+        });
+      }
+      throw err;
+    }
+  });
+
+  // ── POST /api/video/render ──────────────────────────────────
+  // 独立 Remotion 渲染端点（不依赖 Seedance）
+
+  app.post("/api/video/render", async (request, reply) => {
+    const parsed = VideoGenerateRequestSchema.safeParse(request.body);
+
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: "Request validation failed",
+        code: "ZOD_VALIDATION_ERROR",
+        details: parsed.error.issues.map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+    }
+
+    const input = parsed.data;
+    const job = createVideoJob(input);
+
+    try {
+      updateVideoJob(job.jobId, { status: "running", fallbackUsed: true });
+
+      const outputPath = await renderWithRemotion(job.jobId, {
+        sceneId: input.sceneId,
+        prompt: input.prompt,
+        durationSeconds: input.durationSeconds,
+      });
+
+      updateVideoJob(job.jobId, {
+        status: "fallback",
+        resultUrl: outputPath,
+        fallbackUsed: true,
+      });
+    } catch (error) {
+      updateVideoJob(job.jobId, {
+        status: "failed",
+        error: error instanceof Error ? error.message : "Remotion render failed",
+        fallbackUsed: true,
+      });
+    }
+
+    const updated = getVideoJob(job.jobId);
+    if (!updated) {
+      return reply.status(500).send({
+        error: "Job created but could not be retrieved",
+        code: "INTERNAL_ERROR",
+      });
+    }
+
+    return VideoGenerateResponseSchema.parse({
+      jobId: updated.jobId,
+      status: updated.status,
+      createdAt: updated.createdAt,
     });
   });
 
@@ -284,13 +394,32 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
 
   app.get("/api/video/jobs/:id/download", async (request, reply) => {
     const { id } = request.params as { id: string };
-    const job = getVideoJob(id);
+    let job = getVideoJob(id);
 
     if (!job) {
       return reply.status(404).send({
         error: `Job ${id} not found`,
         code: "NOT_FOUND",
       });
+    }
+
+    // 如果有 Seedance taskId 且状态不是终态，先轮询最新状态
+    if (
+      job.seedanceTaskId &&
+      job.status !== "succeeded" &&
+      job.status !== "failed" &&
+      job.status !== "fallback"
+    ) {
+      try {
+        const seedanceStatus = await seedance.pollTask(job.seedanceTaskId);
+        syncSeedanceStatus(job, seedanceStatus);
+        // 重新读取更新后的 job
+        const refreshed = getVideoJob(id);
+        if (refreshed) job = refreshed;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        request.log.warn({ jobId: id, err: message }, "Seedance pollTask failed in download handler");
+      }
     }
 
     if (job.status !== "succeeded" && job.status !== "fallback") {

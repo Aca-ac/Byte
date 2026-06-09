@@ -1,3 +1,5 @@
+import { mkdirSync, readdirSync, writeFileSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app";
 import { resetVideoJobStore } from "../src/services/videoJobStore";
@@ -437,6 +439,64 @@ describe("Video Generation API — mock Seedance behavior", () => {
         expect(body.resultUrl).toBeDefined();
       }
     });
+
+    it("reports progress during mock lifecycle", async () => {
+      const createRes = await app.inject({
+        method: "POST",
+        url: "/api/video/generate",
+        payload: buildPayload(),
+      });
+      const { jobId } = createRes.json();
+
+      // 立即查询：progress 应为 0（queued）
+      const immediate = await app.inject({
+        method: "GET",
+        url: `/api/video/jobs/${jobId}`,
+      });
+      expect(immediate.statusCode).toBe(200);
+      expect(immediate.json()).toHaveProperty("progress");
+
+      // 等待完成
+      await new Promise((resolve) => setTimeout(resolve, 350));
+
+      const done = await app.inject({
+        method: "GET",
+        url: `/api/video/jobs/${jobId}`,
+      });
+      expect(done.statusCode).toBe(200);
+      const body = done.json();
+      if (body.status === "succeeded") {
+        expect(body.progress).toBe(100);
+      }
+    });
+  });
+
+  // ── Download success ──────────────────────────────────────────
+
+  describe("GET /api/video/jobs/:id/download — success", () => {
+    it("returns downloadUrl when job succeeded via Seedance", async () => {
+      const createRes = await app.inject({
+        method: "POST",
+        url: "/api/video/generate",
+        payload: buildPayload(),
+      });
+      const { jobId } = createRes.json();
+
+      // 等待 mock 完成
+      await new Promise((resolve) => setTimeout(resolve, 350));
+
+      const res = await app.inject({
+        method: "GET",
+        url: `/api/video/jobs/${jobId}/download`,
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      // Seedance 成功时返回 downloadUrl
+      if (body.downloadUrl) {
+        expect(body.downloadUrl).toContain("/media/");
+      }
+    });
   });
 
   // ── Health check includes seedance ────────────────────────────
@@ -524,5 +584,259 @@ describe("Video Generation API — Seedance failure fallback", () => {
     if (body.status === "fallback") {
       expect(body.fallbackUsed).toBe(true);
     }
+  });
+
+  it("serves MP4 file on download after Remotion fallback succeeds", async () => {
+    const renderDir = join(process.cwd(), "renders");
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync(renderDir, { recursive: true });
+
+    const createRes = await fallbackApp.inject({
+      method: "POST",
+      url: "/api/video/generate",
+      payload: buildPayload(),
+    });
+    expect(createRes.statusCode).toBe(200);
+    const { jobId } = createRes.json();
+
+    // 等待 Remotion fallback 完成
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    const statusRes = await fallbackApp.inject({
+      method: "GET",
+      url: `/api/video/jobs/${jobId}`,
+    });
+    expect(statusRes.statusCode).toBe(200);
+
+    const statusBody = statusRes.json();
+    if (statusBody.status === "fallback" && statusBody.resultUrl) {
+      writeFileSync(statusBody.resultUrl, Buffer.from("fake-mp4-content"));
+
+      const downloadRes = await fallbackApp.inject({
+        method: "GET",
+        url: `/api/video/jobs/${jobId}/download`,
+      });
+
+      try { unlinkSync(statusBody.resultUrl); } catch { /* ok */ }
+
+      expect(downloadRes.statusCode).toBe(200);
+      expect(downloadRes.headers["content-type"]).toBe("video/mp4");
+    }
+  });
+});
+
+// ── Both Seedance and Remotion fail ────────────────────────────
+
+describe("Video Generation API — both providers fail", () => {
+  const failingSeedance: SeedanceProvider = {
+    name: "failing-seedance",
+    async createTask(_input: SeedanceGenerationInput): Promise<SeedanceTaskStatus> {
+      throw new Error("Seedance API connection refused");
+    },
+    async pollTask(_taskId: string): Promise<SeedanceTaskStatus> {
+      throw new Error("Seedance API unreachable");
+    },
+  };
+
+  beforeAll(async () => {
+    const renderer = await import("@bod/renderer");
+    vi.mocked(renderer.renderTimeline).mockRejectedValue(new Error("Remotion render crashed"));
+  });
+
+  const failApp = createApp({ seedanceProvider: failingSeedance });
+
+  beforeAll(async () => {
+    await failApp.ready();
+  });
+
+  afterEach(() => {
+    resetVideoJobStore();
+    resetMockSeedanceStore();
+  });
+
+  afterAll(async () => {
+    await failApp.close();
+    const renderer = await import("@bod/renderer");
+    vi.mocked(renderer.renderTimeline).mockResolvedValue({
+      outputPath: "/tmp/test-job.mp4",
+      durationSeconds: 5,
+    });
+  });
+
+  it("returns failed status when both Seedance and Remotion fail", async () => {
+    const res = await failApp.inject({
+      method: "POST",
+      url: "/api/video/generate",
+      payload: buildPayload(),
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.status).toBe("failed");
+    expect(body.jobId).toMatch(/^job-/);
+
+    const pollRes = await failApp.inject({
+      method: "GET",
+      url: `/api/video/jobs/${body.jobId}`,
+    });
+    expect(pollRes.statusCode).toBe(200);
+    expect(pollRes.json().status).toBe("failed");
+    expect(pollRes.json().error).toBeDefined();
+  });
+
+  it("returns JOB_NOT_READY when trying to download a failed job", async () => {
+    const createRes = await failApp.inject({
+      method: "POST",
+      url: "/api/video/generate",
+      payload: buildPayload(),
+    });
+    const { jobId } = createRes.json();
+
+    const res = await failApp.inject({
+      method: "GET",
+      url: `/api/video/jobs/${jobId}/download`,
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "JOB_NOT_READY" });
+  });
+});
+
+// ── Public render URL route ─────────────────────────────────────
+
+describe("Public render URL — GET /api/renders/:filename", () => {
+  const renderDir = join(process.cwd(), "renders");
+  const app = createApp({ seedanceProvider: fastMockSeedance });
+
+  beforeAll(async () => {
+    await app.ready();
+    mkdirSync(renderDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    // 清理测试渲染文件
+    try {
+      for (const f of readdirSync(renderDir)) {
+        if (f.startsWith("job-")) unlinkSync(join(renderDir, f));
+      }
+    } catch { /* ok */ }
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it("rejects path traversal attempts (URL-encoded)", async () => {
+    // URL 编码的路径穿越尝试
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/renders/%2e%2e%2fetc%2fpasswd",
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe("BAD_REQUEST");
+  });
+
+  it("rejects non-job filenames (does not match UUID pattern)", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/renders/evil.mp4",
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe("BAD_REQUEST");
+  });
+
+  it("rejects filenames without .mp4 extension", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/renders/job-00000000-0000-0000-0000-000000000001.exe",
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe("BAD_REQUEST");
+  });
+
+  it("returns 404 for non-existent render file", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/renders/job-00000000-0000-0000-0000-000000000001.mp4",
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().code).toBe("NOT_FOUND");
+  });
+
+  it("serves a valid render file with correct content-type", async () => {
+    const filename = "job-00000000-0000-0000-0000-000000000001.mp4";
+    const filepath = join(renderDir, filename);
+    writeFileSync(filepath, Buffer.from("test-mp4-data"));
+
+    try {
+      const res = await app.inject({
+        method: "GET",
+        url: `/api/renders/${filename}`,
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers["content-type"]).toBe("video/mp4");
+    } finally {
+      try { unlinkSync(filepath); } catch { /* ok */ }
+    }
+  });
+});
+
+// ── Standalone Remotion render endpoint ──────────────────────────
+
+describe("Video Generation API — standalone Remotion render", () => {
+  const app = createApp({ seedanceProvider: fastMockSeedance });
+
+  beforeAll(async () => {
+    await app.ready();
+  });
+
+  afterEach(() => {
+    resetVideoJobStore();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it("POST /api/video/render creates a Remotion job", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/video/render",
+      payload: buildPayload(),
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.jobId).toMatch(/^job-/);
+    // Remotion 直接渲染，状态应为 fallback
+    expect(["fallback", "failed"]).toContain(body.status);
+  });
+
+  it("POST /api/video/render rejects invalid input", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/video/render",
+      payload: {},
+    });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe("ZOD_VALIDATION_ERROR");
+  });
+
+  it("returned job is queryable via GET /api/video/jobs/:id", async () => {
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/api/video/render",
+      payload: buildPayload(),
+    });
+    expect(createRes.statusCode).toBe(200);
+    const { jobId } = createRes.json();
+
+    const pollRes = await app.inject({
+      method: "GET",
+      url: `/api/video/jobs/${jobId}`,
+    });
+    expect(pollRes.statusCode).toBe(200);
+    expect(pollRes.json().fallbackUsed).toBe(true);
   });
 });

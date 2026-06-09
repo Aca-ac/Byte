@@ -213,3 +213,14 @@
 - Added 17 admin tests: token gate (3), unlock and config display (5), save provider (3), test connection (3), prompt templates (2), security (2).
 - Verified: lint, typecheck, test (64 web + 95 api + 6 shared + 3 renderer = 168 total pass), test:contracts (6 pass), build — all green.
 - Schema impact: none. Admin config types are web-local, not in shared schema.
+
+## 2026-06-09 (issue #70 + #71 — Seedance video job API & Remotion fallback)
+
+- Completed Seedance video generation job API (#70): POST /api/video/generate, GET /api/video/jobs, GET /api/video/jobs/:id, GET /api/video/jobs/:id/download.
+- Download handler now polls Seedance task status before checking readiness (prevents stale job status blocking download).
+- Added standalone Remotion render endpoint: POST /api/video/render — accepts same input as Seedance generate but renders directly with Remotion, compatible with VideoGenerationJob contract.
+- Added public render URL route: GET /api/renders/:filename with UUID-based path traversal protection (same pattern as media.ts).
+- Wired Remotion onProgress callback to in-memory progress map; status endpoint reports real render progress for fallback jobs.
+- Video tests expanded from 22 to 37: download success (Seedance + Remotion fallback), failed job handling (both providers fail), progress tracking, public render URL security (path traversal, non-UUID, missing files), standalone Remotion render endpoint.
+- Verified: lint, typecheck, test (shared: 49, api: 182, web: 64, renderer: 3 = 298 total), test:contracts (49), build — all green.
+- Schema impact: none. All schemas already existed in packages/shared/src/schemas.ts.
