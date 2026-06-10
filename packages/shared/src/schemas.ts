@@ -62,6 +62,10 @@ export const ViralStructureSchema = z.object({
     packagingTags: z.array(z.string().min(1)),
   }),
   explainabilityNotes: z.array(z.string().min(1)),
+  /** 分析结果来源：mimo=真实视频理解，mock=示例模板，openai-compatible=通用模型 */
+  analysisSource: z.enum(["mimo", "mock", "openai-compatible"]).optional(),
+  /** 若使用了兜底方案，记录原因 */
+  fallbackReason: z.string().optional(),
 });
 
 // ── 内容简报（ContentBrief）───────────────────────────────────
@@ -667,6 +671,8 @@ export const PipelineRunStatusSchema = z.enum([
  */
 export const VideoUnderstandingInputSchema = z.object({
   videoFilePath: z.string().optional(),
+  /** 公网可访问的视频 URL，供多模态模型直接理解画面 */
+  videoUrl: z.string().url().optional(),
   sampleName: z.string().min(1),
   templateId: TemplateIdSchema,
   durationSeconds: z.number().positive().optional(),

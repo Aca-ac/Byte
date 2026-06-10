@@ -64,7 +64,20 @@ export function createMiMoProvider(): MiMoProvider {
         fallbackUserPrompt: fallbackPrompt,
         input,
       });
-      const result = await requestJson(http, model, runtimePrompt.systemPrompt, runtimePrompt.userPrompt);
+      const userContent = input.videoUrl
+        ? [
+            { type: "text" as const, text: runtimePrompt.userPrompt },
+            { type: "video_url" as const, video_url: { url: input.videoUrl } },
+          ]
+        : undefined;
+
+      const result = await requestJson(
+        http,
+        model,
+        runtimePrompt.systemPrompt,
+        runtimePrompt.userPrompt,
+        { userContent },
+      );
       return VideoUnderstandingOutputSchema.parse(result);
     },
 

@@ -96,6 +96,8 @@ interface WorkspaceContextValue {
   selectedScene: TimelineScene | null;
   isAnalyzed: boolean;
   isGenerated: boolean;
+  usedDemoFallback: boolean;
+  analysisSourceLabel: string | null;
 
   // actions
   setTemplateId: (id: TemplateId) => void;
@@ -150,6 +152,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     () => getDemoByTemplate("local-life-record").brief,
   );
   const [briefDirty, setBriefDirty] = useState(false);
+  const [usedDemoFallback, setUsedDemoFallback] = useState(false);
 
   const activeDemo = useMemo(
     () => getDemoByTemplate(templateId),
@@ -187,6 +190,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setSampleStatus("idle");
     setSampleError(null);
     setMaterialsState({ status: "idle", errors: [] });
+    setUsedDemoFallback(false);
   }
 
   function updateBrief(patch: Partial<ContentBrief>) {
@@ -258,13 +262,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const diagnosis = await createMaterialDiagnosis({
         storyboard,
         materials: generateInput.materials,
+        structure: generateInput.structure,
+        brief: generateInput.brief,
       });
       setMaterialDiagnosis(diagnosis);
 
       setStatus(t("status.generating.timeline"));
-      const plan = await createExecutablePlan({ storyboard, diagnosis });
+      const plan = await createExecutablePlan({
+        storyboard,
+        diagnosis,
+        structure: generateInput.structure,
+        brief: generateInput.brief,
+        materials: generateInput.materials,
+      });
       setExecutablePlan(plan);
       setGeneratedTimeline(plan.timeline);
+      setUsedDemoFallback(false);
       setStatus(t("status.timeline.ready"));
       return;
     } catch {
@@ -307,6 +320,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
 
     setGeneratedTimeline(activeDemo.timeline);
+    setUsedDemoFallback(true);
     setStatus(t("status.timeline.ready"));
   }
 
@@ -336,15 +350,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         uploadedFileName: uploadResult.storedAs,
       });
       setActiveStructure(structure);
-      setSampleStatus("analyzed");
-      setSampleError(null);
-      setStatus(t("sample.status.analyzed"));
-    } catch {
-      // Analyze failed — fall back to demo with clear labeling
+      if (structure.analysisSource === "mock") {
+        setActiveStructure(structure);
+        setSampleStatus("fallback-demo");
+        setUsedDemoFallback(true);
+        setSampleError(structure.fallbackReason ?? null);
+        setStatus(t("sample.status.fallback"));
+      } else {
+        setSampleStatus("analyzed");
+        setUsedDemoFallback(false);
+        setSampleError(null);
+        setStatus(t("sample.status.analyzed"));
+      }
+    } catch (err) {
       setActiveStructure(null);
-      setSampleStatus("fallback-demo");
-      setSampleError(null);
-      setStatus(t("sample.status.fallback"));
+      setSampleStatus("failed");
+      setSampleError(
+        err instanceof Error ? err.message : t("sample.status.failed"),
+      );
+      setStatus(t("sample.status.failed"));
     }
   }
 
@@ -498,6 +522,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     selectedScene,
     isAnalyzed: activeStructure !== null,
     isGenerated: generatedTimeline !== null,
+    usedDemoFallback,
+    analysisSourceLabel: displayStructure.analysisSource
+      ? displayStructure.analysisSource === "mimo"
+        ? "MiMo 真实解析"
+        : displayStructure.analysisSource === "openai-compatible"
+          ? "AI 模型解析"
+          : "示例模板"
+      : null,
     setTemplateId,
     setVersionLabel,
     setSelectedSceneId,

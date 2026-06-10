@@ -218,6 +218,8 @@ export async function createStoryboardDraft(input: {
 export async function createMaterialDiagnosis(input: {
   storyboard: StoryboardDraft;
   materials: MaterialAsset[];
+  structure?: ViralStructure;
+  brief?: ContentBrief;
 }): Promise<MaterialDiagnosis> {
   const response = await fetch("/api/creative/diagnosis", {
     method: "POST",
@@ -230,6 +232,9 @@ export async function createMaterialDiagnosis(input: {
 export async function createExecutablePlan(input: {
   storyboard: StoryboardDraft;
   diagnosis: MaterialDiagnosis;
+  structure?: ViralStructure;
+  brief?: ContentBrief;
+  materials?: MaterialAsset[];
 }): Promise<ExecutablePlan> {
   const response = await fetch("/api/creative/executable-plan", {
     method: "POST",

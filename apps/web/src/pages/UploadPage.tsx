@@ -14,7 +14,14 @@ export function UploadPage() {
   const { id: projectId } = useParams<{ id: string }>();
   const sampleInputRef = useRef<HTMLInputElement>(null);
   const hasAdvancedRef = useRef(false);
-  const { sampleStatus, sampleError, handleSampleUpload, displayStructure, isAnalyzed } = useWorkspace();
+  const {
+    sampleStatus,
+    sampleError,
+    handleSampleUpload,
+    displayStructure,
+    isAnalyzed,
+    analysisSourceLabel,
+  } = useWorkspace();
   const { updateProject, setActiveProjectId } = useProject();
 
   const [isDragOver, setIsDragOver] = useState(false);
@@ -39,10 +46,15 @@ export function UploadPage() {
 
   // Auto-advance when analysis completes
   useEffect(() => {
-    if (isAnalyzed && sampleStatus === "analyzed" && projectId && !hasAdvancedRef.current) {
+    if (
+      isAnalyzed &&
+      (sampleStatus === "analyzed" || sampleStatus === "fallback-demo") &&
+      projectId &&
+      !hasAdvancedRef.current
+    ) {
       hasAdvancedRef.current = true;
       updateProject(projectId, {
-        status: "analyzed",
+        status: sampleStatus === "fallback-demo" ? "draft" : "analyzed",
         referenceVideo: {
           fileName: displayStructure.sourceVideoName,
           uploadedAt: new Date().toISOString(),
@@ -213,9 +225,17 @@ export function UploadPage() {
                   <HardDrive size={12} />
                   {displayStructure.slots.length} {t("panel.structure.slots")}
                 </span>
-                <span className="upload-result-tag upload-result-tag--accent">
+                <span
+                  className={`upload-result-tag ${
+                    sampleStatus === "fallback-demo"
+                      ? "upload-result-tag--warn"
+                      : "upload-result-tag--accent"
+                  }`}
+                >
                   <Sparkles size={12} />
-                  {t("sample.status.analyzed")}
+                  {sampleStatus === "fallback-demo"
+                    ? t("sample.status.fallback")
+                    : analysisSourceLabel ?? t("sample.status.analyzed")}
                 </span>
               </div>
             </div>

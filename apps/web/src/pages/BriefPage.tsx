@@ -148,6 +148,7 @@ export function BriefPage() {
                 <h2>{t("brief.checklist.title")}</h2>
               </div>
             </div>
+            <div className="panel-body panel-body--tight">
             <div className="brief-checklist">
               {recommendations.map((rec, i) => (
                 <div
@@ -166,6 +167,7 @@ export function BriefPage() {
                   </span>
                 </div>
               ))}
+            </div>
             </div>
           </section>
         </aside>

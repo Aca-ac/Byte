@@ -370,7 +370,44 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
     });
   });
 
-  it("shows fallback-demo status when analyze fails, not misleading ready text", async () => {
+  it("shows fallback-demo status when analyze returns mock source, not misleading ready text", async () => {
+    const mockUploadFile = vi.mocked(uploadFile);
+    const mockAnalyzeSample = vi.mocked(analyzeSample);
+
+    mockUploadFile.mockResolvedValue({
+      id: "asset-sample",
+      type: "video",
+      label: "sample.mp4",
+      description: "sample video",
+      tags: ["video"],
+      usableForSlotIds: [],
+      strength: 0.5,
+      storedAs: "uuid-sample.mp4",
+      sizeBytes: 1024,
+      mimeType: "video/mp4",
+      publicUrl: "/media/uuid-sample.mp4",
+      analysisStatus: "pending" as const,
+    });
+    mockAnalyzeSample.mockResolvedValue({
+      ...analyzedStructure,
+      analysisSource: "mock",
+      fallbackReason: "MiMo API key 未配置",
+    });
+
+    const user = userEvent.setup();
+    renderApp();
+
+    const file = new File(["video"], "sample.mp4", { type: "video/mp4" });
+    const input = screen.getByTestId("sample-upload-input") as HTMLInputElement;
+    await user.upload(input, file);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("sample-status")).toHaveTextContent(/演示样例兜底/);
+      expect(screen.queryByText(/样例结构已准备/)).not.toBeInTheDocument();
+    });
+  });
+
+  it("shows failed status when analyze request throws", async () => {
     const mockUploadFile = vi.mocked(uploadFile);
     const mockAnalyzeSample = vi.mocked(analyzeSample);
 
@@ -398,8 +435,7 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
     await user.upload(input, file);
 
     await waitFor(() => {
-      expect(screen.getByTestId("sample-status")).toHaveTextContent(/演示样例兜底/);
-      expect(screen.queryByText(/样例结构已准备/)).not.toBeInTheDocument();
+      expect(screen.getByTestId("sample-status")).toHaveTextContent(/样例上传或分析失败/);
     });
   });
 

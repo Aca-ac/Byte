@@ -269,11 +269,33 @@ export function GeneratePage() {
             <h3>{t("generate.success.title")}</h3>
             <p>{t("generate.success.desc")}</p>
 
-            <div className="generate-preview">
-              <div className="generate-preview-placeholder">
-                <Film size={32} />
-                <span>{t("generate.preview.placeholder")}</span>
-              </div>
+            <div className="generate-preview" data-testid="generate-preview">
+              {readyJobs[0]?.previewUrl || readyJobs[0]?.downloadUrl ? (
+                <video
+                  className="generate-preview-video"
+                  controls
+                  src={readyJobs[0].previewUrl ?? readyJobs[0].downloadUrl}
+                />
+              ) : (
+                <div className="generate-preview-placeholder">
+                  <Film size={32} />
+                  <span>{t("generate.preview.placeholder")}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="generate-provider-badges">
+              {readyJobs.map((job) => (
+                <span
+                  key={job.jobId}
+                  className={`generate-provider-badge ${
+                    job.fallbackUsed ? "generate-provider-badge--fallback" : ""
+                  }`}
+                >
+                  {job.fallbackUsed ? "Remotion 备用方案" : "Seedance 真实生成"}
+                  {job.status === "failed" ? " · 失败" : ""}
+                </span>
+              ))}
             </div>
 
             <div className="generate-success-actions">

@@ -23,6 +23,15 @@ export interface ChatCompletionResponse {
   }>;
 }
 
+export type ChatContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } }
+  | { type: "video_url"; video_url: { url: string } };
+
+export interface RequestJsonOptions {
+  userContent?: ChatContentPart[];
+}
+
 // ---- utilities ------------------------------------------------------------
 
 function isTransient(status: number): boolean {
@@ -105,7 +114,13 @@ export async function requestJson(
   model: string,
   systemPrompt: string,
   userPrompt: string,
+  options?: RequestJsonOptions,
 ): Promise<unknown> {
+  const userMessageContent =
+    options?.userContent && options.userContent.length > 0
+      ? options.userContent
+      : userPrompt;
+
   const response = await fetchWithRetry(
     `${config.baseUrl.replace(/\/$/, "")}/chat/completions`,
     {
@@ -120,7 +135,7 @@ export async function requestJson(
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
+          { role: "user", content: userMessageContent },
         ],
       }),
     },

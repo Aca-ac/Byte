@@ -163,3 +163,35 @@ export function resetRuntimeConfig(): void {
 export function hasRuntimeConfig(provider: "mimo" | "deepseek" | "seedance"): boolean {
   return store[provider] !== null;
 }
+
+function hasApiKey(key: string | undefined): boolean {
+  return typeof key === "string" && key.trim().length > 0;
+}
+
+/** MiMo 是否已配置可用 API key */
+export function isMiMoConfigured(): boolean {
+  return hasApiKey(getMiMoConfig().apiKey);
+}
+
+/** DeepSeek 是否已配置可用 API key */
+export function isDeepSeekConfigured(): boolean {
+  return hasApiKey(getDeepSeekConfig().apiKey);
+}
+
+/** Seedance 是否已配置可用 API key */
+export function isSeedanceConfigured(): boolean {
+  return hasApiKey(getSeedanceConfig().apiKey);
+}
+
+/** 各 provider 配置状态摘要（供 /health 与排查） */
+export function getProviderConfigStatus(): {
+  mimo: boolean;
+  deepseek: boolean;
+  seedance: boolean;
+} {
+  return {
+    mimo: isMiMoConfigured(),
+    deepseek: isDeepSeekConfigured(),
+    seedance: isSeedanceConfigured(),
+  };
+}

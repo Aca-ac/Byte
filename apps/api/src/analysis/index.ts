@@ -4,7 +4,7 @@ import { scoreHighlights } from "./highlightDetection";
 import { detectSceneBoundaries, extractKeyframes } from "./sceneDetection";
 import { recommendSegments } from "./segmentRecommendation";
 import { classifyShots } from "./shotClassification";
-import type { VideoAnalysisResult } from "./types";
+import type { SceneBoundary, VideoAnalysisResult } from "./types";
 
 export { getVideoMetadata } from "./ffprobe";
 export { detectSceneBoundaries, extractKeyframes } from "./sceneDetection";
@@ -28,14 +28,29 @@ export async function analyzeVideo(
   filePath: string,
   keyframeDir?: string,
 ): Promise<VideoAnalysisResult> {
-  const [metadata, scenes] = await Promise.all([
-    getVideoMetadata(filePath),
-    detectSceneBoundaries(filePath),
-  ]);
+  let metadata: VideoAnalysisResult["metadata"];
+  let scenes: SceneBoundary[] = [];
 
-  const keyframes = keyframeDir
-    ? await extractKeyframes(filePath, keyframeDir)
-    : [];
+  try {
+    metadata = await getVideoMetadata(filePath);
+  } catch {
+    metadata = undefined;
+  }
+
+  try {
+    scenes = await detectSceneBoundaries(filePath);
+  } catch {
+    scenes = [];
+  }
+
+  let keyframes: VideoAnalysisResult["keyframes"] = [];
+  if (keyframeDir) {
+    try {
+      keyframes = await extractKeyframes(filePath, keyframeDir);
+    } catch {
+      keyframes = [];
+    }
+  }
 
   // Run enhanced analysis: audio, shot classification, highlights, recommendations
   let audio: VideoAnalysisResult["audio"];

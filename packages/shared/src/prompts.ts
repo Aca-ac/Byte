@@ -216,6 +216,14 @@ export function buildVideoUnderstandingPrompt(
     `Duration: ${input.durationSeconds ?? input.videoMetadata?.durationSeconds ?? "unknown"} seconds`,
   ];
 
+  if (input.videoUrl) {
+    lines.push(
+      "",
+      `Public video URL (watch the actual footage): ${input.videoUrl}`,
+      "Use the attached video content together with this URL when analyzing scenes, pacing, and packaging.",
+    );
+  }
+
   if (input.videoMetadata) {
     const m = input.videoMetadata;
     lines.push(

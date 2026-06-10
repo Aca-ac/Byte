@@ -117,11 +117,17 @@ async function safeSeedanceCreate(
 // ── 路由注册 ─────────────────────────────────────────────────────
 
 export interface VideoRoutesOptions {
-  seedance: SeedanceProvider;
+  seedance?: SeedanceProvider;
+  resolveSeedance?: () => SeedanceProvider;
+}
+
+function getSeedanceProvider(options: VideoRoutesOptions): SeedanceProvider {
+  if (options.seedance) return options.seedance;
+  if (options.resolveSeedance) return options.resolveSeedance();
+  throw new Error("Video routes require seedance or resolveSeedance");
 }
 
 export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOptions) {
-  const { seedance } = options;
 
   // ── POST /api/video/generate ───────────────────────────────────
 
@@ -145,7 +151,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
     const job = createVideoJob(input);
 
     // 尝试 Seedance
-    const seedanceResult = await safeSeedanceCreate(seedance, {
+    const seedanceResult = await safeSeedanceCreate(getSeedanceProvider(options), {
       sceneId: input.sceneId,
       prompt: input.prompt,
       durationSeconds: input.durationSeconds,
@@ -256,7 +262,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
       job.status !== "fallback"
     ) {
       try {
-        const seedanceStatus = await seedance.pollTask(job.seedanceTaskId);
+        const seedanceStatus = await getSeedanceProvider(options).pollTask(job.seedanceTaskId);
         const response = syncSeedanceStatus(job, seedanceStatus);
         return VideoJobStatusResponseSchema.parse(response);
       } catch (error) {
@@ -411,7 +417,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
       job.status !== "fallback"
     ) {
       try {
-        const seedanceStatus = await seedance.pollTask(job.seedanceTaskId);
+        const seedanceStatus = await getSeedanceProvider(options).pollTask(job.seedanceTaskId);
         syncSeedanceStatus(job, seedanceStatus);
         // 重新读取更新后的 job
         const refreshed = getVideoJob(id);

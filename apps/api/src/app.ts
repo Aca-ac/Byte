@@ -9,21 +9,22 @@ import {
   GenerationOptionsSchema,
   MaterialAssetSchema,
   structureTemplates,
-  TemplateIdSchema,
   ViralStructureSchema,
 } from "@bod/shared";
-import type { SceneBoundary, VideoMetadata } from "@bod/shared";
 import { renderTimeline } from "@bod/renderer";
 import { ZodError } from "zod";
-import { analyzeVideo } from "./analysis";
-import type {
-  AudioAnalysisResult,
-  HighlightScore,
-  SegmentRecommendation,
-  ShotClassification,
-} from "./analysis/types";
-import { analyzeSample, generatePlan } from "./pipeline/generate";
-import { createAiProvider, createSeedanceProviderByMode, type AiProvider, type AiProviderMode, type SeedanceProviderMode } from "./providers";
+import { generatePlan } from "./pipeline/generate";
+import { runAnalyzeSampleRoute } from "./pipeline/analyzeSampleRoute";
+import {
+  createAiProvider,
+  createMockAiProvider,
+  createSeedanceProviderByMode,
+  type AiProvider,
+  type AiProviderMode,
+  type SeedanceProviderMode,
+} from "./providers";
+import { resolveAiProvider, resolveSeedanceProvider } from "./providers/resolveProviders";
+import { getProviderConfigStatus } from "./config/runtimeConfigStore";
 import { adminConfigRoutes } from "./routes/adminConfig";
 import { creativeRoutes } from "./routes/creative";
 import { mediaRoutes } from "./routes/media";
@@ -37,7 +38,6 @@ import {
   renderStreamBodySchema,
 } from "./schemas/jsonSchemas";
 
-const UPLOAD_DIR = join(process.cwd(), "uploads");
 const RENDER_DIR = join(process.cwd(), "renders");
 
 // ---- unified error response ------------------------------------------------
@@ -66,23 +66,41 @@ interface CreateAppOptions {
   seedanceProvider?: SeedanceProviderMode | import("./providers").SeedanceProvider;
 }
 
+function resolveAppAiProvider(options: CreateAppOptions): AiProvider {
+  if (typeof options.aiProvider === "object" && options.aiProvider !== null) {
+    return options.aiProvider;
+  }
+  if (options.aiProvider === "mock") {
+    return createMockAiProvider();
+  }
+  if (options.aiProvider === "openai-compatible") {
+    return createAiProvider("openai-compatible");
+  }
+  return resolveAiProvider();
+}
+
+function resolveAppSeedanceProvider(
+  options: CreateAppOptions,
+): import("./providers").SeedanceProvider {
+  if (
+    typeof options.seedanceProvider === "object" &&
+    options.seedanceProvider !== null
+  ) {
+    return options.seedanceProvider;
+  }
+  if (options.seedanceProvider === "real") {
+    return createSeedanceProviderByMode("real");
+  }
+  if (options.seedanceProvider === "mock") {
+    return createSeedanceProviderByMode("mock");
+  }
+  return resolveSeedanceProvider();
+}
+
 export function createApp(options: CreateAppOptions = {}) {
   const app = Fastify({ logger: false });
-  const provider: AiProvider =
-    typeof options.aiProvider === "object" && options.aiProvider !== null
-      ? options.aiProvider
-      : createAiProvider(
-          options.aiProvider ??
-            (process.env.AI_PROVIDER as AiProviderMode) ??
-            "mock",
-        );
-
-  const seedanceProvider: import("./providers").SeedanceProvider =
-    typeof options.seedanceProvider === "object" && options.seedanceProvider !== null
-      ? options.seedanceProvider
-      : createSeedanceProviderByMode(
-          (options.seedanceProvider as SeedanceProviderMode) ?? "mock",
-        );
+  const useInjectedProviders =
+    options.aiProvider !== undefined || options.seedanceProvider !== undefined;
 
   void app.register(cors, {
     origin: process.env.WEB_ORIGIN ?? true,
@@ -97,7 +115,14 @@ export function createApp(options: CreateAppOptions = {}) {
   void app.register(projectRoutes);
   void app.register(adminConfigRoutes);
   void app.register(creativeRoutes);
-  void app.register(videoRoutes, { seedance: seedanceProvider });
+  void app.register(videoRoutes, {
+    seedance: useInjectedProviders
+      ? resolveAppSeedanceProvider(options)
+      : undefined,
+    resolveSeedance: useInjectedProviders
+      ? undefined
+      : resolveSeedanceProvider,
+  });
 
   // unified error handler
   app.setErrorHandler((error: FastifyError | ZodError | Error, _request, reply) => {
@@ -132,12 +157,22 @@ export function createApp(options: CreateAppOptions = {}) {
 
   // ---- routes -------------------------------------------------------------
 
-  app.get("/health", async () => ({
-    ok: true,
-    service: "ByteDanceOneDragon API",
-    provider: provider.name,
-    seedance: seedanceProvider.name,
-  }));
+  app.get("/health", async () => {
+    const configured = getProviderConfigStatus();
+    const activeProvider = useInjectedProviders
+      ? resolveAppAiProvider(options)
+      : resolveAiProvider();
+    const activeSeedance = useInjectedProviders
+      ? resolveAppSeedanceProvider(options)
+      : resolveSeedanceProvider();
+    return {
+      ok: true,
+      service: "ByteDanceOneDragon API",
+      provider: activeProvider.name,
+      seedance: activeSeedance.name,
+      configured,
+    };
+  });
 
   app.get("/api/templates", async () => ({
     templates: structureTemplates,
@@ -155,34 +190,11 @@ export function createApp(options: CreateAppOptions = {}) {
           uploadedFileName?: string;
         };
 
-      let videoMetadata: VideoMetadata | undefined;
-      let sceneBoundaries: SceneBoundary[] | undefined;
-      let audio: AudioAnalysisResult | undefined;
-      let shotClassifications: ShotClassification[] | undefined;
-      let highlights: HighlightScore[] | undefined;
-      let recommendations: SegmentRecommendation[] | undefined;
-
-      if (uploadedFileName) {
-        const filePath = join(UPLOAD_DIR, uploadedFileName);
-        const analysis = await analyzeVideo(filePath);
-        videoMetadata = analysis.metadata;
-        sceneBoundaries = analysis.scenes;
-        audio = analysis.audio;
-        shotClassifications = analysis.shotClassifications;
-        highlights = analysis.highlights;
-        recommendations = analysis.recommendations;
-      }
-
-      return analyzeSample(provider, {
+      return runAnalyzeSampleRoute({
         sampleName,
-        templateId: TemplateIdSchema.parse(templateId),
-        durationSeconds: durationSeconds ?? videoMetadata?.durationSeconds,
-        videoMetadata,
-        sceneBoundaries,
-        audio,
-        shotClassifications,
-        highlights,
-        recommendations,
+        templateId,
+        durationSeconds,
+        uploadedFileName,
       });
     },
   );
@@ -199,7 +211,7 @@ export function createApp(options: CreateAppOptions = {}) {
       };
 
       try {
-        const result = await generatePlan(provider, {
+        const result = await generatePlan(resolveAppAiProvider(options), {
           structure: ViralStructureSchema.parse(body.structure),
           brief: ContentBriefSchema.parse(body.brief),
           materials: Array.isArray(body.materials)
@@ -223,6 +235,7 @@ export function createApp(options: CreateAppOptions = {}) {
     "/api/generate/stream",
     { schema: { body: generateBodySchema } },
     async (request, reply) => {
+      const provider = resolveAppAiProvider(options);
       if (!provider.generatePlanStream) {
         return reply.status(501).send({
           error: "Streaming not supported by current provider",
@@ -279,6 +292,7 @@ export function createApp(options: CreateAppOptions = {}) {
     "/api/generate/adjust",
     { schema: { body: adjustBodySchema } },
     async (request, reply) => {
+      const provider = resolveAppAiProvider(options);
       if (!provider.adjustPlan) {
         return reply.status(501).send({
           error: "Adjust not supported by current provider",

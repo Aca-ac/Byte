@@ -14,6 +14,7 @@ import { useWorkspace } from "../contexts/WorkspaceContext";
 import { useProject } from "../contexts/ProjectContext";
 import { mapTimelineToCreationPlanViewModel } from "../utils/mappers";
 import { TimelinePanel } from "../components/TimelinePanel";
+import { StructureMappingDrawer } from "../components/StructureMappingDrawer";
 import { CreativeQuestionModal } from "../components/CreativeQuestionModal";
 import { useCreativeQuestions } from "../hooks/useCreativeQuestions";
 import { fetchCreativeQuestions } from "../api/client";
@@ -65,7 +66,7 @@ export function PlanPage() {
   const navigate = useNavigate();
   const { id: projectId } = useParams<{ id: string }>();
   const {
-    activeTimeline, displayStructure, displayMaterials, brief,
+    activeTimeline, displayStructure, displayMaterials, brief, usedDemoFallback,
     storyboardDraft, materialDiagnosis, executablePlan,
     selectedScene, selectedSceneId, setSelectedSceneId,
     updateScene, regenerateScene, regeneratingSceneId,
@@ -145,6 +146,7 @@ export function PlanPage() {
   const [editVisual, setEditVisual] = useState("");
   const [editPurpose, setEditPurpose] = useState("");
   const [justSaved, setJustSaved] = useState(false);
+  const [mappingOpen, setMappingOpen] = useState(false);
 
   useEffect(() => {
     if (selectedScene) {
@@ -194,6 +196,11 @@ export function PlanPage() {
     <div className={`page page--plan page--premium ${showContent ? "is-visible" : ""}`}>
       <header className="premium-hero premium-hero--compact">
         <h2 className="page-title">{t("plan.hero.title")}</h2>
+        {usedDemoFallback && (
+          <span className="analysis-source-badge analysis-source-badge--fallback">
+            当前方案含示例兜底数据
+          </span>
+        )}
       </header>
 
       {/* Creative Questions Modal */}
@@ -445,9 +452,7 @@ export function PlanPage() {
                 <button
                   type="button"
                   className="btn-secondary plan-mapping-btn"
-                  onClick={() => {
-                    /* TODO: open mapping drawer */
-                  }}
+                  onClick={() => setMappingOpen(true)}
                 >
                   <GitBranch size={14} />
                   {t("plan.view.mapping")}
@@ -463,6 +468,13 @@ export function PlanPage() {
       </div>
 
       {/* Footer */}
+      <StructureMappingDrawer
+        structure={displayStructure}
+        timeline={activeTimeline}
+        isOpen={mappingOpen}
+        onClose={() => setMappingOpen(false)}
+      />
+
       <div className="page-footer-actions">
         <button
           type="button"

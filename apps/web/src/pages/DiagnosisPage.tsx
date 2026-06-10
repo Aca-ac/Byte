@@ -66,6 +66,7 @@ export function DiagnosisPage() {
         <h2 className="page-title">{t("diagnosis.hero.title")}</h2>
       </header>
 
+      <div className="page-content-stack">
       {/* Coverage summary */}
       <section className="panel diagnosis-summary" data-testid="diagnosis-summary">
         <div className="panel-heading">
@@ -75,6 +76,7 @@ export function DiagnosisPage() {
             <h2>{t("diagnosis.summary.title")}</h2>
           </div>
         </div>
+        <div className="panel-body">
         <div className="diagnosis-summary-content">
           <div className="diagnosis-coverage">
             <div className="diagnosis-coverage-ring">
@@ -96,6 +98,7 @@ export function DiagnosisPage() {
               <span>{diagnosis.items.filter((i) => i.status === "missing").length} {t("diagnosis.stat.missing")}</span>
             </div>
           </div>
+        </div>
         </div>
       </section>
 
@@ -173,6 +176,7 @@ export function DiagnosisPage() {
             </article>
           );
         })}
+      </div>
       </div>
 
       {/* Footer */}

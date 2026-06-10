@@ -33,6 +33,15 @@ export function createSeedanceProviderByMode(mode: SeedanceProviderMode = "mock"
   return createMockSeedanceProvider();
 }
 
+export { createDeepSeekAiProvider } from "./deepseekAiProvider";
+export {
+  resolveAiProvider,
+  resolveDeepSeekProvider,
+  resolveMiMoProvider,
+  resolveSeedanceProvider,
+  getMiMoProviderIfConfigured,
+} from "./resolveProviders";
+
 export {
   createMockAiProvider,
   createOpenAiCompatibleProvider,

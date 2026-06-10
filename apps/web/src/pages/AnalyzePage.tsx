@@ -15,7 +15,7 @@ export function AnalyzePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { id: projectId } = useParams<{ id: string }>();
-  const { displayStructure } = useWorkspace();
+  const { displayStructure, analysisSourceLabel, usedDemoFallback } = useWorkspace();
   const { setActiveProjectId } = useProject();
   const [showContent, setShowContent] = useState(false);
 
@@ -48,6 +48,16 @@ export function AnalyzePage() {
     <div className={`page page--analyze page--premium ${showContent ? "is-visible" : ""}`}>
       <header className="premium-hero premium-hero--compact">
         <h2 className="page-title">{t("analyze.hero.title")}</h2>
+        {analysisSourceLabel && (
+          <span
+            className={`analysis-source-badge ${
+              usedDemoFallback ? "analysis-source-badge--fallback" : ""
+            }`}
+            data-testid="analysis-source-badge"
+          >
+            {analysisSourceLabel}
+          </span>
+        )}
       </header>
 
       <div className="analyze-layout">
@@ -60,6 +70,7 @@ export function AnalyzePage() {
               <h2>{t("analyze.highlights.title")}</h2>
             </div>
           </div>
+          <div className="panel-body panel-body--tight">
           <div className="analysis-highlight-grid">
             {analysis.highlights.map((h, i) => {
               const Icon = HIGHLIGHT_ICONS[i % HIGHLIGHT_ICONS.length];
@@ -72,6 +83,7 @@ export function AnalyzePage() {
                 </div>
               );
             })}
+          </div>
           </div>
         </section>
 
@@ -87,6 +99,7 @@ export function AnalyzePage() {
               {analysis.reusableSlots.length} {t("panel.structure.slots")}
             </span>
           </div>
+          <div className="panel-body panel-body--tight">
           <div className="analysis-structure-timeline">
             {analysis.reusableSlots.map((slot) => (
               <div className="analysis-slot-card" key={slot.id}>
@@ -111,6 +124,7 @@ export function AnalyzePage() {
               </div>
             ))}
           </div>
+          </div>
         </section>
 
         {/* C. 节奏与包装 */}
@@ -123,6 +137,7 @@ export function AnalyzePage() {
             </div>
           </div>
 
+          <div className="panel-body panel-body--flush">
           {/* Rhythm bar chart */}
           <div className="rhythm-chart">
             {displayStructure.pacing.rhythmCurve.map((point, i) => (
@@ -179,6 +194,7 @@ export function AnalyzePage() {
               </div>
             </div>
           )}
+          </div>
         </section>
 
         {/* D. 迁移建议 */}
@@ -190,6 +206,7 @@ export function AnalyzePage() {
               <h2>{t("analyze.migration.title")}</h2>
             </div>
           </div>
+          <div className="panel-body">
           <div className="analysis-migration-content">
             <div className="analysis-migration-item">
               <h4>{t("analyze.migration.suitable")}</h4>
@@ -214,6 +231,7 @@ export function AnalyzePage() {
               </div>
             )}
           </div>
+          </div>
         </section>
       </div>
 
@@ -230,7 +248,18 @@ export function AnalyzePage() {
           type="button"
           className="btn-secondary"
           onClick={() => {
-            /* TODO: save as template */
+            const key = "bod-structure-templates";
+            const existing = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown[];
+            const next = [
+              {
+                id: displayStructure.id,
+                title: displayStructure.title,
+                savedAt: new Date().toISOString(),
+                structure: displayStructure,
+              },
+              ...existing,
+            ].slice(0, 20);
+            localStorage.setItem(key, JSON.stringify(next));
           }}
         >
           <Sparkles size={14} />

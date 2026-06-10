@@ -68,7 +68,7 @@ export interface SegmentRecommendation {
 }
 
 export interface VideoAnalysisResult {
-  metadata: VideoMetadata;
+  metadata?: VideoMetadata;
   scenes: SceneBoundary[];
   keyframes: KeyframeInfo[];
   audio?: AudioAnalysisResult;
