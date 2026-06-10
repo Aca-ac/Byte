@@ -49,10 +49,7 @@ export function UploadPage() {
         },
         structure: displayStructure,
       });
-      const timer = setTimeout(() => {
-        navigate(`/projects/${projectId}/analyze`);
-      }, 300);
-      return () => clearTimeout(timer);
+      navigate(`/projects/${projectId}/analyze`);
     }
   }, [isAnalyzed, sampleStatus, projectId, updateProject, displayStructure, navigate]);
 

@@ -273,3 +273,12 @@
 - Added regression coverage for legacy project reads, project upload auto-advance and analyzed-state persistence, cloud project loading, username-scoped cache fallback, and no-cache read errors.
 - Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.
 - Schema impact: none. Compatibility is handled in read/normalization layers while the shared project schema remains strict for new writes.
+
+## 2026-06-10 (project store corruption and analysis hydration follow-up)
+
+- Hardened project store reads against concatenated/trailing JSON data by recovering the newest complete store object matching the requested username.
+- Serialized same-user project writes and switched temp file naming to UUIDs to avoid write races and same-millisecond temp file collisions.
+- Hydrated `WorkspaceContext` from the active saved project so analysis/brief/plan pages use persisted `structure`, `brief`, `materials`, timeline, and staged artifacts when reopening a project.
+- Changed upload auto-advance to navigate immediately after persisting the analyzed project; the previous short timer could be canceled by project hydration.
+- Updated the mock analyzer output to surface uploaded video structural signals from ffmpeg metadata/scene/audio inputs in `sampleSummary`, rhythm, and notes while still avoiding full semantic-understanding claims.
+- Added regression coverage for corrupted store recovery, concurrent project writes, saved structure hydration, and mock analyzer structural-signal output.

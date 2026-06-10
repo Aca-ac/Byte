@@ -91,6 +91,41 @@ describe("AI creation pipeline", () => {
     expect(ratio).toBeCloseTo(2, 0);
   });
 
+  it("surfaces uploaded video analysis signals in mock structure output", async () => {
+    const structure = await analyzeSample(provider, {
+      sampleName: "real-upload.mp4",
+      templateId: "local-life-record",
+      videoMetadata: {
+        durationSeconds: 12,
+        width: 1080,
+        height: 1920,
+        fps: 30,
+        codec: "h264",
+        format: "mov,mp4,m4a,3gp,3g2,mj2",
+      },
+      sceneBoundaries: [
+        { startTimeSeconds: 0, endTimeSeconds: 3, confidence: 0.8 },
+        { startTimeSeconds: 3, endTimeSeconds: 7, confidence: 0.7 },
+        { startTimeSeconds: 7, endTimeSeconds: 12, confidence: 0.9 },
+      ],
+      audio: {
+        hasAudio: true,
+        silenceSegments: [{ startSeconds: 0, endSeconds: 1, durationSeconds: 1 }],
+      },
+      shotClassifications: [
+        { sceneIndex: 0, shotType: "fast_cut", confidence: 0.8, reason: "short scene" },
+        { sceneIndex: 1, shotType: "motion", confidence: 0.7, reason: "movement" },
+      ],
+    });
+
+    expect(structure.sourceVideoName).toBe("real-upload.mp4");
+    expect(structure.durationSeconds).toBe(12);
+    expect(structure.sampleSummary).toContain("real-upload.mp4");
+    expect(structure.sampleSummary).toContain("3 个场景");
+    expect(structure.pacing.averageShotSeconds).toBe(4);
+    expect(structure.explainabilityNotes.some((note) => note.includes("素材分析"))).toBe(true);
+  });
+
   it("generates scripts that incorporate brief context", async () => {
     const demoCase = demoCases[0];
 

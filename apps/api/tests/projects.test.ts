@@ -147,6 +147,110 @@ describe("Project JSON API", () => {
     expect(res.json().projects[0].referenceVideo.uploadedAt).toBe("2026-06-09T00:00:00.000Z");
   });
 
+  it("recovers the newest valid store object if project JSON has trailing data", async () => {
+    const username = "CorruptStoreUser";
+    const digest = createHash("sha256").update(username, "utf8").digest("hex");
+    const staleStore = {
+      username,
+      projects: [
+        {
+          id: "stale-project",
+          name: "Stale project",
+          status: "draft",
+          templateId: "local-life-record",
+          referenceVideo: null,
+          structure: null,
+          brief: null,
+          materials: [],
+          gapReport: null,
+          timeline: null,
+          videoJobs: [],
+          createdAt: "2026-06-09T00:00:00.000Z",
+          updatedAt: "2026-06-09T00:00:00.000Z",
+        },
+      ],
+      updatedAt: "2026-06-09T00:00:00.000Z",
+    };
+    const newestStore = {
+      username,
+      projects: [
+        {
+          id: "newest-project",
+          name: "Newest project",
+          status: "analyzed",
+          templateId: "local-life-record",
+          referenceVideo: { fileName: "newest.mp4" },
+          structure: demoCases[0].structure,
+          brief: demoCases[0].brief,
+          materials: [],
+          gapReport: null,
+          timeline: null,
+          videoJobs: [],
+          createdAt: "2026-06-09T01:00:00.000Z",
+          updatedAt: "2026-06-09T01:00:00.000Z",
+        },
+      ],
+      updatedAt: "2026-06-09T01:00:00.000Z",
+    };
+
+    await writeFile(
+      join(dataDir, `${digest}.json`),
+      `${JSON.stringify(staleStore, null, 2)}\n${JSON.stringify(newestStore, null, 2)}\n`,
+      "utf8",
+    );
+
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/users/CorruptStoreUser/projects",
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().projects).toHaveLength(1);
+    expect(res.json().projects[0].id).toBe("newest-project");
+    expect(res.json().projects[0].referenceVideo.uploadedAt).toBe("2026-06-09T01:00:00.000Z");
+  });
+
+  it("serializes concurrent project writes for one user", async () => {
+    const username = "ConcurrentUser";
+    const projects = Array.from({ length: 6 }, (_, index) => ({
+      id: `concurrent-${index}`,
+      name: `Concurrent ${index}`,
+      status: "draft",
+      templateId: "local-life-record",
+      referenceVideo: null,
+      structure: null,
+      brief: null,
+      materials: [],
+      gapReport: null,
+      timeline: null,
+      videoJobs: [],
+      createdAt: "2026-06-09T00:00:00.000Z",
+      updatedAt: "2026-06-09T00:00:00.000Z",
+    }));
+
+    const responses = await Promise.all(
+      projects.map((project) =>
+        app.inject({
+          method: "POST",
+          url: `/api/users/${username}/projects`,
+          payload: { project },
+        }),
+      ),
+    );
+
+    expect(responses.every((res) => res.statusCode === 201)).toBe(true);
+
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/users/${username}/projects`,
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().projects.map((project: { id: string }) => project.id).sort()).toEqual(
+      projects.map((project) => project.id).sort(),
+    );
+  });
+
   it("rejects unsafe usernames and mismatched project ids", async () => {
     const unsafeRes = await app.inject({
       method: "GET",

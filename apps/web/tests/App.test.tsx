@@ -318,6 +318,41 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
     });
   });
 
+  it("hydrates reference analysis from a saved project structure", async () => {
+    window.localStorage.setItem("bod-username", "FlowUser");
+    vi.mocked(fetchUserProjects).mockResolvedValue({
+      username: "FlowUser",
+      projects: [
+        {
+          id: "project-hydrate",
+          name: "Hydrated project",
+          status: "analyzed",
+          templateId: "local-life-record",
+          referenceVideo: {
+            fileName: analyzedStructure.sourceVideoName,
+            uploadedAt: "2026-06-10T00:00:00.000Z",
+          },
+          structure: analyzedStructure,
+          brief: demoCases[0].brief,
+          materials: [],
+          gapReport: null,
+          timeline: null,
+          videoJobs: [],
+          createdAt: "2026-06-10T00:00:00.000Z",
+          updatedAt: "2026-06-10T00:00:00.000Z",
+        },
+      ],
+    });
+
+    renderApp("/projects/project-hydrate/analyze");
+
+    await waitFor(() => {
+      expect(screen.getByTestId("analysis-highlights")).toBeInTheDocument();
+      expect(screen.getAllByText(/分析钩子/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/分析得到的开场/).length).toBeGreaterThan(0);
+    });
+  });
+
   it("shows failed status when upload fails, not misleading ready text", async () => {
     const mockUploadFile = vi.mocked(uploadFile);
     mockUploadFile.mockRejectedValue({ status: 500, message: "upload.error.500" });

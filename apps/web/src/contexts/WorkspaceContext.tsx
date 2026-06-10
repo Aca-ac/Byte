@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -33,6 +34,7 @@ import {
 } from "../api/client";
 import { getDemoByTemplate, getGapScenes } from "../utils/helpers";
 import { useTranslation } from "./I18nContext";
+import { useProject } from "./ProjectContext";
 
 // ── Upload state types ──────────────────────────────────────────
 
@@ -114,6 +116,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
+  const { activeProject } = useProject();
   const [templateId, setTemplateIdState] =
     useState<TemplateId>("local-life-record");
   const [versionLabel, setVersionLabel] =
@@ -201,6 +204,39 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
     setStatus(t("status.idle"));
   }
+
+  useEffect(() => {
+    if (!activeProject) return;
+
+    setTemplateIdState(activeProject.templateId);
+    setActiveStructure(activeProject.structure);
+    setActiveMaterials(activeProject.materials);
+    setGeneratedTimeline(activeProject.timeline);
+    setStoryboardDraft(activeProject.storyboard ?? null);
+    setMaterialDiagnosis(activeProject.materialDiagnosis ?? null);
+    setExecutablePlan(activeProject.executablePlan ?? null);
+    setSelectedSceneId(null);
+    setSampleError(null);
+
+    if (activeProject.brief) {
+      setUserBrief(activeProject.brief);
+      setBriefDirty(true);
+    } else {
+      setUserBrief(getDemoByTemplate(activeProject.templateId).brief);
+      setBriefDirty(false);
+    }
+
+    setSampleStatus(activeProject.structure ? "analyzed" : "idle");
+    setMaterialsState({
+      status: activeProject.materials.length > 0 ? "uploaded" : "idle",
+      errors: [],
+    });
+    setStatus(
+      activeProject.structure
+        ? t("sample.status.analyzed")
+        : t("status.idle"),
+    );
+  }, [activeProject?.id, activeProject?.updatedAt, activeProject, t]);
 
   async function handleGenerate() {
     const generateInput = {

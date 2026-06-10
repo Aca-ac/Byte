@@ -67,6 +67,42 @@ function pickStructure(input: AnalyzeSampleInput, counter: { value: number }): V
       atSecond: Math.round(point.atSecond * durationRatio),
     }),
   );
+  const sceneCount = input.sceneBoundaries?.length ?? 0;
+  const averageShotSeconds =
+    sceneCount > 0
+      ? Number((effectiveDuration / sceneCount).toFixed(1))
+      : fixture.structure.pacing.averageShotSeconds;
+  const rhythmCurve =
+    sceneCount >= 2
+      ? input.sceneBoundaries!.slice(0, 6).map((scene, index) => {
+          const sceneDuration = Math.max(
+            0.1,
+            scene.endTimeSeconds - scene.startTimeSeconds,
+          );
+          return {
+            atSecond: Math.round(scene.startTimeSeconds),
+            intensity: Number(
+              Math.min(
+                1,
+                Math.max(0.25, 1 - sceneDuration / effectiveDuration),
+              ).toFixed(2),
+            ),
+            note: `检测场景 ${index + 1}`,
+          };
+        })
+      : scaledRhythmCurve;
+  const sampleSummary =
+    input.videoMetadata || sceneCount > 0
+      ? [
+          `已解析 ${input.sampleName}:`,
+          `${Math.round(effectiveDuration)} 秒`,
+          sceneCount > 0 ? `${sceneCount} 个场景` : "未检测到明显场景切分",
+          input.audio?.hasAudio === false ? "无声轨" : undefined,
+          "基于 ffmpeg 结构信号生成，不代表完整语义理解。",
+        ]
+          .filter(Boolean)
+          .join("，")
+      : fixture.structure.sampleSummary;
 
   // Enrich explainability with real analysis data
   const enrichedNotes = [...fixture.structure.explainabilityNotes];
@@ -116,11 +152,13 @@ function pickStructure(input: AnalyzeSampleInput, counter: { value: number }): V
     ...fixture.structure,
     id: `structure-${input.templateId}-${++counter.value}`,
     sourceVideoName: input.sampleName,
+    sampleSummary,
     durationSeconds: effectiveDuration,
     slots: scaledSlots,
     pacing: {
       ...fixture.structure.pacing,
-      rhythmCurve: scaledRhythmCurve,
+      averageShotSeconds,
+      rhythmCurve,
     },
     explainabilityNotes: enrichedNotes,
   });

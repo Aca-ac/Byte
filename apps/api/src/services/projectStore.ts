@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
@@ -9,6 +9,7 @@ import {
 } from "@bod/shared";
 
 const USERNAME_RE = /^[\p{L}\p{N}_ -]{1,64}$/u;
+const userWriteQueues = new Map<string, Promise<void>>();
 
 function projectDataDir(): string {
   return process.env.PROJECT_DATA_DIR ?? join(process.cwd(), "data", "projects");
@@ -70,14 +71,106 @@ function normalizeLegacyStore(rawStore: unknown): unknown {
   };
 }
 
+function extractCompleteJsonValues(raw: string): unknown[] {
+  const values: unknown[] = [];
+  let start = -1;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let index = 0; index < raw.length; index += 1) {
+    const char = raw[index];
+
+    if (start < 0) {
+      if (char === "{" || char === "[") {
+        start = index;
+        depth = 1;
+      }
+      continue;
+    }
+
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (char === "\\") {
+        escaped = true;
+      } else if (char === "\"") {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (char === "\"") {
+      inString = true;
+      continue;
+    }
+    if (char === "{" || char === "[") {
+      depth += 1;
+      continue;
+    }
+    if (char === "}" || char === "]") {
+      depth -= 1;
+      if (depth === 0) {
+        const candidate = raw.slice(start, index + 1);
+        try {
+          values.push(JSON.parse(candidate));
+        } catch {
+          // Keep scanning; later complete values may still be recoverable.
+        }
+        start = -1;
+      }
+    }
+  }
+
+  return values;
+}
+
+function parseStore(raw: string, username: string): UserProjectStore {
+  try {
+    return UserProjectStoreSchema.parse(normalizeLegacyStore(JSON.parse(raw)));
+  } catch (error) {
+    const candidates = extractCompleteJsonValues(raw);
+    for (let index = candidates.length - 1; index >= 0; index -= 1) {
+      const result = UserProjectStoreSchema.safeParse(
+        normalizeLegacyStore(candidates[index]),
+      );
+      if (result.success && result.data.username === username) {
+        return result.data;
+      }
+    }
+    throw error;
+  }
+}
+
+async function withUserWriteLock<T>(
+  username: string,
+  operation: () => Promise<T>,
+): Promise<T> {
+  const previous = userWriteQueues.get(username) ?? Promise.resolve();
+  let release = () => {};
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const queued = previous.catch(() => undefined).then(() => current);
+  userWriteQueues.set(username, queued);
+
+  await previous.catch(() => undefined);
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (userWriteQueues.get(username) === queued) {
+      userWriteQueues.delete(username);
+    }
+  }
+}
+
 async function readStore(username: string): Promise<UserProjectStore> {
   const normalized = normalizeProjectUsername(username);
   const path = userStorePath(normalized);
   try {
     const raw = await readFile(path, "utf8");
-    const parsed = UserProjectStoreSchema.parse(
-      normalizeLegacyStore(JSON.parse(raw)),
-    );
+    const parsed = parseStore(raw, normalized);
     return parsed.username === normalized
       ? parsed
       : { username: normalized, projects: [], updatedAt: new Date().toISOString() };
@@ -96,7 +189,7 @@ async function writeStore(store: UserProjectStore): Promise<UserProjectStore> {
     ...store,
     updatedAt: new Date().toISOString(),
   });
-  const tempPath = `${path}.${process.pid}.${Date.now()}.tmp`;
+  const tempPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
   await writeFile(tempPath, `${JSON.stringify(nextStore, null, 2)}\n`, "utf8");
   await rename(tempPath, path);
   return nextStore;
@@ -120,10 +213,12 @@ export async function upsertProject(
 ): Promise<ProjectRecord> {
   const normalized = normalizeProjectUsername(username);
   const parsed = ProjectRecordSchema.parse(project);
-  const store = await readStore(normalized);
-  const nextProjects = store.projects.filter((item) => item.id !== parsed.id);
-  nextProjects.unshift(parsed);
-  await writeStore({ username: normalized, projects: nextProjects, updatedAt: store.updatedAt });
+  await withUserWriteLock(normalized, async () => {
+    const store = await readStore(normalized);
+    const nextProjects = store.projects.filter((item) => item.id !== parsed.id);
+    nextProjects.unshift(parsed);
+    await writeStore({ username: normalized, projects: nextProjects, updatedAt: store.updatedAt });
+  });
   return parsed;
 }
 
@@ -131,17 +226,23 @@ export async function deleteProject(
   username: string,
   projectId: string,
 ): Promise<boolean> {
-  const store = await readStore(username);
-  const nextProjects = store.projects.filter((project) => project.id !== projectId);
-  if (nextProjects.length === store.projects.length) return false;
-  await writeStore({ ...store, projects: nextProjects });
-  return true;
+  const normalized = normalizeProjectUsername(username);
+  return withUserWriteLock(normalized, async () => {
+    const store = await readStore(normalized);
+    const nextProjects = store.projects.filter((project) => project.id !== projectId);
+    if (nextProjects.length === store.projects.length) return false;
+    await writeStore({ ...store, projects: nextProjects });
+    return true;
+  });
 }
 
 export async function resetProjectStoreForTests(username: string): Promise<void> {
-  await writeStore({
-    username: normalizeProjectUsername(username),
-    projects: [],
-    updatedAt: new Date().toISOString(),
+  const normalized = normalizeProjectUsername(username);
+  await withUserWriteLock(normalized, async () => {
+    await writeStore({
+      username: normalized,
+      projects: [],
+      updatedAt: new Date().toISOString(),
+    });
   });
 }
