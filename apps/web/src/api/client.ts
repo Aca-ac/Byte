@@ -3,7 +3,11 @@ import type {
   GeneratedTimeline,
   GenerationOptions,
   MaterialAsset,
+  ProjectRecord,
   TemplateId,
+  VideoGenerateRequest,
+  VideoGenerateResponse,
+  VideoJobStatusResponse,
   ViralStructure,
 } from "@bod/shared";
 
@@ -253,6 +257,95 @@ export async function generateTimelineStream(
   } finally {
     reader.releaseLock();
   }
+}
+
+// ---- Video job API ----
+
+export async function createVideoJob(
+  input: VideoGenerateRequest,
+): Promise<VideoGenerateResponse> {
+  const response = await fetch("/api/video/generate", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return parseProjectResponse<VideoGenerateResponse>(response);
+}
+
+export async function fetchVideoJob(
+  jobId: string,
+): Promise<VideoJobStatusResponse> {
+  const response = await fetch(`/api/video/jobs/${encodeURIComponent(jobId)}`);
+  return parseProjectResponse<VideoJobStatusResponse>(response);
+}
+
+export function videoJobDownloadUrl(jobId: string): string {
+  return `/api/video/jobs/${encodeURIComponent(jobId)}/download`;
+}
+
+// ---- Project library API ----
+
+export interface UserProjectsResponse {
+  username: string;
+  projects: ProjectRecord[];
+}
+
+export interface UserProjectResponse {
+  username: string;
+  project: ProjectRecord;
+}
+
+function userProjectsBase(username: string): string {
+  return `/api/users/${encodeURIComponent(username)}/projects`;
+}
+
+async function parseProjectResponse<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    let body: { error?: string; details?: string } | undefined;
+    try {
+      body = await response.json();
+    } catch {
+      // ignore parse error
+    }
+    throw parseUploadError(response.status, body);
+  }
+  return (await response.json()) as T;
+}
+
+export async function fetchUserProjects(
+  username: string,
+): Promise<UserProjectsResponse> {
+  const response = await fetch(userProjectsBase(username));
+  return parseProjectResponse<UserProjectsResponse>(response);
+}
+
+export async function saveUserProject(
+  username: string,
+  project: ProjectRecord,
+  options: { create?: boolean } = {},
+): Promise<UserProjectResponse> {
+  const response = await fetch(
+    options.create
+      ? userProjectsBase(username)
+      : `${userProjectsBase(username)}/${encodeURIComponent(project.id)}`,
+    {
+      method: options.create ? "POST" : "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ project }),
+    },
+  );
+  return parseProjectResponse<UserProjectResponse>(response);
+}
+
+export async function deleteUserProject(
+  username: string,
+  projectId: string,
+): Promise<{ username: string; projectId: string; deleted: boolean }> {
+  const response = await fetch(
+    `${userProjectsBase(username)}/${encodeURIComponent(projectId)}`,
+    { method: "DELETE" },
+  );
+  return parseProjectResponse(response);
 }
 
 // ---- Admin config types (web-local, not in shared schema) ----

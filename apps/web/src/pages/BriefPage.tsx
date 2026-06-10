@@ -1,0 +1,187 @@
+import { useEffect, useMemo } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowRight, Target, Users, Flag, Sparkles, FileText,
+  Film, Image, Type, AlertTriangle,
+} from "lucide-react";
+import { useTranslation } from "../contexts/I18nContext";
+import { useWorkspace } from "../contexts/WorkspaceContext";
+import { useProject } from "../contexts/ProjectContext";
+import { MaterialPool } from "../components/MaterialPool";
+
+interface MaterialRecommendation {
+  purpose: string;
+  suggestion: string;
+  icon: typeof Film;
+  covered: boolean;
+}
+
+export function BriefPage() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { id: projectId } = useParams<{ id: string }>();
+  const {
+    brief, updateBrief, displayStructure, displayMaterials,
+    handleMaterialUpload, materialsState,
+  } = useWorkspace();
+  const { setActiveProjectId, updateProject, updateProjectStatus, activeProject } = useProject();
+
+  useEffect(() => {
+    if (projectId) setActiveProjectId(projectId);
+  }, [projectId, setActiveProjectId]);
+
+  const recommendations: MaterialRecommendation[] = useMemo(() => {
+    const materialTypes = displayMaterials.map((m) => m.type);
+    return displayStructure.slots.map((slot) => {
+      const needs = slot.requiredAssetTypes;
+      const hasMatch = needs.some((t) => materialTypes.includes(t));
+      const iconMap: Record<string, typeof Film> = {
+        video: Film, image: Image, text: Type, audio: Film,
+      };
+      return {
+        purpose: slot.role,
+        suggestion: slot.visualNeed,
+        icon: iconMap[needs[0]] ?? Film,
+        covered: hasMatch,
+      };
+    });
+  }, [displayStructure, displayMaterials]);
+
+  function handleSubmit() {
+    if (!projectId) return;
+    updateProject(projectId, { brief, materials: displayMaterials });
+    updateProjectStatus(projectId, "brief");
+    navigate(`/projects/${projectId}/plan`);
+  }
+
+  return (
+    <div className="page page--brief">
+      <header className="premium-hero premium-hero--compact">
+        <h2 className="page-title">
+          {t("brief.hero.title")}
+          {activeProject?.name && (
+            <span className="page-title-badge">{activeProject.name}</span>
+          )}
+        </h2>
+      </header>
+
+      <div className="brief-layout">
+        <div className="brief-form-section">
+          <section className="panel">
+            <div className="panel-heading">
+              <Target size={18} aria-hidden="true" />
+              <div>
+                <span className="panel-kicker">{t("brief.form.kicker")}</span>
+                <h2>{t("brief.form.title")}</h2>
+              </div>
+            </div>
+            <div className="brief-body">
+              <div className="brief-field">
+                <label className="brief-field-label" htmlFor="brief-title">
+                  <Sparkles size={12} />
+                  {t("brief.field.title")}
+                </label>
+                <input id="brief-title" className="brief-input"
+                  value={brief.title}
+                  onChange={(e) => updateBrief({ title: e.target.value })}
+                  placeholder={t("brief.field.title.placeholder")} />
+              </div>
+              <div className="brief-field">
+                <label className="brief-field-label" htmlFor="brief-audience">
+                  <Users size={12} />
+                  {t("brief.field.audience")}
+                </label>
+                <input id="brief-audience" className="brief-input"
+                  value={brief.audience}
+                  onChange={(e) => updateBrief({ audience: e.target.value })}
+                  placeholder={t("brief.field.audience.placeholder")} />
+              </div>
+              <div className="brief-field">
+                <label className="brief-field-label" htmlFor="brief-goal">
+                  <Flag size={12} />
+                  {t("brief.field.goal")}
+                </label>
+                <input id="brief-goal" className="brief-input"
+                  value={brief.goal}
+                  onChange={(e) => updateBrief({ goal: e.target.value })}
+                  placeholder={t("brief.field.goal.placeholder")} />
+              </div>
+              <div className="brief-field">
+                <label className="brief-field-label" htmlFor="brief-keymessage">
+                  <Target size={12} />
+                  {t("brief.field.keyMessage")}
+                </label>
+                <input id="brief-keymessage" className="brief-input"
+                  value={brief.keyMessage}
+                  onChange={(e) => updateBrief({ keyMessage: e.target.value })}
+                  placeholder={t("brief.field.keyMessage.placeholder")} />
+              </div>
+              <div className="brief-field">
+                <label className="brief-field-label" htmlFor="brief-cta">
+                  <FileText size={12} />
+                  {t("brief.field.cta")}
+                </label>
+                <input id="brief-cta" className="brief-input"
+                  value={brief.sourceText}
+                  onChange={(e) => updateBrief({ sourceText: e.target.value })}
+                  placeholder={t("brief.field.cta.placeholder")} />
+              </div>
+            </div>
+          </section>
+
+          <MaterialPool
+            materials={displayMaterials}
+            constraints={brief.constraints}
+            onMaterialUpload={handleMaterialUpload}
+            uploadErrors={materialsState.errors}
+            uploadStatus={materialsState.status}
+            uploadError={materialsState.uploadError}
+          />
+        </div>
+
+        <aside className="brief-checklist-section">
+          <section className="panel">
+            <div className="panel-heading">
+              <FileText size={18} aria-hidden="true" />
+              <div>
+                <span className="panel-kicker">{t("brief.checklist.kicker")}</span>
+                <h2>{t("brief.checklist.title")}</h2>
+              </div>
+            </div>
+            <div className="brief-checklist">
+              {recommendations.map((rec, i) => (
+                <div
+                  className={`brief-checklist-item ${rec.covered ? "brief-checklist-item--covered" : "brief-checklist-item--missing"}`}
+                  key={i}
+                >
+                  <div className="brief-checklist-icon">
+                    {rec.covered ? <Sparkles size={14} /> : <AlertTriangle size={14} />}
+                  </div>
+                  <div className="brief-checklist-content">
+                    <strong>{rec.purpose}</strong>
+                    <p>{rec.suggestion}</p>
+                  </div>
+                  <span className="brief-checklist-status">
+                    {rec.covered ? t("brief.checklist.covered") : t("brief.checklist.needed")}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      <div className="page-footer-actions">
+        <button type="button" className="btn-secondary"
+          onClick={() => navigate(`/projects/${projectId}/analyze`)}>
+          {t("common.prev")}
+        </button>
+        <button type="button" className="btn-primary"
+          onClick={handleSubmit} data-testid="brief-next">
+          {t("brief.submit")}
+          <ArrowRight size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}

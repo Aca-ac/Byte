@@ -6,10 +6,14 @@ import { resetVideoJobStore } from "../src/services/videoJobStore";
 import { createMockSeedanceProvider, resetMockSeedanceStore } from "../src/providers";
 import type { SeedanceProvider, SeedanceGenerationInput, SeedanceTaskStatus } from "../src/providers/types";
 
+const mockRenderOutputPath = vi.hoisted(
+  () => `${process.cwd().replace(/\\/g, "/")}/renders/test-job.mp4`,
+);
+
 // ── Mock Remotion 渲染（避免测试中下载 Chrome Headless Shell）─────
 vi.mock("@bod/renderer", () => ({
   renderTimeline: vi.fn().mockResolvedValue({
-    outputPath: "/tmp/test-job.mp4",
+    outputPath: mockRenderOutputPath,
     durationSeconds: 5,
   }),
 }));
@@ -658,7 +662,7 @@ describe("Video Generation API — both providers fail", () => {
     await failApp.close();
     const renderer = await import("@bod/renderer");
     vi.mocked(renderer.renderTimeline).mockResolvedValue({
-      outputPath: "/tmp/test-job.mp4",
+      outputPath: mockRenderOutputPath,
       durationSeconds: 5,
     });
   });

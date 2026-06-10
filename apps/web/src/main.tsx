@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { I18nProvider } from "./contexts/I18nContext";
+import { ProjectProvider } from "./contexts/ProjectContext";
 import { WorkspaceProvider } from "./contexts/WorkspaceContext";
 import "./styles.css";
 import "./custom-overrides.css";
@@ -19,9 +20,11 @@ ReactDOM.createRoot(root).render(
     <BrowserRouter>
       <ThemeProvider>
         <I18nProvider>
-          <WorkspaceProvider>
-            <App />
-          </WorkspaceProvider>
+          <ProjectProvider>
+            <WorkspaceProvider>
+              <App />
+            </WorkspaceProvider>
+          </ProjectProvider>
         </I18nProvider>
       </ThemeProvider>
     </BrowserRouter>

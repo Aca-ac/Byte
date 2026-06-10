@@ -6,6 +6,7 @@ import { demoCases } from "@bod/shared";
 import { App } from "../src/App";
 import { ThemeProvider } from "../src/contexts/ThemeContext";
 import { I18nProvider } from "../src/contexts/I18nContext";
+import { ProjectProvider } from "../src/contexts/ProjectContext";
 import { WorkspaceProvider } from "../src/contexts/WorkspaceContext";
 
 function renderApp(initialPath = "/parse") {
@@ -13,9 +14,11 @@ function renderApp(initialPath = "/parse") {
     <MemoryRouter initialEntries={[initialPath]}>
       <ThemeProvider>
         <I18nProvider>
-          <WorkspaceProvider>
-            <App />
-          </WorkspaceProvider>
+          <ProjectProvider>
+            <WorkspaceProvider>
+              <App />
+            </WorkspaceProvider>
+          </ProjectProvider>
         </I18nProvider>
       </ThemeProvider>
     </MemoryRouter>,
@@ -38,6 +41,12 @@ vi.mock("../src/api/client", () => ({
   uploadFiles: vi.fn(),
   analyzeSample: vi.fn(),
   adjustTimeline: vi.fn(),
+  fetchUserProjects: vi.fn(),
+  saveUserProject: vi.fn(),
+  deleteUserProject: vi.fn(),
+  createVideoJob: vi.fn(),
+  fetchVideoJob: vi.fn(),
+  videoJobDownloadUrl: vi.fn((jobId: string) => `/api/video/jobs/${jobId}/download`),
 }));
 
 import {

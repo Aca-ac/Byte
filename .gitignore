@@ -6,6 +6,7 @@ coverage/
 .env.*.local
 uploads/
 renders/
+data/
 tmp/
 output/
 .playwright-cli/

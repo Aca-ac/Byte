@@ -589,6 +589,16 @@ describe("Sprint 2 schemas — video generation job", () => {
     expect(() => SeedanceGenerationInputSchema.parse(input)).not.toThrow();
   });
 
+  it("rejects SeedanceGenerationInput over the per-segment duration limit", () => {
+    const input = {
+      sceneId: "scene-too-long",
+      prompt: "test prompt for a segment that is too long",
+      durationSeconds: 16,
+      ratio: "16:9",
+    };
+    expect(() => SeedanceGenerationInputSchema.parse(input)).toThrow();
+  });
+
   it("accepts all SeedanceTaskStatus values", () => {
     for (const status of ["queued", "running", "succeeded", "failed"]) {
       const task = {

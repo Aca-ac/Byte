@@ -214,6 +214,22 @@
 - Verified: lint, typecheck, test (64 web + 95 api + 6 shared + 3 renderer = 168 total pass), test:contracts (6 pass), build — all green.
 - Schema impact: none. Admin config types are web-local, not in shared schema.
 
+## 2026-06-09 (NextGoals execution batch)
+
+- Added lightweight backend project persistence with JSON files under `PROJECT_DATA_DIR` or `data/projects`, keyed by validated username namespace.
+- Added project routes: list, get, create, update, and delete under `/api/users/:username/projects`.
+- Extended shared project schema with `ProjectRecord`, `UserProjectStore`, gap summaries, video job summaries, and project status types.
+- Replaced the project library's local-only storage with a username gate (`bod-username`) and backend-first project loading/saving.
+- Added project API client helpers and tests for encoded usernames, create/update, and delete.
+- Connected the generation page to real video job APIs: create jobs from timeline scenes, poll status, store job summaries on the project, and expose download links for succeeded/fallback jobs.
+- Added video API client helpers for create, status polling, and encoded download URLs.
+- Enforced Seedance per-segment duration limit at 15 seconds in shared schema; frontend clamps scene job duration to the same limit.
+- Added a curated structure experience library in `@bod/shared` with 12 human-authored cases, Zod validation, and tag/material/goal matching.
+- Surfaced matched structure experience references in the plan page sidebar as local curated guidance, without claiming RAG.
+- Updated tests for project persistence, project page username namespace, API client project/video helpers, video job generation UI, structure experience matching, and plan page experience display.
+- Schema impact: yes. Added project persistence schemas, structure experience schemas, and Seedance duration max.
+- API impact: yes. Added project persistence routes and frontend API calls; existing video job API is now consumed by the web app.
+
 ## 2026-06-09 (issue #70 + #71 — Seedance video job API & Remotion fallback)
 
 - Completed Seedance video generation job API (#70): POST /api/video/generate, GET /api/video/jobs, GET /api/video/jobs/:id, GET /api/video/jobs/:id/download.

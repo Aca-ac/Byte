@@ -1,0 +1,142 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { demoCases } from "@bod/shared";
+import { createApp } from "../src/app";
+
+describe("Project JSON API", () => {
+  let dataDir: string;
+  const app = createApp({ aiProvider: "mock" });
+
+  beforeAll(async () => {
+    dataDir = await mkdtemp(join(tmpdir(), "bod-projects-"));
+    process.env.PROJECT_DATA_DIR = dataDir;
+    await app.ready();
+  });
+
+  afterAll(async () => {
+    delete process.env.PROJECT_DATA_DIR;
+    await app.close();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  it("keeps project lists isolated by username", async () => {
+    const project = {
+      id: "project-alpha",
+      name: "校园夜市改编",
+      status: "draft",
+      templateId: "local-life-record",
+      referenceVideo: null,
+      structure: demoCases[0].structure,
+      brief: demoCases[0].brief,
+      materials: demoCases[0].materials,
+      gapReport: null,
+      timeline: demoCases[0].timeline,
+      videoJobs: [],
+      createdAt: "2026-06-09T00:00:00.000Z",
+      updatedAt: "2026-06-09T00:00:00.000Z",
+    };
+
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/api/users/Vincent/projects",
+      payload: { project },
+    });
+
+    expect(createRes.statusCode).toBe(201);
+    expect(createRes.json().project.name).toBe("校园夜市改编");
+
+    const vincentRes = await app.inject({
+      method: "GET",
+      url: "/api/users/Vincent/projects",
+    });
+    expect(vincentRes.statusCode).toBe(200);
+    expect(vincentRes.json().projects).toHaveLength(1);
+
+    const otherRes = await app.inject({
+      method: "GET",
+      url: "/api/users/Alice/projects",
+    });
+    expect(otherRes.statusCode).toBe(200);
+    expect(otherRes.json().projects).toEqual([]);
+  });
+
+  it("updates an existing project without changing other users data", async () => {
+    const baseProject = {
+      id: "project-beta",
+      name: "AI 简历优化",
+      status: "draft",
+      templateId: "knowledge-explainer",
+      referenceVideo: null,
+      structure: demoCases[1].structure,
+      brief: demoCases[1].brief,
+      materials: [],
+      gapReport: null,
+      timeline: null,
+      videoJobs: [],
+      createdAt: "2026-06-09T01:00:00.000Z",
+      updatedAt: "2026-06-09T01:00:00.000Z",
+    };
+
+    await app.inject({
+      method: "POST",
+      url: "/api/users/Vincent/projects",
+      payload: { project: baseProject },
+    });
+
+    const updateRes = await app.inject({
+      method: "PUT",
+      url: "/api/users/Vincent/projects/project-beta",
+      payload: {
+        project: {
+          ...baseProject,
+          status: "plan-ready",
+          timeline: demoCases[1].timeline,
+          updatedAt: "2026-06-09T02:00:00.000Z",
+        },
+      },
+    });
+
+    expect(updateRes.statusCode).toBe(200);
+    expect(updateRes.json().project.status).toBe("plan-ready");
+
+    const missingRes = await app.inject({
+      method: "GET",
+      url: "/api/users/Alice/projects/project-beta",
+    });
+    expect(missingRes.statusCode).toBe(404);
+  });
+
+  it("rejects unsafe usernames and mismatched project ids", async () => {
+    const unsafeRes = await app.inject({
+      method: "GET",
+      url: "/api/users/../projects",
+    });
+    expect([400, 404]).toContain(unsafeRes.statusCode);
+
+    const mismatchRes = await app.inject({
+      method: "PUT",
+      url: "/api/users/Vincent/projects/path-id",
+      payload: {
+        project: {
+          id: "body-id",
+          name: "Mismatch",
+          status: "draft",
+          templateId: "local-life-record",
+          referenceVideo: null,
+          structure: null,
+          brief: null,
+          materials: [],
+          gapReport: null,
+          timeline: null,
+          videoJobs: [],
+          createdAt: "2026-06-09T00:00:00.000Z",
+          updatedAt: "2026-06-09T00:00:00.000Z",
+        },
+      },
+    });
+    expect(mismatchRes.statusCode).toBe(400);
+    expect(mismatchRes.json().code).toBe("BAD_REQUEST");
+  });
+});

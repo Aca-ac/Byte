@@ -26,6 +26,7 @@ import { analyzeSample, generatePlan } from "./pipeline/generate";
 import { createAiProvider, createSeedanceProviderByMode, type AiProvider, type AiProviderMode, type SeedanceProviderMode } from "./providers";
 import { adminConfigRoutes } from "./routes/adminConfig";
 import { mediaRoutes } from "./routes/media";
+import { projectRoutes } from "./routes/projects";
 import { uploadRoutes } from "./routes/upload";
 import { videoRoutes } from "./routes/video";
 import {
@@ -92,6 +93,7 @@ export function createApp(options: CreateAppOptions = {}) {
 
   void app.register(uploadRoutes);
   void app.register(mediaRoutes);
+  void app.register(projectRoutes);
   void app.register(adminConfigRoutes);
   void app.register(videoRoutes, { seedance: seedanceProvider });
 

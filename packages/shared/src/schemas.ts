@@ -221,6 +221,29 @@ export const GenerationOptionsSchema = z.object({
   versionLabel: z.string().min(1).default("稳态展示版"),
 });
 
+// ── 创作问答（LLM 向用户提问以优化方案）─────────────────────
+// LLM 在生成创作方案时，可选择性地向用户提问（选择题 + "其他"输入），
+// 最多 5 题，以给出更精准的方案。
+
+export const CreativeQuestionOptionSchema = z.object({
+  label: z.string().min(1),
+  value: z.string().min(1),
+});
+
+export const CreativeQuestionSchema = z.object({
+  id: z.string().min(1),
+  question: z.string().min(1),
+  options: z.array(CreativeQuestionOptionSchema).min(2).max(6),
+  allowCustom: z.boolean().default(true),
+  reason: z.string().optional(),
+});
+
+export const CreativeAnswerSchema = z.object({
+  questionId: z.string().min(1),
+  value: z.string().min(1),
+  isCustom: z.boolean().default(false),
+});
+
 // ── 运行时 AI 配置（Provider Configs）──────────────────────────
 // 服务端运行时配置，支持 MiMo、DeepSeek、Seedance 三家提供者。
 // API key 在存储时保持原值，返回前端时脱敏（仅显示首尾各4位）。
@@ -262,7 +285,7 @@ export const AiConfigSchema = z.object({
 export const SeedanceGenerationInputSchema = z.object({
   sceneId: z.string().min(1),
   prompt: z.string().min(2),
-  durationSeconds: z.number().int().positive(),
+  durationSeconds: z.number().int().positive().max(15),
   ratio: z.string().min(1).default("16:9"),
 });
 
@@ -328,6 +351,40 @@ export const VideoJobStatusResponseSchema = z.object({
   resultUrl: z.string().optional(),
   error: z.string().optional(),
   fallbackUsed: z.boolean().default(false),
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Structure experience library — curated human cases, not RAG
+// ═══════════════════════════════════════════════════════════════
+
+export const StructureExperienceCaseSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  templateId: TemplateIdSchema,
+  applicableContent: z.string().min(1),
+  contentTags: z.array(z.string().min(1)).min(1),
+  hookType: z.string().min(1),
+  pacing: z.string().min(1),
+  packaging: z.array(z.string().min(1)).min(1),
+  requiredAssetTypes: z.array(AssetTypeSchema).min(1),
+  commonGaps: z.array(z.string().min(1)).min(1),
+  suggestions: z.array(z.string().min(1)).min(1),
+  fitForGoals: z.array(z.string().min(1)).min(1),
+});
+
+export const StructureExperienceQuerySchema = z.object({
+  templateId: TemplateIdSchema.optional(),
+  contentTags: z.array(z.string().min(1)).default([]),
+  goal: z.string().optional(),
+  materialTypes: z.array(AssetTypeSchema).default([]),
+  limit: z.number().int().positive().max(10).default(3),
+});
+
+export const StructureExperienceMatchSchema = z.object({
+  case: StructureExperienceCaseSchema,
+  score: z.number(),
+  matchedTags: z.array(z.string()),
+  reason: z.string().min(1),
 });
 
 // ═══════════════════════════════════════════════════════════════
@@ -623,6 +680,71 @@ export const AiPipelineRunSchema = z.object({
   error: z.string().optional(),
 });
 
+// ═══════════════════════════════════════════════════════════════
+// Project library persistence
+// ═══════════════════════════════════════════════════════════════
+
+export const ProjectStatusSchema = z.enum([
+  "draft",
+  "uploaded",
+  "analyzed",
+  "brief",
+  "diagnosis",
+  "plan-ready",
+  "generating",
+  "exported",
+  "failed",
+]);
+
+export const ReferenceVideoSchema = z.object({
+  fileName: z.string().min(1),
+  storedAs: z.string().min(1).optional(),
+  coverUrl: z.string().min(1).optional(),
+  durationSeconds: z.number().positive().optional(),
+  sizeBytes: z.number().int().nonnegative().optional(),
+  uploadedAt: z.string().min(1),
+});
+
+export const ProjectGapSummarySchema = z.object({
+  coveredCount: z.number().int().nonnegative(),
+  totalCount: z.number().int().nonnegative(),
+  weakCount: z.number().int().nonnegative(),
+  missingCount: z.number().int().nonnegative(),
+});
+
+export const ProjectVideoJobSummarySchema = z.object({
+  jobId: z.string().min(1),
+  status: VideoJobStatusEnum,
+  provider: z.string().min(1).optional(),
+  previewUrl: z.string().min(1).optional(),
+  downloadUrl: z.string().min(1).optional(),
+  fallbackUsed: z.boolean().optional(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+
+export const ProjectRecordSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  status: ProjectStatusSchema,
+  templateId: TemplateIdSchema,
+  referenceVideo: ReferenceVideoSchema.nullable(),
+  structure: ViralStructureSchema.nullable(),
+  brief: ContentBriefSchema.nullable(),
+  materials: z.array(MaterialAssetSchema),
+  gapReport: ProjectGapSummarySchema.nullable(),
+  timeline: GeneratedTimelineSchema.nullable(),
+  videoJobs: z.array(ProjectVideoJobSummarySchema).default([]),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+
+export const UserProjectStoreSchema = z.object({
+  username: z.string().min(1),
+  projects: z.array(ProjectRecordSchema),
+  updatedAt: z.string().min(1),
+});
+
 // ── 类型导出 ──────────────────────────────────────────────────
 // 所有类型由 z.infer 从 schema 推导，保持单一真相源。
 // 外部模块只需 import 这些类型即可获得完整的类型安全。
@@ -638,6 +760,9 @@ export type TimelineScene = z.infer<typeof TimelineSceneSchema>;
 export type GeneratedTimeline = z.infer<typeof GeneratedTimelineSchema>;
 export type AnalysisStatus = z.infer<typeof AnalysisStatusSchema>;
 export type GenerationOptions = z.infer<typeof GenerationOptionsSchema>;
+export type CreativeQuestion = z.infer<typeof CreativeQuestionSchema>;
+export type CreativeQuestionOption = z.infer<typeof CreativeQuestionOptionSchema>;
+export type CreativeAnswer = z.infer<typeof CreativeAnswerSchema>;
 export type VideoMetadata = z.infer<typeof VideoMetadataSchema>;
 export type SceneBoundary = z.infer<typeof SceneBoundarySchema>;
 export type MiMoConfig = z.infer<typeof MiMoConfigSchema>;
@@ -652,6 +777,9 @@ export type VideoJob = z.infer<typeof VideoJobSchema>;
 export type VideoGenerateRequest = z.infer<typeof VideoGenerateRequestSchema>;
 export type VideoGenerateResponse = z.infer<typeof VideoGenerateResponseSchema>;
 export type VideoJobStatusResponse = z.infer<typeof VideoJobStatusResponseSchema>;
+export type StructureExperienceCase = z.infer<typeof StructureExperienceCaseSchema>;
+export type StructureExperienceQuery = z.infer<typeof StructureExperienceQuerySchema>;
+export type StructureExperienceMatch = z.infer<typeof StructureExperienceMatchSchema>;
 export type PipelineStage = z.infer<typeof PipelineStageSchema>;
 export type PipelineRunStatus = z.infer<typeof PipelineRunStatusSchema>;
 export type ShotType = z.infer<typeof ShotTypeSchema>;
@@ -672,3 +800,9 @@ export type StepTiming = z.infer<typeof StepTimingSchema>;
 export type VideoGenerationPrep = z.infer<typeof VideoGenerationPrepSchema>;
 export type OrchestratorOutput = z.infer<typeof OrchestratorOutputSchema>;
 export type AiPipelineRun = z.infer<typeof AiPipelineRunSchema>;
+export type ProjectStatus = z.infer<typeof ProjectStatusSchema>;
+export type ReferenceVideo = z.infer<typeof ReferenceVideoSchema>;
+export type ProjectGapSummary = z.infer<typeof ProjectGapSummarySchema>;
+export type ProjectVideoJobSummary = z.infer<typeof ProjectVideoJobSummarySchema>;
+export type ProjectRecord = z.infer<typeof ProjectRecordSchema>;
+export type UserProjectStore = z.infer<typeof UserProjectStoreSchema>;

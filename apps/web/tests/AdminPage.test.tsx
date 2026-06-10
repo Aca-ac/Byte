@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { App } from "../src/App";
 import { ThemeProvider } from "../src/contexts/ThemeContext";
 import { I18nProvider } from "../src/contexts/I18nContext";
+import { ProjectProvider } from "../src/contexts/ProjectContext";
 import { WorkspaceProvider } from "../src/contexts/WorkspaceContext";
 
 function renderApp(initialPath = "/admin") {
@@ -12,9 +13,11 @@ function renderApp(initialPath = "/admin") {
     <MemoryRouter initialEntries={[initialPath]}>
       <ThemeProvider>
         <I18nProvider>
-          <WorkspaceProvider>
-            <App />
-          </WorkspaceProvider>
+          <ProjectProvider>
+            <WorkspaceProvider>
+              <App />
+            </WorkspaceProvider>
+          </ProjectProvider>
         </I18nProvider>
       </ThemeProvider>
     </MemoryRouter>,
@@ -34,6 +37,12 @@ vi.mock("../src/api/client", () => ({
   updateDeepSeekConfig: vi.fn(),
   updateSeedanceConfig: vi.fn(),
   testConnection: vi.fn(),
+  fetchUserProjects: vi.fn(),
+  saveUserProject: vi.fn(),
+  deleteUserProject: vi.fn(),
+  createVideoJob: vi.fn(),
+  fetchVideoJob: vi.fn(),
+  videoJobDownloadUrl: vi.fn((jobId: string) => `/api/video/jobs/${jobId}/download`),
 }));
 
 import {

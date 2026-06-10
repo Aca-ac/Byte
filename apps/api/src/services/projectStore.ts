@@ -1,0 +1,103 @@
+import { createHash } from "node:crypto";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import {
+  ProjectRecordSchema,
+  UserProjectStoreSchema,
+  type ProjectRecord,
+  type UserProjectStore,
+} from "@bod/shared";
+
+const USERNAME_RE = /^[\p{L}\p{N}_ -]{1,64}$/u;
+
+function projectDataDir(): string {
+  return process.env.PROJECT_DATA_DIR ?? join(process.cwd(), "data", "projects");
+}
+
+export function normalizeProjectUsername(username: string): string {
+  const normalized = username.trim();
+  if (!USERNAME_RE.test(normalized)) {
+    throw new Error("Username must be 1-64 letters, numbers, spaces, hyphens, or underscores.");
+  }
+  return normalized;
+}
+
+function userStorePath(username: string): string {
+  const normalized = normalizeProjectUsername(username);
+  const digest = createHash("sha256").update(normalized, "utf8").digest("hex");
+  return join(projectDataDir(), `${digest}.json`);
+}
+
+async function readStore(username: string): Promise<UserProjectStore> {
+  const normalized = normalizeProjectUsername(username);
+  const path = userStorePath(normalized);
+  try {
+    const raw = await readFile(path, "utf8");
+    const parsed = UserProjectStoreSchema.parse(JSON.parse(raw));
+    return parsed.username === normalized
+      ? parsed
+      : { username: normalized, projects: [], updatedAt: new Date().toISOString() };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return { username: normalized, projects: [], updatedAt: new Date().toISOString() };
+    }
+    throw error;
+  }
+}
+
+async function writeStore(store: UserProjectStore): Promise<UserProjectStore> {
+  const path = userStorePath(store.username);
+  await mkdir(dirname(path), { recursive: true });
+  const nextStore = UserProjectStoreSchema.parse({
+    ...store,
+    updatedAt: new Date().toISOString(),
+  });
+  const tempPath = `${path}.${process.pid}.${Date.now()}.tmp`;
+  await writeFile(tempPath, `${JSON.stringify(nextStore, null, 2)}\n`, "utf8");
+  await rename(tempPath, path);
+  return nextStore;
+}
+
+export async function listProjects(username: string): Promise<ProjectRecord[]> {
+  return (await readStore(username)).projects;
+}
+
+export async function getProject(
+  username: string,
+  projectId: string,
+): Promise<ProjectRecord | undefined> {
+  const store = await readStore(username);
+  return store.projects.find((project) => project.id === projectId);
+}
+
+export async function upsertProject(
+  username: string,
+  project: unknown,
+): Promise<ProjectRecord> {
+  const normalized = normalizeProjectUsername(username);
+  const parsed = ProjectRecordSchema.parse(project);
+  const store = await readStore(normalized);
+  const nextProjects = store.projects.filter((item) => item.id !== parsed.id);
+  nextProjects.unshift(parsed);
+  await writeStore({ username: normalized, projects: nextProjects, updatedAt: store.updatedAt });
+  return parsed;
+}
+
+export async function deleteProject(
+  username: string,
+  projectId: string,
+): Promise<boolean> {
+  const store = await readStore(username);
+  const nextProjects = store.projects.filter((project) => project.id !== projectId);
+  if (nextProjects.length === store.projects.length) return false;
+  await writeStore({ ...store, projects: nextProjects });
+  return true;
+}
+
+export async function resetProjectStoreForTests(username: string): Promise<void> {
+  await writeStore({
+    username: normalizeProjectUsername(username),
+    projects: [],
+    updatedAt: new Date().toISOString(),
+  });
+}
