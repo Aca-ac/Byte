@@ -1,7 +1,14 @@
-import { rankKnowledgeCases } from "@bod/shared";
+import {
+  OPENAI_COMPAT_SYSTEM_PROMPT,
+  ViralStructureSchema,
+  buildOpenAiAnalyzePrompt,
+  rankKnowledgeCases,
+} from "@bod/shared";
+import { getDeepSeekConfig } from "../config/runtimeConfigStore";
 import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
 import { createDeepSeekProvider } from "./deepseekProvider";
 import { createMockAiProvider } from "./mockProvider";
+import { requestJson } from "./httpClient";
 import type {
   AdjustPlanInput,
   AiProvider,
@@ -11,9 +18,39 @@ import type {
   GeneratePlanStreamChunk,
 } from "./types";
 
+function buildAnalyzeUserPrompt(input: AnalyzeSampleInput): string {
+  const base = buildOpenAiAnalyzePrompt(
+    input.sampleName,
+    input.templateId,
+    input.durationSeconds,
+    input.videoMetadata,
+    input.sceneBoundaries,
+  );
+
+  const extras: string[] = [];
+  if (input.audio) {
+    extras.push(`Audio analysis JSON:\n${JSON.stringify(input.audio)}`);
+  }
+  if (input.highlights?.length) {
+    extras.push(`Highlight scores JSON:\n${JSON.stringify(input.highlights)}`);
+  }
+  if (input.shotClassifications?.length) {
+    extras.push(
+      `Shot classifications JSON:\n${JSON.stringify(input.shotClassifications)}`,
+    );
+  }
+  if (input.recommendations?.length) {
+    extras.push(
+      `Segment recommendations JSON:\n${JSON.stringify(input.recommendations)}`,
+    );
+  }
+
+  if (extras.length === 0) return base;
+  return `${base}\n\nLocal media analysis (use as grounding, do not invent probe data):\n${extras.join("\n\n")}`;
+}
+
 /**
- * DeepSeek-backed AiProvider for generate/adjust flows.
- * analyzeSample still falls back to mock when MiMo is not used at route level.
+ * DeepSeek-backed AiProvider for analyze/generate/adjust flows.
  */
 export function createDeepSeekAiProvider(): AiProvider {
   const deepseek = createDeepSeekProvider();
@@ -61,7 +98,24 @@ export function createDeepSeekAiProvider(): AiProvider {
     name: "deepseek",
 
     async analyzeSample(input: AnalyzeSampleInput) {
-      return mockFallback.analyzeSample(input);
+      const config = getDeepSeekConfig();
+      if (!config.apiKey?.trim()) {
+        return mockFallback.analyzeSample(input);
+      }
+
+      const result = await requestJson(
+        {
+          baseUrl: config.baseUrl,
+          apiKey: config.apiKey,
+          timeoutMs: 90_000,
+          maxRetries: 2,
+        },
+        config.model,
+        OPENAI_COMPAT_SYSTEM_PROMPT,
+        buildAnalyzeUserPrompt(input),
+      );
+
+      return ViralStructureSchema.parse(result);
     },
 
     async generatePlan(input: GeneratePlanInput): Promise<GeneratePlanOutput> {

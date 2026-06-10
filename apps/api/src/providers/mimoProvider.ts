@@ -7,10 +7,14 @@ import {
   buildStructureAnalysisPrompt,
 } from "../prompts";
 import { resolveRuntimePrompt } from "../prompts/runtimePrompt";
+import { resolveMiMoVideoUrl } from "../utils/mimoVideoPayload";
+import { extractJson } from "./httpClient";
 import {
-  requestJson,
-  type HttpClientConfig,
-} from "./httpClient";
+  normalizeMiMoFps,
+  normalizeMiMoMediaResolution,
+  requestMimoCompletion,
+  type MiMoRequestConfig,
+} from "./mimoHttpClient";
 import type {
   MiMoProvider,
   StructureAnalysisInput,
@@ -19,27 +23,22 @@ import type {
 } from "./types";
 import { VideoUnderstandingOutputSchema } from "./types";
 
-// ── MiMo Provider（真实 API）────────────────────────────────────
-// 调用 Volcengine MiMo API（OpenAI-compatible 格式）进行视频理解。
-// API key 从 runtimeConfigStore 读取（支持运行时动态配置）。
-// Prompt 模板从 ../prompts 集中管理。
+// ── MiMo Provider（小米官方 API）────────────────────────────────
+// 文档：https://api.xiaomimimo.com — 视频 URL 或 Base64 多模态理解
+// 认证头：api-key（非 Bearer）
 
-// ── 请求封装 ────────────────────────────────────────────────────
-
-function buildConfig(): { http: HttpClientConfig; model: string } {
+function buildConfig(): MiMoRequestConfig & { model: string } {
   const config = getMiMoConfig();
   return {
-    http: {
-      baseUrl: config.baseUrl,
-      apiKey: config.apiKey,
-      timeoutMs: 60_000,
-      maxRetries: 3,
-    },
+    baseUrl: config.baseUrl,
+    apiKey: config.apiKey,
+    timeoutMs: 120_000,
+    maxRetries: 2,
     model: config.model,
+    fps: normalizeMiMoFps(config.fps),
+    mediaResolution: normalizeMiMoMediaResolution(config.mediaResolution),
   };
 }
-
-// ── MiMo Provider 工厂 ──────────────────────────────────────────
 
 export function createMiMoProvider(): MiMoProvider {
   return {
@@ -48,13 +47,18 @@ export function createMiMoProvider(): MiMoProvider {
     async understandVideo(
       input: VideoUnderstandingInput,
     ): Promise<VideoUnderstandingOutput> {
-      const { http, model } = buildConfig();
+      const config = buildConfig();
 
-      if (!http.apiKey) {
+      if (!config.apiKey) {
         throw new Error(
           "MIMO_API_KEY is required for real MiMo provider. Set it in .env or via Admin API.",
         );
       }
+
+      const videoPayloadUrl = await resolveMiMoVideoUrl(
+        input.videoUrl,
+        input.videoFilePath,
+      );
 
       const fallbackPrompt = buildVideoUnderstandingPrompt(input);
       const runtimePrompt = await resolveRuntimePrompt({
@@ -64,29 +68,37 @@ export function createMiMoProvider(): MiMoProvider {
         fallbackUserPrompt: fallbackPrompt,
         input,
       });
-      const userContent = input.videoUrl
-        ? [
-            { type: "text" as const, text: runtimePrompt.userPrompt },
-            { type: "video_url" as const, video_url: { url: input.videoUrl } },
-          ]
-        : undefined;
 
-      const result = await requestJson(
-        http,
-        model,
+      // 官方示例：video_url 在前，text 在后；fps / media_resolution 与 type 同级
+      const content = await requestMimoCompletion(
+        config,
+        config.model,
         runtimePrompt.systemPrompt,
-        runtimePrompt.userPrompt,
-        { userContent },
+        [
+          {
+            type: "video_url",
+            video_url: { url: videoPayloadUrl },
+            fps: config.fps,
+            media_resolution: config.mediaResolution,
+          },
+          {
+            type: "text",
+            text: runtimePrompt.userPrompt,
+          },
+        ],
+        { jsonObject: true, maxCompletionTokens: 4096 },
       );
+
+      const result = extractJson(content);
       return VideoUnderstandingOutputSchema.parse(result);
     },
 
     async analyzeStructure(
       input: StructureAnalysisInput,
     ): Promise<ViralStructure> {
-      const { http, model } = buildConfig();
+      const config = buildConfig();
 
-      if (!http.apiKey) {
+      if (!config.apiKey) {
         throw new Error(
           "MIMO_API_KEY is required for real MiMo provider. Set it in .env or via Admin API.",
         );
@@ -100,7 +112,16 @@ export function createMiMoProvider(): MiMoProvider {
         fallbackUserPrompt: fallbackPrompt,
         input,
       });
-      const result = await requestJson(http, model, runtimePrompt.systemPrompt, runtimePrompt.userPrompt);
+
+      const content = await requestMimoCompletion(
+        config,
+        config.model,
+        runtimePrompt.systemPrompt,
+        [{ type: "text", text: runtimePrompt.userPrompt }],
+        { jsonObject: true, maxCompletionTokens: 4096 },
+      );
+
+      const result = extractJson(content);
       return ViralStructureSchema.parse(result);
     },
   };

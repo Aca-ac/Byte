@@ -1,7 +1,13 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { demoCases } from "@bod/shared";
 import { createApp } from "../src/app";
-import { resetRuntimeConfig } from "../src/config/runtimeConfigStore";
+import {
+  flushRuntimeConfigStore,
+  resetRuntimeConfig,
+} from "../src/config/runtimeConfigStore";
 
 // ---- helpers ---------------------------------------------------------------
 
@@ -786,12 +792,20 @@ describe("HTTP API", () => {
   };
 
   describe("Admin AI Config API", () => {
+    const adminConfigDataDir = mkdtempSync(
+      join(tmpdir(), "bod-admin-config-"),
+    );
+
     beforeAll(() => {
+      process.env.RUNTIME_CONFIG_DATA_DIR = adminConfigDataDir;
       resetRuntimeConfig();
     });
 
-    afterAll(() => {
+    afterAll(async () => {
       resetRuntimeConfig();
+      await flushRuntimeConfigStore();
+      rmSync(adminConfigDataDir, { recursive: true, force: true });
+      delete process.env.RUNTIME_CONFIG_DATA_DIR;
     });
 
     // ── auth guard ────────────────────────────────────────────────────
@@ -951,8 +965,8 @@ describe("HTTP API", () => {
       expect(res.json().code).toBe("ZOD_VALIDATION_ERROR");
     });
 
-    it("PUT /api/admin/config/mimo rejects missing apiKey", async () => {
-      const res = await app.inject({
+    it("PUT /api/admin/config/mimo allows partial update without resending apiKey", async () => {
+      await app.inject({
         method: "PUT",
         url: "/api/admin/config/mimo",
         headers: {
@@ -961,10 +975,26 @@ describe("HTTP API", () => {
         },
         payload: {
           baseUrl: "https://example.com/v1",
+          apiKey: "sk-test-mimo-partial-key",
+          model: "mimo-v1",
+          fps: 30,
+          mediaResolution: "1080p",
         },
       });
-      expect(res.statusCode).toBe(400);
-      expect(res.json().code).toBe("ZOD_VALIDATION_ERROR");
+
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/admin/config/mimo",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: {
+          baseUrl: "https://updated.example.com/v1",
+        },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().baseUrl).toBe("https://updated.example.com/v1");
     });
 
     it("PUT /api/admin/config rejects request without auth", async () => {

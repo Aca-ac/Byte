@@ -526,9 +526,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     analysisSourceLabel: displayStructure.analysisSource
       ? displayStructure.analysisSource === "mimo"
         ? "MiMo 真实解析"
-        : displayStructure.analysisSource === "openai-compatible"
-          ? "AI 模型解析"
-          : "示例模板"
+        : displayStructure.analysisSource === "deepseek"
+          ? "DeepSeek 文本推理"
+          : displayStructure.analysisSource === "openai-compatible"
+            ? "AI 模型解析"
+            : "示例模板"
       : null,
     setTemplateId,
     setVersionLabel,

@@ -1,3 +1,6 @@
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { z } from "zod";
 import {
   type AiConfig,
   type DeepSeekConfig,
@@ -10,13 +13,12 @@ import {
 } from "@bod/shared";
 
 // ── Runtime AI Config Store ────────────────────────────────────────────
-// 服务端运行时配置存储，支持 MiMo、DeepSeek、Seedance 三家提供者。
+// MiMo、DeepSeek、Seedance 运行时配置。
 //
-// - 存储于内存中（适合 Demo 部署），服务重启后回退至 .env 默认值。
-// - API key 原值存储在服务端；返回前端时脱敏：显示首 4 位 + **** + 末 4 位。
-// - 配置变更通过受保护的 Admin API (ADMIN_TOKEN) 进行。
-//
-// 读取优先级：运行时 store > 环境变量回退
+// - 持久化到 data/config/runtime-ai-config.json（可用 RUNTIME_CONFIG_DATA_DIR 覆盖）
+// - 部署/CD 后保留：data/ 在 .gitignore 中，不会被 git reset 删除
+// - 读取优先级：磁盘持久化 > 内存 > .env 默认值
+// - API key 原值存于服务端；返回前端时脱敏
 
 // ── 脱敏工具 ─────────────────────────────────────────────────────────
 
@@ -26,6 +28,22 @@ export function maskKey(key: string): string {
   return key.slice(0, 4) + "****" + key.slice(-4);
 }
 
+// ── 持久化 ───────────────────────────────────────────────────────────
+
+const RuntimeConfigPersistSchema = z.object({
+  mimo: MiMoConfigSchema.nullable().default(null),
+  deepseek: DeepSeekConfigSchema.nullable().default(null),
+  seedance: SeedanceConfigSchema.nullable().default(null),
+  updatedAt: z.string(),
+});
+
+function configFilePath(): string {
+  const dir =
+    process.env.RUNTIME_CONFIG_DATA_DIR ??
+    join(process.cwd(), "data", "config");
+  return join(dir, "runtime-ai-config.json");
+}
+
 // ── 环境变量回退 ─────────────────────────────────────────────────────
 
 function envFallback(key: string | undefined, defaultValue: string): string {
@@ -33,18 +51,19 @@ function envFallback(key: string | undefined, defaultValue: string): string {
 }
 
 function buildEnvMiMoConfig(): MiMoConfig {
+  const rawFps = Number(process.env.MIMO_FPS);
+  const fps =
+    Number.isFinite(rawFps) && rawFps <= 10 && rawFps >= 0.1 ? rawFps : 2;
+  const rawResolution = process.env.MIMO_MEDIA_RESOLUTION;
   return {
     baseUrl: envFallback(
       process.env.MIMO_BASE_URL,
-      "https://api.volcengine.com/v1",
+      "https://api.xiaomimimo.com/v1",
     ),
     apiKey: process.env.MIMO_API_KEY ?? "",
-    model: envFallback(process.env.MIMO_MODEL, "mimo-v1"),
-    fps: Number(process.env.MIMO_FPS) || 30,
-    mediaResolution: envFallback(
-      process.env.MIMO_MEDIA_RESOLUTION,
-      "1080p",
-    ),
+    model: envFallback(process.env.MIMO_MODEL, "mimo-v2.5"),
+    fps,
+    mediaResolution: rawResolution === "max" ? "max" : "default",
   };
 }
 
@@ -87,19 +106,71 @@ const store: ConfigStore = {
   seedance: null,
 };
 
+let initPromise: Promise<void> | null = null;
+let persistQueue: Promise<void> = Promise.resolve();
+
+async function loadFromDisk(): Promise<void> {
+  try {
+    const raw = await readFile(configFilePath(), "utf8");
+    const parsed = RuntimeConfigPersistSchema.parse(JSON.parse(raw));
+    store.mimo = parsed.mimo;
+    store.deepseek = parsed.deepseek;
+    store.seedance = parsed.seedance;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      console.error("[runtimeConfigStore] Failed to load persisted config:", error);
+    }
+  }
+}
+
+async function writeToDisk(): Promise<void> {
+  const path = configFilePath();
+  await mkdir(dirname(path), { recursive: true });
+  const payload = RuntimeConfigPersistSchema.parse({
+    mimo: store.mimo,
+    deepseek: store.deepseek,
+    seedance: store.seedance,
+    updatedAt: new Date().toISOString(),
+  });
+  const tempPath = `${path}.${process.pid}.${Date.now()}.tmp`;
+  await writeFile(tempPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+  await rename(tempPath, path);
+}
+
+function queuePersist(): void {
+  persistQueue = persistQueue
+    .then(() => writeToDisk())
+    .catch((error) => {
+      console.error("[runtimeConfigStore] Failed to persist config:", error);
+    });
+}
+
+/** 启动时从磁盘加载 Admin 配置（server.ts 调用） */
+export async function initRuntimeConfigStore(): Promise<void> {
+  if (!initPromise) {
+    initPromise = loadFromDisk();
+  }
+  await initPromise;
+}
+
+/** 等待挂起的持久化写入完成（测试用） */
+export async function flushRuntimeConfigStore(): Promise<void> {
+  await persistQueue;
+}
+
 // ── 对外接口 ─────────────────────────────────────────────────────────
 
-/** 获取 MiMo 配置：优先运行时，回退 .env */
+/** 获取 MiMo 配置：优先持久化/内存，回退 .env */
 export function getMiMoConfig(): MiMoConfig {
   return store.mimo ?? buildEnvMiMoConfig();
 }
 
-/** 获取 DeepSeek 配置：优先运行时，回退 .env */
+/** 获取 DeepSeek 配置：优先持久化/内存，回退 .env */
 export function getDeepSeekConfig(): DeepSeekConfig {
   return store.deepseek ?? buildEnvDeepSeekConfig();
 }
 
-/** 获取 Seedance 配置：优先运行时，回退 .env */
+/** 获取 Seedance 配置：优先持久化/内存，回退 .env */
 export function getSeedanceConfig(): SeedanceConfig {
   return store.seedance ?? buildEnvSeedanceConfig();
 }
@@ -126,24 +197,61 @@ export function getMaskedAiConfig(): AiConfig {
   };
 }
 
-/** 更新 MiMo 配置 */
+const MiMoConfigUpdateSchema = MiMoConfigSchema.partial().extend({
+  apiKey: z.string().optional(),
+});
+const DeepSeekConfigUpdateSchema = DeepSeekConfigSchema.partial().extend({
+  apiKey: z.string().optional(),
+});
+const SeedanceConfigUpdateSchema = SeedanceConfigSchema.partial().extend({
+  apiKey: z.string().optional(),
+});
+
+function mergeApiKey(incoming: string | undefined, current: string): string {
+  if (incoming == null || incoming.trim().length === 0) return current;
+  if (incoming.includes("****")) return current;
+  return incoming;
+}
+
+/** 更新 MiMo 配置（apiKey 可省略，保留已有 key） */
 export function setMiMoConfig(input: unknown): MiMoConfig {
-  const parsed = MiMoConfigSchema.parse(input);
+  const partial = MiMoConfigUpdateSchema.parse(input);
+  const current = getMiMoConfig();
+  const parsed = MiMoConfigSchema.parse({
+    ...current,
+    ...partial,
+    apiKey: mergeApiKey(partial.apiKey, current.apiKey),
+  });
   store.mimo = parsed;
+  queuePersist();
   return parsed;
 }
 
-/** 更新 DeepSeek 配置 */
+/** 更新 DeepSeek 配置（apiKey 可省略，保留已有 key） */
 export function setDeepSeekConfig(input: unknown): DeepSeekConfig {
-  const parsed = DeepSeekConfigSchema.parse(input);
+  const partial = DeepSeekConfigUpdateSchema.parse(input);
+  const current = getDeepSeekConfig();
+  const parsed = DeepSeekConfigSchema.parse({
+    ...current,
+    ...partial,
+    apiKey: mergeApiKey(partial.apiKey, current.apiKey),
+  });
   store.deepseek = parsed;
+  queuePersist();
   return parsed;
 }
 
-/** 更新 Seedance 配置 */
+/** 更新 Seedance 配置（apiKey 可省略，保留已有 key） */
 export function setSeedanceConfig(input: unknown): SeedanceConfig {
-  const parsed = SeedanceConfigSchema.parse(input);
+  const partial = SeedanceConfigUpdateSchema.parse(input);
+  const current = getSeedanceConfig();
+  const parsed = SeedanceConfigSchema.parse({
+    ...current,
+    ...partial,
+    apiKey: mergeApiKey(partial.apiKey, current.apiKey),
+  });
   store.seedance = parsed;
+  queuePersist();
   return parsed;
 }
 
@@ -152,14 +260,30 @@ export function validateAiConfig(input: unknown): AiConfig {
   return AiConfigSchema.parse(input);
 }
 
-/** 重置所有运行时配置（回退到 .env） */
+/** 仅清空内存缓存（模拟进程重启，保留磁盘文件） */
+export function resetRuntimeConfigMemory(): void {
+  store.mimo = null;
+  store.deepseek = null;
+  store.seedance = null;
+  initPromise = null;
+}
+
+/** 重置运行时配置（内存 + 删除持久化文件，测试/回退用） */
 export function resetRuntimeConfig(): void {
   store.mimo = null;
   store.deepseek = null;
   store.seedance = null;
+  initPromise = null;
+  persistQueue = persistQueue
+    .then(async () => {
+      await rm(configFilePath(), { force: true });
+    })
+    .catch(() => {
+      // ignore missing file
+    });
 }
 
-/** 检测某个 provider 是否有键是通过运行时设置的（非仅 env） */
+/** 检测某个 provider 是否通过 Admin/磁盘配置（非仅 .env） */
 export function hasRuntimeConfig(provider: "mimo" | "deepseek" | "seedance"): boolean {
   return store[provider] !== null;
 }

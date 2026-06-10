@@ -215,6 +215,7 @@ export async function adminConfigRoutes(app: FastifyInstance) {
       provider: string,
       baseUrl: string,
       apiKey: string,
+      authMode: "bearer" | "api-key" = "bearer",
     ): Promise<{ ok: boolean; message: string }> {
       if (!apiKey || apiKey.length === 0) {
         return { ok: false, message: "API key not configured" };
@@ -228,11 +229,17 @@ export async function adminConfigRoutes(app: FastifyInstance) {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 10_000);
 
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+        };
+        if (authMode === "api-key") {
+          headers["api-key"] = apiKey;
+        } else {
+          headers.Authorization = `Bearer ${apiKey}`;
+        }
+
         const response = await fetch(`${baseUrl}/models`, {
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
+          headers,
           signal: controller.signal,
         });
 
@@ -276,6 +283,7 @@ export async function adminConfigRoutes(app: FastifyInstance) {
           "MiMo",
           config.baseUrl,
           config.apiKey,
+          "api-key",
         );
       }
 

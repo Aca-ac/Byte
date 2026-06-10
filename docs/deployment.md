@@ -55,6 +55,11 @@ RENDER_OUTPUT_DIR=./renders
 
 Do not commit `.env`, API keys, uploads, renders, or logs.
 
+Admin AI settings (MiMo / DeepSeek / Seedance keys, base URLs, models) are persisted
+under `data/config/runtime-ai-config.json` by default. The `data/` directory is
+gitignored, so CD deploys that run `git reset --hard` keep this file on disk.
+Override the location with `RUNTIME_CONFIG_DATA_DIR` if needed.
+
 ## GitHub Actions CD
 
 The deploy workflow is `.github/workflows/deploy.yml`.

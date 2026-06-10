@@ -1,10 +1,28 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { resetRuntimeConfig, setDeepSeekConfig } from "../src/config/runtimeConfigStore";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  flushRuntimeConfigStore,
+  resetRuntimeConfig,
+  setDeepSeekConfig,
+} from "../src/config/runtimeConfigStore";
 import { resolveAiProvider } from "../src/providers/resolveProviders";
 
 describe("resolveAiProvider", () => {
-  afterEach(() => {
+  let dataDir = "";
+
+  beforeEach(() => {
+    dataDir = mkdtempSync(join(tmpdir(), "bod-runtime-config-"));
+    process.env.RUNTIME_CONFIG_DATA_DIR = dataDir;
     resetRuntimeConfig();
+  });
+
+  afterEach(async () => {
+    resetRuntimeConfig();
+    await flushRuntimeConfigStore();
+    if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+    delete process.env.RUNTIME_CONFIG_DATA_DIR;
     delete process.env.AI_PROVIDER;
     delete process.env.OPENAI_COMPAT_API_KEY;
   });

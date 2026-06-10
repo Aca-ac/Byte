@@ -62,8 +62,10 @@ export const ViralStructureSchema = z.object({
     packagingTags: z.array(z.string().min(1)),
   }),
   explainabilityNotes: z.array(z.string().min(1)),
-  /** 分析结果来源：mimo=真实视频理解，mock=示例模板，openai-compatible=通用模型 */
-  analysisSource: z.enum(["mimo", "mock", "openai-compatible"]).optional(),
+  /** 分析结果来源：mimo=真实视频理解，deepseek=文本推理，mock=示例模板，openai-compatible=通用模型 */
+  analysisSource: z
+    .enum(["mimo", "deepseek", "mock", "openai-compatible"])
+    .optional(),
   /** 若使用了兜底方案，记录原因 */
   fallbackReason: z.string().optional(),
 });
@@ -495,12 +497,25 @@ export const PromptTemplateOverrideStoreSchema = z.object({
 // 服务端运行时配置，支持 MiMo、DeepSeek、Seedance 三家提供者。
 // API key 在存储时保持原值，返回前端时脱敏（仅显示首尾各4位）。
 
+export const MiMoMediaResolutionSchema = z.enum(["default", "max"]);
+
 export const MiMoConfigSchema = z.object({
-  baseUrl: z.string().url().default("https://api.volcengine.com/v1"),
+  baseUrl: z.string().url().default("https://api.xiaomimimo.com/v1"),
   apiKey: z.string().min(1),
-  model: z.string().min(1).default("mimo-v1"),
-  fps: z.number().int().positive().default(30),
-  mediaResolution: z.string().min(1).default("1080p"),
+  model: z.string().min(1).default("mimo-v2.5"),
+  fps: z
+    .preprocess((value) => {
+      const fps = Number(value);
+      if (!Number.isFinite(fps) || fps > 10) return 2;
+      return Math.max(0.1, fps);
+    }, z.number().min(0.1).max(10))
+    .default(2),
+  mediaResolution: z
+    .preprocess(
+      (value) => (value === "max" ? "max" : "default"),
+      MiMoMediaResolutionSchema,
+    )
+    .default("default"),
 });
 
 export const DeepSeekConfigSchema = z.object({
