@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -106,6 +107,44 @@ describe("Project JSON API", () => {
       url: "/api/users/Alice/projects/project-beta",
     });
     expect(missingRes.statusCode).toBe(404);
+  });
+
+  it("reads legacy projects whose reference video has no uploadedAt timestamp", async () => {
+    const username = "LegacyUser";
+    const digest = createHash("sha256").update(username, "utf8").digest("hex");
+    await writeFile(
+      join(dataDir, `${digest}.json`),
+      JSON.stringify({
+        username,
+        projects: [
+          {
+            id: "legacy-project",
+            name: "Legacy project",
+            status: "analyzed",
+            templateId: "local-life-record",
+            referenceVideo: { fileName: "legacy-sample.mp4" },
+            structure: demoCases[0].structure,
+            brief: demoCases[0].brief,
+            materials: [],
+            gapReport: null,
+            timeline: null,
+            videoJobs: [],
+            createdAt: "2026-06-09T00:00:00.000Z",
+            updatedAt: "2026-06-09T00:00:00.000Z",
+          },
+        ],
+        updatedAt: "2026-06-09T00:00:00.000Z",
+      }),
+      "utf8",
+    );
+
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/users/LegacyUser/projects",
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().projects[0].referenceVideo.uploadedAt).toBe("2026-06-09T00:00:00.000Z");
   });
 
   it("rejects unsafe usernames and mismatched project ids", async () => {

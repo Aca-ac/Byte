@@ -28,12 +28,56 @@ function userStorePath(username: string): string {
   return join(projectDataDir(), `${digest}.json`);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeLegacyProjectRecord(
+  project: unknown,
+  storeUpdatedAt: string,
+): unknown {
+  if (!isRecord(project)) return project;
+  const fallbackUploadedAt =
+    typeof project.updatedAt === "string" && project.updatedAt.length > 0
+      ? project.updatedAt
+      : storeUpdatedAt;
+  const referenceVideo = project.referenceVideo;
+  if (!isRecord(referenceVideo) || "uploadedAt" in referenceVideo) {
+    return project;
+  }
+  return {
+    ...project,
+    referenceVideo: {
+      ...referenceVideo,
+      uploadedAt: fallbackUploadedAt,
+    },
+  };
+}
+
+function normalizeLegacyStore(rawStore: unknown): unknown {
+  if (!isRecord(rawStore)) return rawStore;
+  const storeUpdatedAt =
+    typeof rawStore.updatedAt === "string" && rawStore.updatedAt.length > 0
+      ? rawStore.updatedAt
+      : new Date().toISOString();
+  return {
+    ...rawStore,
+    projects: Array.isArray(rawStore.projects)
+      ? rawStore.projects.map((project) =>
+          normalizeLegacyProjectRecord(project, storeUpdatedAt),
+        )
+      : rawStore.projects,
+  };
+}
+
 async function readStore(username: string): Promise<UserProjectStore> {
   const normalized = normalizeProjectUsername(username);
   const path = userStorePath(normalized);
   try {
     const raw = await readFile(path, "utf8");
-    const parsed = UserProjectStoreSchema.parse(JSON.parse(raw));
+    const parsed = UserProjectStoreSchema.parse(
+      normalizeLegacyStore(JSON.parse(raw)),
+    );
     return parsed.username === normalized
       ? parsed
       : { username: normalized, projects: [], updatedAt: new Date().toISOString() };

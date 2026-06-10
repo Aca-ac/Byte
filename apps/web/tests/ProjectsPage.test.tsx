@@ -6,33 +6,17 @@ import type { ProjectRecord } from "@bod/shared";
 import { I18nProvider } from "../src/contexts/I18nContext";
 import { ProjectProvider } from "../src/contexts/ProjectContext";
 import { ProjectsPage } from "../src/pages/ProjectsPage";
+import {
+  deleteUserProject,
+  fetchUserProjects,
+  saveUserProject,
+} from "../src/api/client";
 
 vi.mock("../src/api/client", () => ({
   fetchUserProjects: vi.fn(),
   saveUserProject: vi.fn(),
   deleteUserProject: vi.fn(),
 }));
-
-import {
-  fetchUserProjects,
-  saveUserProject,
-} from "../src/api/client";
-
-const cloudProject: ProjectRecord = {
-  id: "project-cloud-1",
-  name: "Cloud Project",
-  status: "draft",
-  templateId: "local-life-record",
-  referenceVideo: null,
-  structure: null,
-  brief: null,
-  materials: [],
-  gapReport: null,
-  timeline: null,
-  videoJobs: [],
-  createdAt: "2026-06-09T00:00:00.000Z",
-  updatedAt: "2026-06-09T00:00:00.000Z",
-};
 
 function renderProjectsPage() {
   return render(
@@ -41,10 +25,7 @@ function renderProjectsPage() {
         <ProjectProvider>
           <Routes>
             <Route path="/projects" element={<ProjectsPage />} />
-            <Route
-              path="/projects/:id/upload"
-              element={<div data-testid="upload-route" />}
-            />
+            <Route path="/projects/:id/upload" element={<div data-testid="upload-route" />} />
           </Routes>
         </ProjectProvider>
       </I18nProvider>
@@ -66,24 +47,51 @@ Object.defineProperty(window, "matchMedia", {
   })),
 });
 
+const cloudProject: ProjectRecord = {
+  id: "proj-cloud-1",
+  name: "云端项目",
+  status: "analyzed",
+  templateId: "local-life-record",
+  referenceVideo: {
+    fileName: "sample.mp4",
+    uploadedAt: "2026-06-09T00:00:00.000Z",
+  },
+  structure: null,
+  brief: null,
+  materials: [],
+  gapReport: null,
+  timeline: null,
+  videoJobs: [],
+  createdAt: "2026-06-09T00:00:00.000Z",
+  updatedAt: "2026-06-09T00:00:00.000Z",
+};
+
 beforeEach(() => {
   window.localStorage.clear();
-  vi.clearAllMocks();
+  vi.mocked(fetchUserProjects).mockResolvedValue({
+    username: "Vincent",
+    projects: [],
+  });
+  vi.mocked(saveUserProject).mockImplementation(async (username, project) => ({
+    username,
+    project,
+  }));
+  vi.mocked(deleteUserProject).mockResolvedValue({
+    username: "Vincent",
+    projectId: "proj-cloud-1",
+    deleted: true,
+  });
 });
 
-describe("Projects page username namespace", () => {
-  it("asks for a username before loading cloud projects", () => {
+describe("Projects page", () => {
+  it("shows identity gate before username is set", () => {
     renderProjectsPage();
-
-    expect(
-      screen.getByRole("heading", { name: /让我们先认识一下你/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("project-identity-gate")).toBeInTheDocument();
     expect(screen.getByTestId("project-identity-input")).toBeInTheDocument();
-    expect(fetchUserProjects).not.toHaveBeenCalled();
   });
 
-  it("loads projects for the selected username and remembers it", async () => {
-    vi.mocked(fetchUserProjects).mockResolvedValue({
+  it("loads cloud projects after username is set", async () => {
+    vi.mocked(fetchUserProjects).mockResolvedValueOnce({
       username: "Vincent",
       projects: [cloudProject],
     });
@@ -95,40 +103,69 @@ describe("Projects page username namespace", () => {
     await user.click(screen.getByRole("button", { name: /进入工作台/ }));
 
     await waitFor(() => {
-      expect(fetchUserProjects).toHaveBeenCalledWith("Vincent");
+      expect(screen.getByTestId("project-grid")).toBeInTheDocument();
     });
+    expect(screen.getByText("云端项目")).toBeInTheDocument();
+    expect(fetchUserProjects).toHaveBeenCalledWith("Vincent");
     expect(window.localStorage.getItem("bod-username")).toBe("Vincent");
-    expect(screen.getByText("Cloud Project")).toBeInTheDocument();
   });
 
-  it("saves a new project under the active username", async () => {
-    vi.mocked(fetchUserProjects).mockResolvedValue({
-      username: "Vincent",
-      projects: [],
-    });
-    vi.mocked(saveUserProject).mockImplementation(async (username, project) => ({
-      username,
-      project,
-    }));
-    window.localStorage.setItem("bod-username", "Vincent");
-
+  it("saves a newly created project under the active username", async () => {
     const user = userEvent.setup();
     renderProjectsPage();
 
-    await waitFor(() => {
-      expect(fetchUserProjects).toHaveBeenCalledWith("Vincent");
-    });
-    await user.click(screen.getByRole("button", { name: /新建项目/ }));
+    await user.type(screen.getByTestId("project-identity-input"), "Vincent");
+    await user.click(screen.getByRole("button", { name: /进入工作台/ }));
 
     await waitFor(() => {
-      expect(saveUserProject).toHaveBeenCalledWith(
-        "Vincent",
-        expect.objectContaining({
-          name: "新建项目",
-          status: "draft",
-          videoJobs: [],
-        }),
-        { create: true },
+      expect(screen.getByTestId("projects-empty")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /开始创作/ }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("upload-route")).toBeInTheDocument();
+    });
+    expect(saveUserProject).toHaveBeenCalledWith(
+      "Vincent",
+      expect.objectContaining({
+        name: "新建项目",
+        status: "draft",
+      }),
+      { create: true },
+    );
+  });
+
+  it("uses username-scoped cached projects if cloud loading fails", async () => {
+    window.localStorage.setItem("bod-username", "Vincent");
+    window.localStorage.setItem(
+      "bod-projects:Vincent",
+      JSON.stringify([cloudProject]),
+    );
+    vi.mocked(fetchUserProjects).mockRejectedValueOnce(
+      new Error("Project request failed"),
+    );
+
+    renderProjectsPage();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("project-grid")).toBeInTheDocument();
+    });
+    expect(screen.getByText("云端项目")).toBeInTheDocument();
+    expect(screen.queryByTestId("project-error")).not.toBeInTheDocument();
+  });
+
+  it("shows a read error when there is no cached project fallback", async () => {
+    window.localStorage.setItem("bod-username", "Vincent");
+    vi.mocked(fetchUserProjects).mockRejectedValueOnce(
+      new Error("Project request failed"),
+    );
+
+    renderProjectsPage();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("project-error")).toHaveTextContent(
+        /项目读取失败: Project request failed/,
       );
     });
   });

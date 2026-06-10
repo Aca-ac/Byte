@@ -13,8 +13,9 @@ export function UploadPage() {
   const navigate = useNavigate();
   const { id: projectId } = useParams<{ id: string }>();
   const sampleInputRef = useRef<HTMLInputElement>(null);
+  const hasAdvancedRef = useRef(false);
   const { sampleStatus, sampleError, handleSampleUpload, displayStructure, isAnalyzed } = useWorkspace();
-  const { updateProject, updateProjectStatus, setActiveProjectId } = useProject();
+  const { updateProject, setActiveProjectId } = useProject();
 
   const [isDragOver, setIsDragOver] = useState(false);
   const [showContent, setShowContent] = useState(false);
@@ -30,19 +31,30 @@ export function UploadPage() {
     if (projectId) setActiveProjectId(projectId);
   }, [projectId, setActiveProjectId]);
 
+  useEffect(() => {
+    if (sampleStatus === "uploading" || sampleStatus === "analyzing") {
+      hasAdvancedRef.current = false;
+    }
+  }, [sampleStatus]);
+
   // Auto-advance when analysis completes
   useEffect(() => {
-    if (isAnalyzed && sampleStatus === "analyzed" && projectId) {
+    if (isAnalyzed && sampleStatus === "analyzed" && projectId && !hasAdvancedRef.current) {
+      hasAdvancedRef.current = true;
       updateProject(projectId, {
+        status: "analyzed",
         referenceVideo: {
           fileName: displayStructure.sourceVideoName,
           uploadedAt: new Date().toISOString(),
         },
         structure: displayStructure,
       });
-      updateProjectStatus(projectId, "analyzed");
+      const timer = setTimeout(() => {
+        navigate(`/projects/${projectId}/analyze`);
+      }, 300);
+      return () => clearTimeout(timer);
     }
-  }, [isAnalyzed, sampleStatus, projectId, updateProject, updateProjectStatus, displayStructure]);
+  }, [isAnalyzed, sampleStatus, projectId, updateProject, displayStructure, navigate]);
 
   function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];

@@ -4,10 +4,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { ProjectRecordSchema, type ProjectRecord, type TemplateId } from "@bod/shared";
+import { ProjectRecordSchema, type TemplateId } from "@bod/shared";
 import {
   deleteUserProject,
   fetchUserProjects,
@@ -16,6 +17,7 @@ import {
 import type { Project, ProjectListItem, ProjectStatus } from "../types/project";
 
 const USERNAME_STORAGE_KEY = "bod-username";
+const LEGACY_PROJECTS_STORAGE_KEY = "bod-projects";
 const USERNAME_PATTERN = /^[\p{L}\p{N}_ -]{1,64}$/u;
 
 function loadStoredUsername(): string | null {
@@ -29,13 +31,10 @@ function loadStoredUsername(): string | null {
 
 function rememberUsername(username: string | null): void {
   try {
-    if (username) {
-      localStorage.setItem(USERNAME_STORAGE_KEY, username);
-    } else {
-      localStorage.removeItem(USERNAME_STORAGE_KEY);
-    }
+    if (username) localStorage.setItem(USERNAME_STORAGE_KEY, username);
+    else localStorage.removeItem(USERNAME_STORAGE_KEY);
   } catch {
-    // localStorage can be disabled; project state still works for this session.
+    // localStorage can be unavailable in private or test contexts.
   }
 }
 
@@ -44,21 +43,72 @@ function normalizeUsername(input: string): string | null {
   return value && USERNAME_PATTERN.test(value) ? value : null;
 }
 
-function generateId(): string {
-  return `proj_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+function projectCacheKey(username: string): string {
+  return `bod-projects:${username}`;
 }
 
-function toProject(record: ProjectRecord): Project {
-  const parsed = ProjectRecordSchema.parse(record);
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeLegacyProject(project: unknown): unknown {
+  if (!isRecord(project)) return project;
+  const referenceVideo = project.referenceVideo;
+  if (!isRecord(referenceVideo) || "uploadedAt" in referenceVideo) {
+    return project;
+  }
+  const fallbackUploadedAt =
+    typeof project.updatedAt === "string" && project.updatedAt.length > 0
+      ? project.updatedAt
+      : new Date().toISOString();
   return {
-    ...parsed,
-    videoJobs: parsed.videoJobs ?? [],
+    ...project,
+    referenceVideo: {
+      ...referenceVideo,
+      uploadedAt: fallbackUploadedAt,
+    },
   };
 }
 
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) return error.message;
-  return "Project request failed";
+function toProject(record: unknown): Project {
+  return ProjectRecordSchema.parse(normalizeLegacyProject(record)) as Project;
+}
+
+function readProjectCache(key: string): Project[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(toProject);
+  } catch {
+    return [];
+  }
+}
+
+function loadCachedProjects(username: string): Project[] {
+  const scoped = readProjectCache(projectCacheKey(username));
+  if (scoped.length > 0) return scoped;
+  return readProjectCache(LEGACY_PROJECTS_STORAGE_KEY);
+}
+
+function saveCachedProjects(username: string, projects: Project[]): void {
+  try {
+    localStorage.setItem(projectCacheKey(username), JSON.stringify(projects));
+  } catch {
+    // Cache is best-effort; the server remains the source of truth.
+  }
+}
+
+function formatProjectError(error: unknown, fallback: string): string {
+  if (isRecord(error) && typeof error.message === "string" && error.message.length > 0) {
+    return `${fallback}: ${error.message}`;
+  }
+  return fallback;
+}
+
+function generateId(): string {
+  return `proj_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
 interface ProjectContextValue {
@@ -79,6 +129,7 @@ interface ProjectContextValue {
   setActiveProjectId: (id: string | null) => void;
   getProject: (id: string) => Project | null;
   updateProjectStatus: (id: string, status: ProjectStatus) => void;
+  clearError: () => void;
 }
 
 const ProjectContext = createContext<ProjectContextValue | undefined>(undefined);
@@ -87,36 +138,61 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [username, setUsernameState] = useState<string | null>(() =>
     loadStoredUsername(),
   );
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjectsState] = useState<Project[]>([]);
+  const projectsRef = useRef<Project[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
   const [projectError, setProjectError] = useState<string | null>(null);
 
+  const commitProjects = useCallback(
+    (nextProjects: Project[], owner = username) => {
+      projectsRef.current = nextProjects;
+      setProjectsState(nextProjects);
+      if (owner) saveCachedProjects(owner, nextProjects);
+    },
+    [username],
+  );
+
+  const persistProject = useCallback(
+    (project: Project, options: { create?: boolean } = {}) => {
+      if (!username) return;
+      saveUserProject(username, project, options).catch((error) => {
+        setProjectError(formatProjectError(error, "项目保存失败"));
+      });
+    },
+    [username],
+  );
+
   useEffect(() => {
     if (!username) {
-      setProjects([]);
+      commitProjects([], null);
       setActiveProjectId(null);
       setIsLoadingProjects(false);
       return;
     }
 
     let cancelled = false;
+    const cachedProjects = loadCachedProjects(username);
+    commitProjects(cachedProjects, username);
     setIsLoadingProjects(true);
     setProjectError(null);
 
     fetchUserProjects(username)
       .then((response) => {
         if (cancelled) return;
-        setProjects(response.projects.map(toProject));
-        if (response.username !== username) {
-          setUsernameState(response.username);
-          rememberUsername(response.username);
+        const normalizedUsername = normalizeUsername(response.username) ?? username;
+        const remoteProjects = response.projects.map(toProject);
+        if (normalizedUsername !== username) {
+          rememberUsername(normalizedUsername);
+          setUsernameState(normalizedUsername);
         }
+        commitProjects(remoteProjects, normalizedUsername);
       })
-      .catch((error: unknown) => {
+      .catch((error) => {
         if (cancelled) return;
-        setProjects([]);
-        setProjectError(getErrorMessage(error));
+        if (cachedProjects.length === 0) {
+          setProjectError(formatProjectError(error, "项目读取失败"));
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoadingProjects(false);
@@ -125,26 +201,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [username]);
-
-  const persistProject = useCallback(
-    (project: Project, create = false) => {
-      if (!username) return;
-      void saveUserProject(username, project, { create })
-        .then((response) => {
-          const savedProject = toProject(response.project);
-          setProjects((current) =>
-            current.map((item) =>
-              item.id === savedProject.id ? savedProject : item,
-            ),
-          );
-        })
-        .catch((error: unknown) => {
-          setProjectError(getErrorMessage(error));
-        });
-    },
-    [username],
-  );
+  }, [username, commitProjects]);
 
   const activeProject = useMemo(
     () =>
@@ -155,29 +212,30 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   );
 
   const setUsername = useCallback((input: string) => {
-    const nextUsername = normalizeUsername(input);
-    if (!nextUsername) {
+    const next = normalizeUsername(input);
+    if (!next) {
       setProjectError("用户名需为 1-64 个字符，可包含中英文、数字、空格、- 或 _。");
       return false;
     }
-    rememberUsername(nextUsername);
-    setUsernameState(nextUsername);
+    rememberUsername(next);
+    setUsernameState(next);
     setActiveProjectId(null);
+    setProjectError(null);
     return true;
   }, []);
 
   const clearUsername = useCallback(() => {
     rememberUsername(null);
     setUsernameState(null);
-    setProjects([]);
+    commitProjects([], null);
     setActiveProjectId(null);
     setProjectError(null);
-  }, []);
+  }, [commitProjects]);
 
   const createProject = useCallback(
     (name: string, templateId: TemplateId = "local-life-record") => {
       const now = new Date().toISOString();
-      const newProject: Project = {
+      const newProject = toProject({
         id: generateId(),
         name,
         status: "draft",
@@ -191,70 +249,75 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         videoJobs: [],
         createdAt: now,
         updatedAt: now,
-      };
-      setProjects((current) => [newProject, ...current]);
-      persistProject(newProject, true);
+      });
+      commitProjects([newProject, ...projectsRef.current]);
+      setProjectError(null);
+      persistProject(newProject, { create: true });
       return newProject.id;
     },
-    [persistProject],
+    [commitProjects, persistProject],
   );
 
   const updateProject = useCallback(
     (id: string, patch: Partial<Project>) => {
-      const source = projects.find((project) => project.id === id);
-      if (!source) return;
-      const updatedProject: Project = {
-        ...source,
-        ...patch,
-        id: source.id,
-        updatedAt: new Date().toISOString(),
-      };
-      setProjects((current) =>
-        current.map((project) =>
-          project.id === id ? updatedProject : project,
-        ),
-      );
+      let updatedProject: Project | null = null;
+      const nextProjects = projectsRef.current.map((project) => {
+        if (project.id !== id) return project;
+        updatedProject = toProject({
+          ...project,
+          ...patch,
+          updatedAt: new Date().toISOString(),
+        });
+        return updatedProject;
+      });
+      if (!updatedProject) return;
+      commitProjects(nextProjects);
+      setProjectError(null);
       persistProject(updatedProject);
     },
-    [persistProject, projects],
+    [commitProjects, persistProject],
   );
 
   const deleteProject = useCallback(
     (id: string) => {
-      setProjects((current) => current.filter((project) => project.id !== id));
+      commitProjects(projectsRef.current.filter((project) => project.id !== id));
       setActiveProjectId((current) => (current === id ? null : current));
-      if (!username) return;
-      void deleteUserProject(username, id).catch((error: unknown) => {
-        setProjectError(getErrorMessage(error));
-      });
+      setProjectError(null);
+      if (username) {
+        deleteUserProject(username, id).catch((error) => {
+          setProjectError(formatProjectError(error, "项目删除失败"));
+        });
+      }
     },
-    [username],
+    [commitProjects, username],
   );
 
   const duplicateProject = useCallback(
     (id: string) => {
-      const source = projects.find((project) => project.id === id);
+      const source = projectsRef.current.find((project) => project.id === id);
       if (!source) return null;
       const now = new Date().toISOString();
-      const newProject: Project = {
+      const newProject = toProject({
         ...source,
         id: generateId(),
         name: `${source.name} (副本)`,
         status: "draft",
         videoJobs: [],
+        versions: [],
         createdAt: now,
         updatedAt: now,
-      };
-      setProjects((current) => [newProject, ...current]);
-      persistProject(newProject, true);
+      });
+      commitProjects([newProject, ...projectsRef.current]);
+      setProjectError(null);
+      persistProject(newProject, { create: true });
       return newProject.id;
     },
-    [persistProject, projects],
+    [commitProjects, persistProject],
   );
 
   const getProject = useCallback(
-    (id: string) => projects.find((project) => project.id === id) ?? null,
-    [projects],
+    (id: string) => projectsRef.current.find((project) => project.id === id) ?? null,
+    [],
   );
 
   const updateProjectStatus = useCallback(
@@ -263,6 +326,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     },
     [updateProject],
   );
+
+  const clearError = useCallback(() => setProjectError(null), []);
 
   const projectListItems: ProjectListItem[] = useMemo(
     () =>
@@ -298,6 +363,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     setActiveProjectId,
     getProject,
     updateProjectStatus,
+    clearError,
   };
 
   return (

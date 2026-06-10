@@ -61,6 +61,8 @@ import {
   createStoryboardDraft,
   generateTimeline,
   generateTimelineStream,
+  fetchUserProjects,
+  saveUserProject,
   uploadFile,
   uploadFiles,
   analyzeSample,
@@ -87,6 +89,14 @@ beforeEach(() => {
   vi.mocked(createStoryboardDraft).mockReset();
   vi.mocked(createMaterialDiagnosis).mockReset();
   vi.mocked(createExecutablePlan).mockReset();
+  vi.mocked(fetchUserProjects).mockResolvedValue({
+    username: "TestUser",
+    projects: [],
+  });
+  vi.mocked(saveUserProject).mockImplementation(async (username, project) => ({
+    username,
+    project,
+  }));
 });
 
 const baseStructure = demoCases[0].structure;
@@ -244,6 +254,67 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
       expect(screen.getByTestId("sample-status")).toHaveTextContent(/视频结构分析完成/);
       expect(screen.getAllByText(/分析钩子/)[0]).toBeInTheDocument();
       expect(screen.getByText(/分析得到的结构摘要/)).toBeInTheDocument();
+    });
+  });
+
+  it("persists analyzed project state and advances after project upload", async () => {
+    vi.mocked(fetchUserProjects).mockResolvedValue({
+      username: "FlowUser",
+      projects: [],
+    });
+    vi.mocked(saveUserProject).mockImplementation(async (username, project) => ({
+      username,
+      project,
+    }));
+
+    vi.mocked(uploadFile).mockResolvedValue({
+      id: "asset-project-sample",
+      type: "video",
+      label: "project-sample.mp4",
+      description: "project sample video",
+      tags: ["video"],
+      usableForSlotIds: [],
+      strength: 0.5,
+      storedAs: "uuid-project-sample.mp4",
+      sizeBytes: 1024,
+      mimeType: "video/mp4",
+      publicUrl: "/media/uuid-project-sample.mp4",
+      analysisStatus: "pending" as const,
+    });
+    vi.mocked(analyzeSample).mockResolvedValue(analyzedStructure);
+
+    const user = userEvent.setup();
+    renderApp("/projects");
+
+    await user.type(screen.getByTestId("project-identity-input"), "FlowUser");
+    await user.click(screen.getByRole("button", { name: /进入工作台/ }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("projects-empty")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /开始创作/ }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("upload-zone")).toBeInTheDocument();
+    });
+
+    const file = new File(["video"], "project-sample.mp4", { type: "video/mp4" });
+    await user.upload(screen.getByTestId("upload-input") as HTMLInputElement, file);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("analysis-highlights")).toBeInTheDocument();
+    });
+
+    await waitFor(() => {
+      expect(
+        vi.mocked(saveUserProject).mock.calls.some(([, project]) =>
+          project.status === "analyzed" &&
+          project.structure?.id === analyzedStructure.id &&
+          project.referenceVideo?.fileName === analyzedStructure.sourceVideoName &&
+          typeof project.referenceVideo?.uploadedAt === "string",
+        ),
+      ).toBe(true);
     });
   });
 

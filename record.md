@@ -264,3 +264,12 @@
 - Added/updated tests for knowledge case validation, staged schemas, retrieval, prompt admin API/UI, staged creative API, and frontend staged generation.
 - Verification: `lint`, `typecheck`, `test`, `test:contracts`, and `build` all pass. Build emits the existing Vite large chunk warning only.
 - Schema impact: yes. Shared protocol expanded with NextGoals creative pipeline and prompt/knowledge management schemas.
+
+## 2026-06-10 (project upload flow and project store recovery)
+
+- Fixed project upload completion so successful sample analysis persists one `analyzed` project update containing both `referenceVideo` and `structure`, then advances to the reference analysis step.
+- Reworked the web project context to keep server-first project loading, username-scoped local cache fallback, and non-stale project persistence for create/update/status/duplicate/delete operations.
+- Added legacy project-store normalization in the API read path so older project JSON files with `referenceVideo.fileName` but no `uploadedAt` no longer break the whole project list.
+- Added regression coverage for legacy project reads, project upload auto-advance and analyzed-state persistence, cloud project loading, username-scoped cache fallback, and no-cache read errors.
+- Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.
+- Schema impact: none. Compatibility is handled in read/normalization layers while the shared project schema remains strict for new writes.
