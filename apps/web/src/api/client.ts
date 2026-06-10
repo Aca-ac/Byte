@@ -1,9 +1,14 @@
 import type {
   ContentBrief,
+  CreativeQuestionSet,
+  ExecutablePlan,
   GeneratedTimeline,
   GenerationOptions,
   MaterialAsset,
+  MaterialDiagnosis,
   ProjectRecord,
+  PromptTemplate,
+  StoryboardDraft,
   TemplateId,
   VideoGenerateRequest,
   VideoGenerateResponse,
@@ -181,6 +186,73 @@ export async function adjustTimeline(input: AdjustInput): Promise<AdjustResponse
     throw new Error(`Adjust failed: ${response.status}`);
   }
   return (await response.json()) as AdjustResponse;
+}
+
+// ---- Creative staged API ----
+
+export async function fetchCreativeQuestions(input: {
+  brief: Partial<ContentBrief>;
+  materials: MaterialAsset[];
+}): Promise<CreativeQuestionSet> {
+  const response = await fetch("/api/creative/questions", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return parseProjectResponse<CreativeQuestionSet>(response);
+}
+
+export async function createStoryboardDraft(input: {
+  structure: ViralStructure;
+  brief: ContentBrief;
+  materials: MaterialAsset[];
+}): Promise<StoryboardDraft> {
+  const response = await fetch("/api/creative/storyboard", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return parseProjectResponse<StoryboardDraft>(response);
+}
+
+export async function createMaterialDiagnosis(input: {
+  storyboard: StoryboardDraft;
+  materials: MaterialAsset[];
+}): Promise<MaterialDiagnosis> {
+  const response = await fetch("/api/creative/diagnosis", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return parseProjectResponse<MaterialDiagnosis>(response);
+}
+
+export async function createExecutablePlan(input: {
+  storyboard: StoryboardDraft;
+  diagnosis: MaterialDiagnosis;
+}): Promise<ExecutablePlan> {
+  const response = await fetch("/api/creative/executable-plan", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return parseProjectResponse<ExecutablePlan>(response);
+}
+
+export async function regenerateCreativeScene(input: {
+  sceneId: string;
+  plan: ExecutablePlan;
+  patch?: { subtitleDraft?: string; visualDirection?: string };
+}): Promise<ExecutablePlan> {
+  const response = await fetch(
+    `/api/creative/scenes/${encodeURIComponent(input.sceneId)}/regenerate`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ plan: input.plan, patch: input.patch }),
+    },
+  );
+  return parseProjectResponse<ExecutablePlan>(response);
 }
 
 export async function generateTimelineStream(
@@ -390,6 +462,20 @@ export interface TestConnectionResponse {
   seedance?: TestConnectionResult;
 }
 
+export interface AdminPromptListResponse {
+  templates: PromptTemplate[];
+}
+
+export interface AdminPromptResponse {
+  template: PromptTemplate;
+}
+
+export interface CreatePromptVersionInput {
+  systemPrompt: string;
+  userPromptTemplate: string;
+  changelog: string;
+}
+
 // ---- Admin API functions ----
 
 function adminHeaders(token: string): HeadersInit {
@@ -484,4 +570,58 @@ export async function testConnection(
     throw parseUploadError(response.status, err);
   }
   return response.json();
+}
+
+export async function fetchAdminPrompts(token: string): Promise<AdminPromptListResponse> {
+  const response = await fetch("/api/admin/prompts", {
+    headers: adminHeaders(token),
+  });
+  return parseProjectResponse<AdminPromptListResponse>(response);
+}
+
+export async function fetchAdminPrompt(
+  token: string,
+  id: string,
+): Promise<AdminPromptResponse> {
+  const response = await fetch(`/api/admin/prompts/${encodeURIComponent(id)}`, {
+    headers: adminHeaders(token),
+  });
+  return parseProjectResponse<AdminPromptResponse>(response);
+}
+
+export async function createAdminPromptVersion(
+  token: string,
+  id: string,
+  input: CreatePromptVersionInput,
+): Promise<AdminPromptResponse> {
+  const response = await fetch(`/api/admin/prompts/${encodeURIComponent(id)}/versions`, {
+    method: "POST",
+    headers: adminHeaders(token),
+    body: JSON.stringify(input),
+  });
+  return parseProjectResponse<AdminPromptResponse>(response);
+}
+
+export async function activateAdminPromptVersion(
+  token: string,
+  id: string,
+  version: string,
+): Promise<AdminPromptResponse> {
+  const response = await fetch(`/api/admin/prompts/${encodeURIComponent(id)}/active-version`, {
+    method: "PUT",
+    headers: adminHeaders(token),
+    body: JSON.stringify({ version }),
+  });
+  return parseProjectResponse<AdminPromptResponse>(response);
+}
+
+export async function rollbackAdminPrompt(
+  token: string,
+  id: string,
+): Promise<AdminPromptResponse> {
+  const response = await fetch(`/api/admin/prompts/${encodeURIComponent(id)}/rollback`, {
+    method: "POST",
+    headers: adminHeaders(token),
+  });
+  return parseProjectResponse<AdminPromptResponse>(response);
 }

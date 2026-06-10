@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
@@ -28,6 +28,11 @@ function renderApp(initialPath = "/admin") {
 vi.mock("../src/api/client", () => ({
   generateTimeline: vi.fn(),
   generateTimelineStream: vi.fn(),
+  fetchCreativeQuestions: vi.fn(),
+  createStoryboardDraft: vi.fn(),
+  createMaterialDiagnosis: vi.fn(),
+  createExecutablePlan: vi.fn(),
+  regenerateCreativeScene: vi.fn(),
   uploadFile: vi.fn(),
   uploadFiles: vi.fn(),
   analyzeSample: vi.fn(),
@@ -37,6 +42,11 @@ vi.mock("../src/api/client", () => ({
   updateDeepSeekConfig: vi.fn(),
   updateSeedanceConfig: vi.fn(),
   testConnection: vi.fn(),
+  fetchAdminPrompts: vi.fn(),
+  fetchAdminPrompt: vi.fn(),
+  createAdminPromptVersion: vi.fn(),
+  activateAdminPromptVersion: vi.fn(),
+  rollbackAdminPrompt: vi.fn(),
   fetchUserProjects: vi.fn(),
   saveUserProject: vi.fn(),
   deleteUserProject: vi.fn(),
@@ -47,6 +57,10 @@ vi.mock("../src/api/client", () => ({
 
 import {
   fetchAdminConfig,
+  fetchAdminPrompts,
+  createAdminPromptVersion,
+  activateAdminPromptVersion,
+  rollbackAdminPrompt,
   updateMiMoConfig,
   testConnection,
 } from "../src/api/client";
@@ -89,9 +103,36 @@ const mockConfig = {
   },
 };
 
+const mockPromptTemplate = {
+  id: "deepseek-plan-transfer",
+  name: "DeepSeek transfer planning",
+  provider: "deepseek" as const,
+  step: "planTransfer",
+  inputSchema: "TransferPlanningInputSchema",
+  outputSchema: "TransferPlanningOutputSchema",
+  activeVersion: "v1",
+  createdAt: "2026-06-10T12:00:00.000Z",
+  updatedAt: "2026-06-10T12:00:00.000Z",
+  versions: [
+    {
+      version: "v1",
+      status: "active" as const,
+      isActive: true,
+      systemPrompt: "Return strict JSON only.",
+      userPromptTemplate: "Input: {{inputJson}}",
+      changelog: "Default prompt",
+      createdAt: "2026-06-10T12:00:00.000Z",
+      updatedAt: "2026-06-10T12:00:00.000Z",
+    },
+  ],
+};
+
 beforeEach(() => {
   window.sessionStorage.clear();
   vi.clearAllMocks();
+  vi.mocked(fetchAdminPrompts).mockResolvedValue({
+    templates: [mockPromptTemplate],
+  });
 });
 
 describe("Admin page — token gate", () => {
@@ -144,7 +185,7 @@ describe("Admin page — unlock and config display", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/MiMo/)).toBeInTheDocument();
-      expect(screen.getByText(/DeepSeek/)).toBeInTheDocument();
+      expect(screen.getAllByText(/DeepSeek/).length).toBeGreaterThan(0);
       expect(screen.getByText(/Seedance/)).toBeInTheDocument();
     });
   });
@@ -324,7 +365,7 @@ describe("Admin page — test connection", () => {
 });
 
 describe("Admin page — prompt templates", () => {
-  it("shows prompt section as disabled/pending", async () => {
+  it("loads prompt templates after unlock", async () => {
     const mockFetch = vi.mocked(fetchAdminConfig);
     mockFetch.mockResolvedValue(mockConfig);
 
@@ -335,16 +376,35 @@ describe("Admin page — prompt templates", () => {
     await user.click(screen.getByTestId("admin-unlock-btn"));
 
     await waitFor(() => {
+      expect(fetchAdminPrompts).toHaveBeenCalledWith("test-admin-token");
       const section = screen.getByTestId("admin-prompt-section");
       expect(section).toBeInTheDocument();
-      expect(section).toHaveTextContent(/等待后端 Prompt Registry 接入/);
-      expect(section).toHaveTextContent(/#44/);
+      expect(section).toHaveTextContent(/DeepSeek transfer planning/);
+      expect(section).toHaveTextContent(/v1/);
     });
   });
 
-  it("does not claim prompt templates are saved", async () => {
+  it("creates a new prompt version from the editor", async () => {
     const mockFetch = vi.mocked(fetchAdminConfig);
     mockFetch.mockResolvedValue(mockConfig);
+    vi.mocked(createAdminPromptVersion).mockResolvedValue({
+      template: {
+        ...mockPromptTemplate,
+        activeVersion: "v2",
+        versions: [
+          { ...mockPromptTemplate.versions[0], status: "archived" as const, isActive: false },
+          {
+            ...mockPromptTemplate.versions[0],
+            version: "v2",
+            status: "active" as const,
+            isActive: true,
+            systemPrompt: "New system prompt",
+            userPromptTemplate: "New user prompt {{inputJson}}",
+            changelog: "Improve prompt",
+          },
+        ],
+      },
+    });
 
     const user = userEvent.setup();
     renderApp();
@@ -352,13 +412,76 @@ describe("Admin page — prompt templates", () => {
     await user.type(screen.getByTestId("admin-token-input"), "test-admin-token");
     await user.click(screen.getByTestId("admin-unlock-btn"));
 
-    await waitFor(() => {
-      expect(screen.getByText(/MiMo/)).toBeInTheDocument();
-    });
+    await waitFor(() => expect(screen.getByTestId("admin-prompt-section")).toBeInTheDocument());
 
-    const body = document.body.textContent ?? "";
-    expect(body).not.toMatch(/已保存 prompt/i);
-    expect(body).not.toMatch(/prompt.*saved/i);
+    await user.clear(screen.getByTestId("admin-prompt-system"));
+    await user.type(screen.getByTestId("admin-prompt-system"), "New system prompt");
+    fireEvent.change(screen.getByTestId("admin-prompt-user"), {
+      target: { value: "New user prompt {{inputJson}}" },
+    });
+    await user.type(screen.getByTestId("admin-prompt-changelog"), "Improve prompt");
+    await user.click(screen.getByTestId("admin-prompt-save-version"));
+
+    await waitFor(() => {
+      expect(createAdminPromptVersion).toHaveBeenCalledWith(
+        "test-admin-token",
+        "deepseek-plan-transfer",
+        {
+          systemPrompt: "New system prompt",
+          userPromptTemplate: "New user prompt {{inputJson}}",
+          changelog: "Improve prompt",
+        },
+      );
+      expect(screen.getAllByText(/v2/).length).toBeGreaterThan(0);
+    });
+  });
+
+  it("can activate and rollback prompt versions", async () => {
+    const mockFetch = vi.mocked(fetchAdminConfig);
+    mockFetch.mockResolvedValue(mockConfig);
+    vi.mocked(fetchAdminPrompts).mockResolvedValue({
+      templates: [
+        {
+          ...mockPromptTemplate,
+          activeVersion: "v2",
+          versions: [
+            { ...mockPromptTemplate.versions[0], status: "archived" as const, isActive: false },
+            { ...mockPromptTemplate.versions[0], version: "v2", status: "active" as const, isActive: true },
+          ],
+        },
+      ],
+    });
+    vi.mocked(activateAdminPromptVersion).mockResolvedValue({
+      template: {
+        ...mockPromptTemplate,
+        activeVersion: "v1",
+        versions: [
+          { ...mockPromptTemplate.versions[0], status: "active" as const, isActive: true },
+          { ...mockPromptTemplate.versions[0], version: "v2", status: "archived" as const, isActive: false },
+        ],
+      },
+    });
+    vi.mocked(rollbackAdminPrompt).mockResolvedValue({ template: mockPromptTemplate });
+
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.type(screen.getByTestId("admin-token-input"), "test-admin-token");
+    await user.click(screen.getByTestId("admin-unlock-btn"));
+
+    await waitFor(() => expect(screen.getByTestId("admin-prompt-section")).toBeInTheDocument());
+    await user.click(screen.getByTestId("admin-prompt-activate-v1"));
+    await user.click(screen.getByTestId("admin-prompt-rollback"));
+
+    expect(activateAdminPromptVersion).toHaveBeenCalledWith(
+      "test-admin-token",
+      "deepseek-plan-transfer",
+      "v1",
+    );
+    expect(rollbackAdminPrompt).toHaveBeenCalledWith(
+      "test-admin-token",
+      "deepseek-plan-transfer",
+    );
   });
 });
 

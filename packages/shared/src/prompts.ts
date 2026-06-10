@@ -1,3 +1,5 @@
+import { PromptTemplateSchema } from "./schemas";
+import { summarizeKnowledgeCaseForPrompt } from "./knowledge";
 import type {
   ContentBrief,
   MaterialAsset,
@@ -5,6 +7,7 @@ import type {
   VideoUnderstandingInput,
   StructureAnalysisInput,
   MaterialUnderstandingInput,
+  PromptTemplate,
   TransferPlanningInput,
 } from "./schemas";
 
@@ -71,6 +74,114 @@ export const PROMPT_REGISTRY: Record<string, PromptRegistryEntry> = {
     systemPrompt: DEEPSEEK_SYSTEM_PROMPT,
   },
 };
+
+const promptNow = "2026-06-10T12:00:00.000Z";
+
+function makePromptTemplate(input: {
+  id: string;
+  name: string;
+  provider: PromptTemplate["provider"];
+  step: string;
+  inputSchema: string;
+  outputSchema: string;
+  systemPrompt: string;
+  userPromptTemplate: string;
+}): PromptTemplate {
+  return PromptTemplateSchema.parse({
+    id: input.id,
+    name: input.name,
+    provider: input.provider,
+    step: input.step,
+    inputSchema: input.inputSchema,
+    outputSchema: input.outputSchema,
+    versions: [
+      {
+        version: "v1",
+        status: "active",
+        isActive: true,
+        systemPrompt: input.systemPrompt,
+        userPromptTemplate: input.userPromptTemplate,
+        changelog: "Default prompt template",
+        createdAt: promptNow,
+        updatedAt: promptNow,
+      },
+    ],
+    activeVersion: "v1",
+    createdAt: promptNow,
+    updatedAt: promptNow,
+  });
+}
+
+export const DEFAULT_PROMPT_TEMPLATES: PromptTemplate[] = [
+  makePromptTemplate({
+    id: "mimo-understand-video",
+    name: "MiMo video understanding",
+    provider: "mimo",
+    step: "understandVideo",
+    inputSchema: "VideoUnderstandingInputSchema",
+    outputSchema: "VideoUnderstandingOutputSchema",
+    systemPrompt: MIMO_SYSTEM_PROMPT,
+    userPromptTemplate:
+      "Analyze the sample video and return VideoUnderstanding JSON.\nInput: {{inputJson}}",
+  }),
+  makePromptTemplate({
+    id: "mimo-analyze-structure",
+    name: "MiMo structure analysis",
+    provider: "mimo",
+    step: "analyzeStructure",
+    inputSchema: "StructureAnalysisInputSchema",
+    outputSchema: "ViralStructureSchema",
+    systemPrompt: MIMO_SYSTEM_PROMPT,
+    userPromptTemplate:
+      "Convert video understanding into ViralStructure JSON.\nInput: {{inputJson}}",
+  }),
+  makePromptTemplate({
+    id: "deepseek-understand-materials",
+    name: "DeepSeek material understanding",
+    provider: "deepseek",
+    step: "understandMaterials",
+    inputSchema: "MaterialUnderstandingInputSchema",
+    outputSchema: "MaterialUnderstandingOutputSchema",
+    systemPrompt: DEEPSEEK_SYSTEM_PROMPT,
+    userPromptTemplate:
+      "Analyze materials against structure slots.\nInput: {{inputJson}}",
+  }),
+  makePromptTemplate({
+    id: "deepseek-plan-transfer",
+    name: "DeepSeek transfer planning",
+    provider: "deepseek",
+    step: "planTransfer",
+    inputSchema: "TransferPlanningInputSchema",
+    outputSchema: "TransferPlanningOutputSchema",
+    systemPrompt: DEEPSEEK_SYSTEM_PROMPT,
+    userPromptTemplate:
+      "Generate a short-video transfer plan.\nInput: {{inputJson}}\nKnowledge cases: {{knowledgeCases}}",
+  }),
+  makePromptTemplate({
+    id: "seedance-scene-generation",
+    name: "Seedance scene generation",
+    provider: "seedance",
+    step: "generateScene",
+    inputSchema: "SeedanceGenerationInputSchema",
+    outputSchema: "SeedanceTaskStatusSchema",
+    systemPrompt:
+      "You generate short-video scene prompts. Do not claim completion before the video job succeeds.",
+    userPromptTemplate:
+      "Scene prompt: {{prompt}}\nDuration: {{durationSeconds}}\nRatio: {{ratio}}",
+  }),
+  makePromptTemplate({
+    id: "remotion-fallback-render",
+    name: "Remotion fallback render",
+    provider: "remotion",
+    step: "renderFallback",
+    inputSchema: "GeneratedTimelineSchema",
+    outputSchema: "VideoJobStatusResponseSchema",
+    systemPrompt:
+      "You describe deterministic Remotion fallback rendering from validated timeline data.",
+    userPromptTemplate:
+      "Render brief from timeline: {{inputJson}}\nMark output as Remotion fallback.",
+  }),
+];
 
 /**
  * Look up a system prompt by (provider, stepName).
@@ -255,6 +366,19 @@ export function buildTransferPlanningPrompt(
     "",
     "Material understanding (from previous analysis):",
     JSON.stringify(input.materialUnderstanding, null, 2),
+    "",
+    "Retrieved curated structure cases (human-authored references, not vector RAG):",
+    input.knowledgeMatches && input.knowledgeMatches.length > 0
+      ? input.knowledgeMatches
+          .slice(0, 3)
+          .map((match) =>
+            [
+              summarizeKnowledgeCaseForPrompt(match.case),
+              `Match reason: ${match.reason}`,
+            ].join("\n"),
+          )
+          .join("\n\n---\n\n")
+      : "No curated cases matched. Proceed with structure and material analysis only.",
     "",
     "Generation options:",
     JSON.stringify(input.options ?? {}, null, 2),

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { demoCases } from "@bod/shared";
+import type { MaterialDiagnosis, StoryboardDraft } from "@bod/shared";
 import { App } from "../src/App";
 import { ThemeProvider } from "../src/contexts/ThemeContext";
 import { I18nProvider } from "../src/contexts/I18nContext";
@@ -37,6 +38,11 @@ async function goToEdit(user: ReturnType<typeof userEvent.setup>) {
 vi.mock("../src/api/client", () => ({
   generateTimeline: vi.fn(),
   generateTimelineStream: vi.fn(),
+  fetchCreativeQuestions: vi.fn(),
+  createStoryboardDraft: vi.fn(),
+  createMaterialDiagnosis: vi.fn(),
+  createExecutablePlan: vi.fn(),
+  regenerateCreativeScene: vi.fn(),
   uploadFile: vi.fn(),
   uploadFiles: vi.fn(),
   analyzeSample: vi.fn(),
@@ -50,6 +56,9 @@ vi.mock("../src/api/client", () => ({
 }));
 
 import {
+  createExecutablePlan,
+  createMaterialDiagnosis,
+  createStoryboardDraft,
   generateTimeline,
   generateTimelineStream,
   uploadFile,
@@ -75,6 +84,9 @@ Object.defineProperty(window, "matchMedia", {
 
 beforeEach(() => {
   window.localStorage.clear();
+  vi.mocked(createStoryboardDraft).mockReset();
+  vi.mocked(createMaterialDiagnosis).mockReset();
+  vi.mocked(createExecutablePlan).mockReset();
 });
 
 const baseStructure = demoCases[0].structure;
@@ -473,6 +485,75 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
 describe("Streaming generation workflow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("uses staged creative API before legacy generation endpoints", async () => {
+    const mockStoryboard = vi.mocked(createStoryboardDraft);
+    const mockDiagnosis = vi.mocked(createMaterialDiagnosis);
+    const mockPlan = vi.mocked(createExecutablePlan);
+    const mockStream = vi.mocked(generateTimelineStream);
+
+    const storyboard: StoryboardDraft = {
+      id: "storyboard-1",
+      title: "Storyboard",
+      totalDurationSeconds: 20,
+      scenes: baseTimeline.scenes.map((scene) => ({
+        id: `draft-${scene.id}`,
+        purpose: scene.title,
+        startSeconds: scene.startSeconds,
+        durationSeconds: scene.durationSeconds,
+        visualDirection: scene.visualDirection,
+        subtitleDraft: scene.script,
+        requiredAssetTypes: ["image"],
+        referenceSource: "Reference structure slot",
+        sourceSlotIds: scene.sourceSlotIds,
+        knowledgeCaseIds: [],
+      })),
+      knowledgeMatches: [],
+      assumptions: [],
+    };
+    const diagnosis: MaterialDiagnosis = {
+      id: "diagnosis-1",
+      storyboardId: "storyboard-1",
+      coverageScore: 1,
+      items: storyboard.scenes.map((scene) => ({
+        sceneId: scene.id,
+        status: "covered" as const,
+        impact: "Covered",
+        recommendedActions: ["reuse"],
+        materialAssetIds: ["asset-1"],
+      })),
+    };
+
+    mockStoryboard.mockResolvedValue(storyboard);
+    mockDiagnosis.mockResolvedValue(diagnosis);
+    mockPlan.mockResolvedValue({
+      id: "plan-1",
+      storyboardId: "storyboard-1",
+      diagnosisId: "diagnosis-1",
+      timeline: baseTimeline,
+      generationRoutes: [
+        {
+          sceneId: baseTimeline.scenes[0].id,
+          route: "reuse",
+          label: "Reuse uploaded asset",
+          reason: "Covered",
+        },
+      ],
+      status: "ready",
+    });
+
+    const user = userEvent.setup();
+    renderApp("/imitate");
+
+    await user.click(screen.getByRole("button", { name: /生成智能时间线/ }));
+
+    await waitFor(() => {
+      expect(mockStoryboard).toHaveBeenCalledTimes(1);
+      expect(mockDiagnosis).toHaveBeenCalledTimes(1);
+      expect(mockPlan).toHaveBeenCalledTimes(1);
+      expect(mockStream).not.toHaveBeenCalled();
+    });
   });
 
   it("calls streaming endpoint when generating timeline", async () => {

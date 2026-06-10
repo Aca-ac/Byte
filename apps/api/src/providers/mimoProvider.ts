@@ -6,6 +6,7 @@ import {
   buildVideoUnderstandingPrompt,
   buildStructureAnalysisPrompt,
 } from "../prompts";
+import { resolveRuntimePrompt } from "../prompts/runtimePrompt";
 import {
   requestJson,
   type HttpClientConfig,
@@ -55,8 +56,15 @@ export function createMiMoProvider(): MiMoProvider {
         );
       }
 
-      const prompt = buildVideoUnderstandingPrompt(input);
-      const result = await requestJson(http, model, getSystemPrompt("mimo", "understandVideo"), prompt);
+      const fallbackPrompt = buildVideoUnderstandingPrompt(input);
+      const runtimePrompt = await resolveRuntimePrompt({
+        provider: "mimo",
+        step: "understandVideo",
+        fallbackSystemPrompt: getSystemPrompt("mimo", "understandVideo"),
+        fallbackUserPrompt: fallbackPrompt,
+        input,
+      });
+      const result = await requestJson(http, model, runtimePrompt.systemPrompt, runtimePrompt.userPrompt);
       return VideoUnderstandingOutputSchema.parse(result);
     },
 
@@ -71,8 +79,15 @@ export function createMiMoProvider(): MiMoProvider {
         );
       }
 
-      const prompt = buildStructureAnalysisPrompt(input);
-      const result = await requestJson(http, model, getSystemPrompt("mimo", "analyzeStructure"), prompt);
+      const fallbackPrompt = buildStructureAnalysisPrompt(input);
+      const runtimePrompt = await resolveRuntimePrompt({
+        provider: "mimo",
+        step: "analyzeStructure",
+        fallbackSystemPrompt: getSystemPrompt("mimo", "analyzeStructure"),
+        fallbackUserPrompt: fallbackPrompt,
+        input,
+      });
+      const result = await requestJson(http, model, runtimePrompt.systemPrompt, runtimePrompt.userPrompt);
       return ViralStructureSchema.parse(result);
     },
   };

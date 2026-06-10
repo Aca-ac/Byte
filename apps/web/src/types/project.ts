@@ -1,8 +1,15 @@
 import type {
   ContentBrief,
+  CreativeAnswer,
+  CreativeQuestionSet,
+  ExecutablePlan,
   GeneratedTimeline,
+  KnowledgeMatchSummary,
   MaterialAsset,
+  MaterialDiagnosis,
+  ProjectVersion,
   ProjectVideoJobSummary,
+  StoryboardDraft,
   TemplateId,
   ViralStructure,
 } from "@bod/shared";
@@ -55,6 +62,13 @@ export interface Project {
     missingCount: number;
   } | null;
   timeline: GeneratedTimeline | null;
+  creativeQuestions?: CreativeQuestionSet | null;
+  creativeAnswers?: CreativeAnswer[];
+  storyboard?: StoryboardDraft | null;
+  materialDiagnosis?: MaterialDiagnosis | null;
+  executablePlan?: ExecutablePlan | null;
+  knowledgeMatches?: KnowledgeMatchSummary[];
+  versions?: ProjectVersion[];
   videoJobs: ProjectVideoJobSummary[];
 
   // Timestamps

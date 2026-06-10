@@ -12,9 +12,14 @@ import {
   Video,
   FileText,
 } from "lucide-react";
+import type { PromptTemplate } from "@bod/shared";
 import { useTranslation } from "../contexts/I18nContext";
 import {
   fetchAdminConfig,
+  fetchAdminPrompts,
+  createAdminPromptVersion,
+  activateAdminPromptVersion,
+  rollbackAdminPrompt,
   updateMiMoConfig,
   updateDeepSeekConfig,
   updateSeedanceConfig,
@@ -57,6 +62,12 @@ interface ProviderTestState {
 
 const defaultTestState: ProviderTestState = { loading: false, result: null };
 
+function activePromptVersion(template: PromptTemplate | undefined) {
+  return template?.versions.find((version) => version.isActive)
+    ?? template?.versions.find((version) => version.version === template.activeVersion)
+    ?? template?.versions[0];
+}
+
 // ── Component ───────────────────────────────────────────────────────
 
 export function AdminPage() {
@@ -91,13 +102,45 @@ export function AdminPage() {
   const [seedanceTest, setSeedanceTest] = useState<ProviderTestState>(defaultTestState);
   const [saveError, setSaveError] = useState<string | null>(null);
 
+  // Prompt template management
+  const [promptTemplates, setPromptTemplates] = useState<PromptTemplate[]>([]);
+  const [selectedPromptId, setSelectedPromptId] = useState("");
+  const [promptLoading, setPromptLoading] = useState(false);
+  const [promptError, setPromptError] = useState<string | null>(null);
+  const [promptSaveState, setPromptSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [promptSystem, setPromptSystem] = useState("");
+  const [promptUser, setPromptUser] = useState("");
+  const [promptChangelog, setPromptChangelog] = useState("");
+
+  const selectedPrompt = promptTemplates.find((template) => template.id === selectedPromptId);
+  const selectedActiveVersion = activePromptVersion(selectedPrompt);
+
+  const syncPromptEditor = useCallback((template: PromptTemplate | undefined) => {
+    const version = activePromptVersion(template);
+    setPromptSystem(version?.systemPrompt ?? "");
+    setPromptUser(version?.userPromptTemplate ?? "");
+    setPromptChangelog("");
+  }, []);
+
+  const applyPromptTemplate = useCallback((template: PromptTemplate) => {
+    setPromptTemplates((prev) =>
+      prev.some((item) => item.id === template.id)
+        ? prev.map((item) => (item.id === template.id ? template : item))
+        : [...prev, template],
+    );
+    setSelectedPromptId(template.id);
+    syncPromptEditor(template);
+  }, [syncPromptEditor]);
+
   // ── Unlock / fetch config ─────────────────────────────────────────
 
   const handleUnlock = useCallback(async () => {
     if (!tokenInput.trim()) return;
     setTokenError(false);
     setLoadError(null);
+    setPromptError(null);
     setLoading(true);
+    setPromptLoading(true);
 
     try {
       const data = await fetchAdminConfig(tokenInput.trim());
@@ -128,13 +171,27 @@ export function AdminPage() {
       setMiMoKeyInput("");
       setDeepSeekKeyInput("");
       setSeedanceKeyInput("");
+
+      try {
+        const promptData = await fetchAdminPrompts(tokenInput.trim());
+        setPromptTemplates(promptData.templates);
+        const firstTemplate = promptData.templates[0];
+        setSelectedPromptId(firstTemplate?.id ?? "");
+        syncPromptEditor(firstTemplate);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : t("admin.prompt.error.load");
+        setPromptError(msg);
+        setPromptTemplates([]);
+        syncPromptEditor(undefined);
+      }
     } catch {
       setTokenError(true);
       setConfig(null);
     } finally {
       setLoading(false);
+      setPromptLoading(false);
     }
-  }, [tokenInput]);
+  }, [syncPromptEditor, t, tokenInput]);
 
   // ── Save provider config ──────────────────────────────────────────
 
@@ -198,6 +255,58 @@ export function AdminPage() {
       setTest({ loading: false, result: result ?? null });
     } catch {
       setTest({ loading: false, result: { ok: false, message: t("admin.test.failed") } });
+    }
+  }
+
+  async function handleSavePromptVersion() {
+    if (!selectedPrompt) return;
+    setPromptError(null);
+    setPromptSaveState("saving");
+    try {
+      const response = await createAdminPromptVersion(adminToken, selectedPrompt.id, {
+        systemPrompt: promptSystem,
+        userPromptTemplate: promptUser,
+        changelog: promptChangelog || "Admin prompt update",
+      });
+      applyPromptTemplate(response.template);
+      setPromptSaveState("saved");
+      setTimeout(() => setPromptSaveState("idle"), 2000);
+    } catch (err) {
+      setPromptSaveState("error");
+      const msg = err instanceof Error ? err.message : t("admin.prompt.error.save");
+      setPromptError(msg);
+    }
+  }
+
+  async function handleActivatePromptVersion(version: string) {
+    if (!selectedPrompt) return;
+    setPromptError(null);
+    setPromptSaveState("saving");
+    try {
+      const response = await activateAdminPromptVersion(adminToken, selectedPrompt.id, version);
+      applyPromptTemplate(response.template);
+      setPromptSaveState("saved");
+      setTimeout(() => setPromptSaveState("idle"), 2000);
+    } catch (err) {
+      setPromptSaveState("error");
+      const msg = err instanceof Error ? err.message : t("admin.prompt.error.save");
+      setPromptError(msg);
+    }
+  }
+
+  async function handleRollbackPrompt() {
+    if (!selectedPrompt) return;
+    setPromptError(null);
+    setPromptSaveState("saving");
+    try {
+      const response = await rollbackAdminPrompt(adminToken, selectedPrompt.id);
+      applyPromptTemplate(response.template);
+      setPromptSaveState("saved");
+      setTimeout(() => setPromptSaveState("idle"), 2000);
+    } catch (err) {
+      setPromptSaveState("error");
+      const msg = err instanceof Error ? err.message : t("admin.prompt.error.save");
+      setPromptError(msg);
     }
   }
 
@@ -367,14 +476,117 @@ export function AdminPage() {
             <span className="panel-kicker">PROMPT</span>
             <h2>{t("admin.prompt.title")}</h2>
           </div>
-          <span className="panel-badge panel-badge--warn">{t("admin.prompt.status")}</span>
+          <span className="panel-badge">{selectedActiveVersion?.version ?? t("admin.prompt.status")}</span>
         </div>
         <div className="admin-prompt-body">
           <p className="admin-prompt-desc">{t("admin.prompt.desc")}</p>
-          <button type="button" className="btn-secondary" disabled>
-            <FileText size={14} />
-            {t("admin.prompt.title")}
-          </button>
+          {promptError && (
+            <div className="admin-error" data-testid="admin-prompt-error">
+              <AlertTriangle size={14} />
+              <span>{promptError}</span>
+            </div>
+          )}
+          {promptLoading ? (
+            <div className="admin-prompt-loading">
+              <Loader2 size={14} className="spin-icon" />
+              <span>{t("admin.prompt.loading")}</span>
+            </div>
+          ) : (
+            <div className="admin-prompt-grid">
+              <div className="admin-prompt-list">
+                {promptTemplates.map((template) => (
+                  <button
+                    key={template.id}
+                    type="button"
+                    className={`admin-prompt-item${template.id === selectedPromptId ? " is-active" : ""}`}
+                    onClick={() => {
+                      setSelectedPromptId(template.id);
+                      syncPromptEditor(template);
+                    }}
+                  >
+                    <strong>{template.name}</strong>
+                    <span>{template.provider} / {template.step}</span>
+                    <em>{template.activeVersion}</em>
+                  </button>
+                ))}
+              </div>
+
+              {selectedPrompt && (
+                <div className="admin-prompt-editor">
+                  <div className="admin-prompt-meta">
+                    <span>{selectedPrompt.inputSchema}</span>
+                    <span>{selectedPrompt.outputSchema}</span>
+                  </div>
+                  <label className="admin-field">
+                    <span>{t("admin.prompt.system")}</span>
+                    <textarea
+                      className="admin-input admin-textarea"
+                      value={promptSystem}
+                      onChange={(e) => setPromptSystem(e.target.value)}
+                      data-testid="admin-prompt-system"
+                    />
+                  </label>
+                  <label className="admin-field">
+                    <span>{t("admin.prompt.user")}</span>
+                    <textarea
+                      className="admin-input admin-textarea"
+                      value={promptUser}
+                      onChange={(e) => setPromptUser(e.target.value)}
+                      data-testid="admin-prompt-user"
+                    />
+                  </label>
+                  <label className="admin-field">
+                    <span>{t("admin.prompt.changelog")}</span>
+                    <input
+                      className="admin-input"
+                      value={promptChangelog}
+                      onChange={(e) => setPromptChangelog(e.target.value)}
+                      data-testid="admin-prompt-changelog"
+                    />
+                  </label>
+
+                  <div className="admin-actions">
+                    <button
+                      type="button"
+                      className="btn-primary admin-save-btn"
+                      onClick={handleSavePromptVersion}
+                      disabled={promptSaveState === "saving" || !promptSystem.trim() || !promptUser.trim()}
+                      data-testid="admin-prompt-save-version"
+                    >
+                      {promptSaveState === "saving" ? <Loader2 size={14} className="spin-icon" /> : <Save size={14} />}
+                      {t("admin.prompt.save")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={handleRollbackPrompt}
+                      disabled={promptSaveState === "saving" || selectedPrompt.versions.length < 2}
+                      data-testid="admin-prompt-rollback"
+                    >
+                      {t("admin.prompt.rollback")}
+                    </button>
+                  </div>
+
+                  <div className="admin-prompt-versions">
+                    {selectedPrompt.versions.map((version) => (
+                      <button
+                        key={version.version}
+                        type="button"
+                        className={`admin-prompt-version${version.isActive ? " is-active" : ""}`}
+                        onClick={() => handleActivatePromptVersion(version.version)}
+                        disabled={version.isActive || promptSaveState === "saving"}
+                        data-testid={`admin-prompt-activate-${version.version}`}
+                      >
+                        <strong>{version.version}</strong>
+                        <span>{version.isActive ? t("admin.prompt.active") : t("admin.prompt.activate")}</span>
+                        <em>{version.changelog}</em>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </section>
     </div>

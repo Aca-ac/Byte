@@ -129,6 +129,10 @@ vi.mock("../src/contexts/ProjectContext", () => ({
   }),
 }));
 
+vi.mock("../src/api/client", () => ({
+  fetchCreativeQuestions: vi.fn().mockResolvedValue({ questions: [], assumptions: [] }),
+}));
+
 function renderPlanPage() {
   return render(
     <MemoryRouter initialEntries={["/projects/project-1/plan"]}>

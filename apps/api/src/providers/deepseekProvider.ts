@@ -8,6 +8,7 @@ import {
   buildMaterialUnderstandingPrompt,
   buildTransferPlanningPrompt,
 } from "../prompts";
+import { resolveRuntimePrompt } from "../prompts/runtimePrompt";
 import {
   requestJson,
   type HttpClientConfig,
@@ -53,12 +54,19 @@ export function createDeepSeekProvider(): DeepSeekProvider {
         );
       }
 
-      const prompt = buildMaterialUnderstandingPrompt(input);
+      const fallbackPrompt = buildMaterialUnderstandingPrompt(input);
+      const runtimePrompt = await resolveRuntimePrompt({
+        provider: "deepseek",
+        step: "understandMaterials",
+        fallbackSystemPrompt: getSystemPrompt("deepseek", "understandMaterials"),
+        fallbackUserPrompt: fallbackPrompt,
+        input,
+      });
       const result = await requestJson(
         config,
         getDeepSeekConfig().model,
-        getSystemPrompt("deepseek", "understandMaterials"),
-        prompt,
+        runtimePrompt.systemPrompt,
+        runtimePrompt.userPrompt,
       );
       return MaterialUnderstandingOutputSchema.parse(result);
     },
@@ -74,12 +82,19 @@ export function createDeepSeekProvider(): DeepSeekProvider {
         );
       }
 
-      const prompt = buildTransferPlanningPrompt(input);
+      const fallbackPrompt = buildTransferPlanningPrompt(input);
+      const runtimePrompt = await resolveRuntimePrompt({
+        provider: "deepseek",
+        step: "planTransfer",
+        fallbackSystemPrompt: getSystemPrompt("deepseek", "planTransfer"),
+        fallbackUserPrompt: fallbackPrompt,
+        input,
+      });
       const result = await requestJson(
         config,
         getDeepSeekConfig().model,
-        getSystemPrompt("deepseek", "planTransfer"),
-        prompt,
+        runtimePrompt.systemPrompt,
+        runtimePrompt.userPrompt,
       );
       const objectPayload = result as Record<string, unknown>;
       return {

@@ -7,9 +7,12 @@ import {
 } from "react";
 import {
   type ContentBrief,
+  type ExecutablePlan,
   type GeneratedTimeline,
   type GenerationOptions,
   type MaterialAsset,
+  type MaterialDiagnosis,
+  type StoryboardDraft,
   type TemplateId,
   type TimelineScene,
   type ViralStructure,
@@ -17,8 +20,12 @@ import {
 import {
   adjustTimeline,
   analyzeSample,
+  createExecutablePlan,
+  createMaterialDiagnosis,
+  createStoryboardDraft,
   generateTimeline,
   generateTimelineStream,
+  regenerateCreativeScene,
   uploadFile,
   uploadFiles,
   type Adjustments,
@@ -80,6 +87,9 @@ interface WorkspaceContextValue {
   displayStructure: ViralStructure;
   displayMaterials: MaterialAsset[];
   activeTimeline: GeneratedTimeline;
+  storyboardDraft: StoryboardDraft | null;
+  materialDiagnosis: MaterialDiagnosis | null;
+  executablePlan: ExecutablePlan | null;
   gapScenes: TimelineScene[];
   selectedScene: TimelineScene | null;
   isAnalyzed: boolean;
@@ -110,6 +120,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     useState<VersionLabel>("稳态展示版");
   const [generatedTimeline, setGeneratedTimeline] =
     useState<GeneratedTimeline | null>(null);
+  const [storyboardDraft, setStoryboardDraft] = useState<StoryboardDraft | null>(null);
+  const [materialDiagnosis, setMaterialDiagnosis] = useState<MaterialDiagnosis | null>(null);
+  const [executablePlan, setExecutablePlan] = useState<ExecutablePlan | null>(null);
   const [status, setStatus] = useState(t("status.idle"));
 
   const [activeStructure, setActiveStructure] =
@@ -164,6 +177,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setActiveStructure(null);
     setActiveMaterials(null);
     setGeneratedTimeline(null);
+    setStoryboardDraft(null);
+    setMaterialDiagnosis(null);
+    setExecutablePlan(null);
     setSelectedSceneId(null);
     setSampleStatus("idle");
     setSampleError(null);
@@ -193,6 +209,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       materials: displayMaterials,
       options,
     };
+
+    try {
+      setStatus(t("status.generating.scene"));
+      const storyboard = await createStoryboardDraft({
+        structure: generateInput.structure,
+        brief: generateInput.brief,
+        materials: generateInput.materials,
+      });
+      setStoryboardDraft(storyboard);
+
+      const diagnosis = await createMaterialDiagnosis({
+        storyboard,
+        materials: generateInput.materials,
+      });
+      setMaterialDiagnosis(diagnosis);
+
+      setStatus(t("status.generating.timeline"));
+      const plan = await createExecutablePlan({ storyboard, diagnosis });
+      setExecutablePlan(plan);
+      setGeneratedTimeline(plan.timeline);
+      setStatus(t("status.timeline.ready"));
+      return;
+    } catch {
+      setStoryboardDraft(null);
+      setMaterialDiagnosis(null);
+      setExecutablePlan(null);
+    }
 
     try {
       let streamSucceeded = false;
@@ -341,11 +384,35 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       ),
     };
     setGeneratedTimeline(next);
+    if (executablePlan) {
+      setExecutablePlan({
+        ...executablePlan,
+        timeline: next,
+      });
+    }
   }
 
   async function regenerateScene(sceneId: string) {
     setRegeneratingSceneId(sceneId);
     setStatus(t("status.generating.scene"));
+    if (executablePlan) {
+      try {
+        const nextPlan = await regenerateCreativeScene({
+          sceneId,
+          plan: executablePlan,
+        });
+        setExecutablePlan(nextPlan);
+        setGeneratedTimeline(nextPlan.timeline);
+        setStatus(t("status.timeline.ready"));
+        return;
+      } catch {
+        // Fall back to the legacy adjustment endpoint below.
+      } finally {
+        setRegeneratingSceneId(null);
+      }
+    }
+
+    setRegeneratingSceneId(sceneId);
     try {
       const result = await adjustTimeline({
         structure: displayStructure,
@@ -388,6 +455,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     displayStructure,
     displayMaterials,
     activeTimeline,
+    storyboardDraft,
+    materialDiagnosis,
+    executablePlan,
     gapScenes,
     selectedScene,
     isAnalyzed: activeStructure !== null,

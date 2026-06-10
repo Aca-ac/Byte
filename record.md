@@ -240,3 +240,27 @@
 - Video tests expanded from 22 to 37: download success (Seedance + Remotion fallback), failed job handling (both providers fail), progress tracking, public render URL security (path traversal, non-UUID, missing files), standalone Remotion render endpoint.
 - Verified: lint, typecheck, test (shared: 49, api: 182, web: 64, renderer: 3 = 298 total), test:contracts (49), build — all green.
 - Schema impact: none. All schemas already existed in packages/shared/src/schemas.ts.
+
+## 2026-06-10 (external reference repository analysis)
+
+- Added `docs/external-reference-analysis.md` summarizing transferable lessons from MoneyPrinterTurbo, viral-video-analyzer, and Fashion-AI.
+- Captured local reference snapshots, useful source anchors, project-fit analysis, non-goals, licensing/security cautions, and suggested implementation order.
+- No application code, shared schema, API behavior, or UI behavior changed.
+- Verification: documentation-only change; no test suite run.
+- Schema impact: none.
+
+## 2026-06-10 (NextGoals staged pipeline + prompt/knowledge implementation)
+
+- Added shared schemas for knowledge cases, prompt template versions/override stores, creative question sets, storyboard drafts, material diagnosis, executable plans, and project versions.
+- Extended `ProjectRecord` to persist creative questions/answers, storyboard, material diagnosis, executable plan, knowledge matches, and versions.
+- Added 30 validated human-authored knowledge case JSON files plus Markdown and JSON templates under `docs/knowledge` and `packages/shared/knowledge/cases`.
+- Added deterministic local knowledge retrieval and prompt-summary injection; this is curated hybrid scoring, not vector RAG.
+- Upgraded the shared prompt module to a typed default prompt registry with active version metadata.
+- Added Admin Prompt APIs: list/get templates, create version, activate version, and rollback, persisted to `PROMPT_DATA_DIR` or `data/prompts/prompt-overrides.json`.
+- Wired MiMo and DeepSeek providers through runtime prompt override resolution while keeping default prompts as fallback.
+- Added staged creative API routes: questions, storyboard, diagnosis, executable plan, and scene regeneration.
+- Upgraded Admin UI from a pending prompt placeholder to editable Prompt management with version history, activation, and rollback.
+- Updated the frontend generation path to prefer staged creative APIs, persist intermediate artifacts on projects, and fall back to legacy streaming/generate endpoints when needed.
+- Added/updated tests for knowledge case validation, staged schemas, retrieval, prompt admin API/UI, staged creative API, and frontend staged generation.
+- Verification: `lint`, `typecheck`, `test`, `test:contracts`, and `build` all pass. Build emits the existing Vite large chunk warning only.
+- Schema impact: yes. Shared protocol expanded with NextGoals creative pipeline and prompt/knowledge management schemas.

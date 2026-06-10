@@ -166,6 +166,7 @@ export async function runOrchestrator(options: {
       brief: input.brief,
       materialUnderstanding: step3.data,
       options: input.options,
+      knowledgeMatches: [],
     }),
   );
   timings.push(step4.timing);

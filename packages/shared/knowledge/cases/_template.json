@@ -1,0 +1,46 @@
+{
+  "id": "template-case",
+  "title": "Template: structure case title",
+  "category": "mixed",
+  "templateId": "local-life-record",
+  "source": {
+    "platform": "manual-observation",
+    "title": "Reference title or theme",
+    "author": "anonymous",
+    "url": "https://example.com/reference",
+    "observationNotes": "Record structure only; do not store media or copied scripts.",
+    "usage": "non-commercial learning reference"
+  },
+  "summary": "One sentence describing the transferable structure pattern.",
+  "structureSlots": [
+    {
+      "phase": "hook",
+      "role": "Opening hook",
+      "beat": "Create a clear reason to keep watching.",
+      "durationSeconds": 3,
+      "visualNeed": "A strong visual or title card",
+      "requiredAssetTypes": ["image", "text"],
+      "packaging": ["title card"],
+      "audioCue": "quick entry",
+      "subtitleCue": "short question"
+    }
+  ],
+  "transferRules": {
+    "fits": ["short video structure transfer"],
+    "avoid": ["unrelated long-form content"],
+    "adaptationNotes": ["Replace the original subject with the user's brief."]
+  },
+  "gapPatterns": [
+    {
+      "missing": "No strong opening visual",
+      "impact": "The hook becomes weak.",
+      "strategy": "packaging",
+      "recommendation": "Use a title card and cropped asset to create a clear opening."
+    }
+  ],
+  "packagingAtoms": ["title card", "progress bar"],
+  "scoreTags": ["template", "structure"],
+  "embeddingText": "template structure hook title card progress bar",
+  "createdAt": "2026-06-10T12:00:00.000Z",
+  "updatedAt": "2026-06-10T12:00:00.000Z"
+}

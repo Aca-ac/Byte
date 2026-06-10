@@ -16,6 +16,7 @@ import { mapTimelineToCreationPlanViewModel } from "../utils/mappers";
 import { TimelinePanel } from "../components/TimelinePanel";
 import { CreativeQuestionModal } from "../components/CreativeQuestionModal";
 import { useCreativeQuestions } from "../hooks/useCreativeQuestions";
+import { fetchCreativeQuestions } from "../api/client";
 
 // ── Fallback demo questions (when backend doesn't support yet) ──
 function getFallbackQuestions(title: string): CreativeQuestion[] {
@@ -65,6 +66,7 @@ export function PlanPage() {
   const { id: projectId } = useParams<{ id: string }>();
   const {
     activeTimeline, displayStructure, displayMaterials, brief,
+    storyboardDraft, materialDiagnosis, executablePlan,
     selectedScene, selectedSceneId, setSelectedSceneId,
     updateScene, regenerateScene, regeneratingSceneId,
   } = useWorkspace();
@@ -81,16 +83,36 @@ export function PlanPage() {
     if (projectId) setActiveProjectId(projectId);
   }, [projectId, setActiveProjectId]);
 
-  // Show fallback questions after a delay (simulating LLM call)
+  // Ask targeted creative questions only when the staged API says the brief needs them.
   useEffect(() => {
     if (!cq.hasAnswered && !cq.isShowingQuestions && showContent) {
+      let cancelled = false;
       const timer = setTimeout(() => {
         const title = activeProject?.name ?? brief.title ?? "";
-        cq.showQuestions(getFallbackQuestions(title));
-      }, 1500);
-      return () => clearTimeout(timer);
+        void fetchCreativeQuestions({ brief, materials: displayMaterials })
+          .then((result) => {
+            if (!cancelled && result.questions.length > 0) {
+              cq.showQuestions(result.questions);
+            }
+          })
+          .catch(() => {
+            if (!cancelled) cq.showQuestions(getFallbackQuestions(title));
+          });
+      }, 250);
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+      };
     }
-  }, [showContent, cq.hasAnswered, cq.isShowingQuestions]);
+  }, [
+    activeProject?.name,
+    brief,
+    cq.hasAnswered,
+    cq.isShowingQuestions,
+    cq.showQuestions,
+    displayMaterials,
+    showContent,
+  ]);
 
   const plan = useMemo(
     () => mapTimelineToCreationPlanViewModel(activeTimeline, displayStructure),
@@ -147,7 +169,13 @@ export function PlanPage() {
 
   function handleGenerate() {
     if (!projectId) return;
-    updateProject(projectId, { timeline: activeTimeline });
+    updateProject(projectId, {
+      timeline: activeTimeline,
+      storyboard: storyboardDraft ?? undefined,
+      materialDiagnosis: materialDiagnosis ?? undefined,
+      executablePlan: executablePlan ?? undefined,
+      knowledgeMatches: storyboardDraft?.knowledgeMatches ?? [],
+    });
     updateProjectStatus(projectId, "plan-ready");
     navigate(`/projects/${projectId}/diagnosis`);
   }

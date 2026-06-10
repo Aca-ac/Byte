@@ -1341,10 +1341,32 @@ body { overflow: hidden; }
   margin: 0 20px 20px;
   border-radius: var(--radius-md);
   background: var(--bg-surface); border: 1px solid var(--border-subtle);
-  opacity: 0.7;
 }
 .admin-prompt-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
 .admin-prompt-desc { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+.admin-prompt-loading { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 13px; }
+.admin-prompt-grid { display: grid; grid-template-columns: minmax(220px, 280px) 1fr; gap: 16px; align-items: start; }
+.admin-prompt-list { display: flex; flex-direction: column; gap: 8px; }
+.admin-prompt-item, .admin-prompt-version {
+  width: 100%; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+  background: var(--bg-elevated); color: var(--text-primary); text-align: left;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; cursor: pointer;
+}
+.admin-prompt-item.is-active, .admin-prompt-version.is-active {
+  border-color: var(--accent-color); background: var(--accent-gradient-soft);
+}
+.admin-prompt-item span, .admin-prompt-version span,
+.admin-prompt-item em, .admin-prompt-version em,
+.admin-prompt-meta span {
+  color: var(--text-secondary); font-size: 12px; font-style: normal;
+}
+.admin-prompt-editor { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.admin-prompt-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+.admin-prompt-meta span {
+  border: 1px solid var(--border-subtle); border-radius: 999px; padding: 4px 8px;
+}
+.admin-textarea { min-height: 120px; resize: vertical; font-family: var(--font-mono); line-height: 1.45; }
+.admin-prompt-versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
 
 /* Chrome button active state for admin nav */
 .chrome-btn--active { background: var(--accent-gradient-soft); border-color: var(--accent-color); }
@@ -1364,6 +1386,7 @@ body { overflow: hidden; }
   .page-canvas { padding: 18px 16px 32px; }
   .step-text { display: none; }
   .app-title { display: none; }
+  .admin-prompt-grid { grid-template-columns: 1fr; }
 }
 
 /* ═══════════════════════════════════════════════════════════

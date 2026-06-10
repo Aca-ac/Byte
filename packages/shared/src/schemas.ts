@@ -212,6 +212,96 @@ export const GeneratedTimelineSchema = z.object({
   validationNotes: z.array(z.string().min(1)),
 });
 
+// ═══════════════════════════════════════════════════════════════
+// Creative staged artifacts — questions, storyboard, diagnosis, plan
+// ═══════════════════════════════════════════════════════════════
+
+export const KnowledgeMatchSummarySchema = z.object({
+  caseId: z.string().min(1),
+  title: z.string().min(1),
+  score: z.number(),
+  reason: z.string().min(1),
+});
+
+export const StoryboardSceneDraftSchema = z.object({
+  id: z.string().min(1),
+  purpose: z.string().min(1),
+  startSeconds: z.number().min(0),
+  durationSeconds: z.number().positive(),
+  visualDirection: z.string().min(2),
+  subtitleDraft: z.string().min(1),
+  requiredAssetTypes: z.array(AssetTypeSchema).min(1),
+  referenceSource: z.string().min(1),
+  sourceSlotIds: z.array(z.string().min(1)).min(1),
+  knowledgeCaseIds: z.array(z.string().min(1)).default([]),
+});
+
+export const StoryboardDraftSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(2),
+  totalDurationSeconds: z.number().min(15).max(30),
+  scenes: z.array(StoryboardSceneDraftSchema).min(1).max(7),
+  knowledgeMatches: z.array(KnowledgeMatchSummarySchema).default([]),
+  assumptions: z.array(z.string().min(1)).default([]),
+});
+
+export const MaterialDiagnosisStatusSchema = z.enum([
+  "covered",
+  "weak-match",
+  "missing",
+  "packaging",
+  "ai-assist",
+  "ignored",
+]);
+
+export const DiagnosisActionSchema = z.enum([
+  "upload",
+  "aigc",
+  "packaging",
+  "reorder",
+  "reuse",
+  "copywriting",
+  "ignore",
+]);
+
+export const MaterialDiagnosisItemSchema = z.object({
+  sceneId: z.string().min(1),
+  status: MaterialDiagnosisStatusSchema,
+  impact: z.string().min(2),
+  recommendedActions: z.array(DiagnosisActionSchema).min(1),
+  materialAssetIds: z.array(z.string().min(1)).default([]),
+});
+
+export const MaterialDiagnosisSchema = z.object({
+  id: z.string().min(1),
+  storyboardId: z.string().min(1),
+  coverageScore: z.number().min(0).max(1),
+  items: z.array(MaterialDiagnosisItemSchema).min(1),
+});
+
+export const GenerationRouteSchema = z.object({
+  sceneId: z.string().min(1),
+  route: z.enum([
+    "reuse",
+    "crop",
+    "packaging",
+    "aigc",
+    "dynamic-card",
+    "compose",
+  ]),
+  label: z.string().min(1),
+  reason: z.string().min(2),
+});
+
+export const ExecutablePlanSchema = z.object({
+  id: z.string().min(1),
+  storyboardId: z.string().min(1),
+  diagnosisId: z.string().min(1),
+  timeline: GeneratedTimelineSchema,
+  generationRoutes: z.array(GenerationRouteSchema).min(1),
+  status: z.enum(["draft", "ready", "needs-regeneration"]),
+});
+
 // ── 生成选项（GenerationOptions）─────────────────────────────
 // 用户对生成结果的调参偏好。传入 generatePlan 时影响节奏和字幕密度。
 
@@ -242,6 +332,159 @@ export const CreativeAnswerSchema = z.object({
   questionId: z.string().min(1),
   value: z.string().min(1),
   isCustom: z.boolean().default(false),
+});
+
+export const CreativeQuestionSetSchema = z.object({
+  questions: z.array(CreativeQuestionSchema).max(3),
+  assumptions: z.array(z.string().min(1)).default([]),
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Knowledge base — human-curated structure cases, not vector RAG
+// ═══════════════════════════════════════════════════════════════
+
+export const KnowledgeCaseCategorySchema = z.enum([
+  "local-life",
+  "knowledge",
+  "product",
+  "emotional",
+  "mixed",
+]);
+
+export const KnowledgeGapStrategySchema = z.enum([
+  "upload",
+  "aigc",
+  "packaging",
+  "reorder",
+  "reuse",
+  "copywriting",
+  "ignore",
+]);
+
+export const KnowledgeCaseSlotSchema = z.object({
+  phase: StructureSlotSchema.shape.phase,
+  role: z.string().min(1),
+  beat: z.string().min(2),
+  durationSeconds: z.number().positive(),
+  visualNeed: z.string().min(2),
+  requiredAssetTypes: z.array(AssetTypeSchema).min(1),
+  packaging: z.array(z.string().min(1)).default([]),
+  audioCue: z.string().optional(),
+  subtitleCue: z.string().optional(),
+});
+
+export const KnowledgeGapPatternSchema = z.object({
+  missing: z.string().min(1),
+  impact: z.string().min(2),
+  strategy: KnowledgeGapStrategySchema,
+  recommendation: z.string().min(2),
+});
+
+export const KnowledgeCaseSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(2),
+  category: KnowledgeCaseCategorySchema,
+  templateId: TemplateIdSchema,
+  source: z.object({
+    platform: z.string().min(1),
+    title: z.string().min(1),
+    author: z.string().optional(),
+    url: z.string().url().optional(),
+    observationNotes: z.string().min(2),
+    usage: z.string().min(2),
+  }),
+  summary: z.string().min(8),
+  structureSlots: z.array(KnowledgeCaseSlotSchema).min(1),
+  transferRules: z.object({
+    fits: z.array(z.string().min(1)).min(1),
+    avoid: z.array(z.string().min(1)).default([]),
+    adaptationNotes: z.array(z.string().min(1)).default([]),
+  }),
+  gapPatterns: z.array(KnowledgeGapPatternSchema).min(1),
+  packagingAtoms: z.array(z.string().min(1)).default([]),
+  scoreTags: z.array(z.string().min(1)).min(1),
+  embeddingText: z.string().min(10),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+
+export const KnowledgeCaseQuerySchema = z.object({
+  templateId: TemplateIdSchema.optional(),
+  category: KnowledgeCaseCategorySchema.optional(),
+  contentTags: z.array(z.string().min(1)).default([]),
+  goal: z.string().optional(),
+  materialTypes: z.array(AssetTypeSchema).default([]),
+  limit: z.number().int().positive().max(10).default(5),
+});
+
+export const KnowledgeCaseMatchSchema = z.object({
+  case: KnowledgeCaseSchema,
+  score: z.number(),
+  matchedTags: z.array(z.string()),
+  reason: z.string().min(1),
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Prompt template management — runtime overrides with versions
+// ═══════════════════════════════════════════════════════════════
+
+export const PromptProviderSchema = z.enum([
+  "mimo",
+  "deepseek",
+  "seedance",
+  "remotion",
+  "openai-compat",
+]);
+
+export const PromptTemplateVersionStatusSchema = z.enum([
+  "draft",
+  "active",
+  "archived",
+]);
+
+export const PromptTemplateVersionSchema = z.object({
+  version: z.string().min(1),
+  status: PromptTemplateVersionStatusSchema,
+  isActive: z.boolean(),
+  systemPrompt: z.string().min(1),
+  userPromptTemplate: z.string().min(1),
+  changelog: z.string().min(1),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+
+export const PromptTemplateSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  provider: PromptProviderSchema,
+  step: z.string().min(1),
+  inputSchema: z.string().min(1),
+  outputSchema: z.string().min(1),
+  versions: z.array(PromptTemplateVersionSchema).min(1),
+  activeVersion: z.string().min(1),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+}).superRefine((template, ctx) => {
+  const activeVersions = template.versions.filter((version) => version.isActive);
+  if (activeVersions.length !== 1) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Exactly one prompt version must be active",
+      path: ["versions"],
+    });
+  }
+  if (!template.versions.some((version) => version.version === template.activeVersion)) {
+    ctx.addIssue({
+      code: "custom",
+      message: "activeVersion must reference an existing version",
+      path: ["activeVersion"],
+    });
+  }
+});
+
+export const PromptTemplateOverrideStoreSchema = z.object({
+  templates: z.array(PromptTemplateSchema),
+  updatedAt: z.string().min(1),
 });
 
 // ── 运行时 AI 配置（Provider Configs）──────────────────────────
@@ -591,6 +834,7 @@ export const TransferPlanningInputSchema = z.object({
   brief: ContentBriefSchema,
   materialUnderstanding: MaterialUnderstandingOutputSchema,
   options: GenerationOptionsSchema.optional(),
+  knowledgeMatches: z.array(KnowledgeCaseMatchSchema).default([]),
 });
 
 // ═══════════════════════════════════════════════════════════════
@@ -723,6 +967,17 @@ export const ProjectVideoJobSummarySchema = z.object({
   updatedAt: z.string().min(1),
 });
 
+export const ProjectVersionSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  storyboard: StoryboardDraftSchema.nullable(),
+  diagnosis: MaterialDiagnosisSchema.nullable(),
+  executablePlan: ExecutablePlanSchema.nullable(),
+  videoJobs: z.array(ProjectVideoJobSummarySchema).default([]),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+});
+
 export const ProjectRecordSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -735,6 +990,13 @@ export const ProjectRecordSchema = z.object({
   gapReport: ProjectGapSummarySchema.nullable(),
   timeline: GeneratedTimelineSchema.nullable(),
   videoJobs: z.array(ProjectVideoJobSummarySchema).default([]),
+  creativeQuestions: CreativeQuestionSetSchema.nullable().optional(),
+  creativeAnswers: z.array(CreativeAnswerSchema).default([]),
+  storyboard: StoryboardDraftSchema.nullable().optional(),
+  materialDiagnosis: MaterialDiagnosisSchema.nullable().optional(),
+  executablePlan: ExecutablePlanSchema.nullable().optional(),
+  knowledgeMatches: z.array(KnowledgeMatchSummarySchema).default([]),
+  versions: z.array(ProjectVersionSchema).default([]),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
 });
@@ -763,6 +1025,19 @@ export type GenerationOptions = z.infer<typeof GenerationOptionsSchema>;
 export type CreativeQuestion = z.infer<typeof CreativeQuestionSchema>;
 export type CreativeQuestionOption = z.infer<typeof CreativeQuestionOptionSchema>;
 export type CreativeAnswer = z.infer<typeof CreativeAnswerSchema>;
+export type CreativeQuestionSet = z.infer<typeof CreativeQuestionSetSchema>;
+export type KnowledgeCaseCategory = z.infer<typeof KnowledgeCaseCategorySchema>;
+export type KnowledgeGapStrategy = z.infer<typeof KnowledgeGapStrategySchema>;
+export type KnowledgeCaseSlot = z.infer<typeof KnowledgeCaseSlotSchema>;
+export type KnowledgeGapPattern = z.infer<typeof KnowledgeGapPatternSchema>;
+export type KnowledgeCase = z.infer<typeof KnowledgeCaseSchema>;
+export type KnowledgeCaseQuery = z.infer<typeof KnowledgeCaseQuerySchema>;
+export type KnowledgeCaseMatch = z.infer<typeof KnowledgeCaseMatchSchema>;
+export type PromptTemplateProvider = z.infer<typeof PromptProviderSchema>;
+export type PromptTemplateVersionStatus = z.infer<typeof PromptTemplateVersionStatusSchema>;
+export type PromptTemplateVersion = z.infer<typeof PromptTemplateVersionSchema>;
+export type PromptTemplate = z.infer<typeof PromptTemplateSchema>;
+export type PromptTemplateOverrideStore = z.infer<typeof PromptTemplateOverrideStoreSchema>;
 export type VideoMetadata = z.infer<typeof VideoMetadataSchema>;
 export type SceneBoundary = z.infer<typeof SceneBoundarySchema>;
 export type MiMoConfig = z.infer<typeof MiMoConfigSchema>;
@@ -777,6 +1052,15 @@ export type VideoJob = z.infer<typeof VideoJobSchema>;
 export type VideoGenerateRequest = z.infer<typeof VideoGenerateRequestSchema>;
 export type VideoGenerateResponse = z.infer<typeof VideoGenerateResponseSchema>;
 export type VideoJobStatusResponse = z.infer<typeof VideoJobStatusResponseSchema>;
+export type KnowledgeMatchSummary = z.infer<typeof KnowledgeMatchSummarySchema>;
+export type StoryboardSceneDraft = z.infer<typeof StoryboardSceneDraftSchema>;
+export type StoryboardDraft = z.infer<typeof StoryboardDraftSchema>;
+export type MaterialDiagnosisStatus = z.infer<typeof MaterialDiagnosisStatusSchema>;
+export type DiagnosisAction = z.infer<typeof DiagnosisActionSchema>;
+export type MaterialDiagnosisItem = z.infer<typeof MaterialDiagnosisItemSchema>;
+export type MaterialDiagnosis = z.infer<typeof MaterialDiagnosisSchema>;
+export type GenerationRoute = z.infer<typeof GenerationRouteSchema>;
+export type ExecutablePlan = z.infer<typeof ExecutablePlanSchema>;
 export type StructureExperienceCase = z.infer<typeof StructureExperienceCaseSchema>;
 export type StructureExperienceQuery = z.infer<typeof StructureExperienceQuerySchema>;
 export type StructureExperienceMatch = z.infer<typeof StructureExperienceMatchSchema>;
@@ -804,5 +1088,6 @@ export type ProjectStatus = z.infer<typeof ProjectStatusSchema>;
 export type ReferenceVideo = z.infer<typeof ReferenceVideoSchema>;
 export type ProjectGapSummary = z.infer<typeof ProjectGapSummarySchema>;
 export type ProjectVideoJobSummary = z.infer<typeof ProjectVideoJobSummarySchema>;
-export type ProjectRecord = z.infer<typeof ProjectRecordSchema>;
+export type ProjectVersion = z.infer<typeof ProjectVersionSchema>;
+export type ProjectRecord = z.input<typeof ProjectRecordSchema>;
 export type UserProjectStore = z.infer<typeof UserProjectStoreSchema>;

@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { ProjectRecord, TemplateId } from "@bod/shared";
+import { ProjectRecordSchema, type ProjectRecord, type TemplateId } from "@bod/shared";
 import {
   deleteUserProject,
   fetchUserProjects,
@@ -49,9 +49,10 @@ function generateId(): string {
 }
 
 function toProject(record: ProjectRecord): Project {
+  const parsed = ProjectRecordSchema.parse(record);
   return {
-    ...record,
-    videoJobs: record.videoJobs ?? [],
+    ...parsed,
+    videoJobs: parsed.videoJobs ?? [],
   };
 }
 
