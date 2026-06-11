@@ -1,4 +1,5 @@
 import type { VideoUnderstandingInput } from "./types";
+import { minString, unwrapModelPayload } from "./mimoJsonUtils";
 
 const RHYTHM_PATTERNS = new Set([
   "fast_cut",
@@ -68,9 +69,12 @@ function normalizeScene(
     positiveNumber(scene.endTimeSeconds) ??
     (index === 0 ? durationSeconds : Math.min(durationSeconds, start + 3));
 
-  const description =
+  const description = minString(
     pickString(scene.description, scene.summary, scene.content) ??
-    fallbackDescription;
+      fallbackDescription,
+    2,
+    fallbackDescription,
+  );
 
   return {
     sceneIndex:
@@ -108,7 +112,7 @@ export function normalizeVideoUnderstandingOutput(
   raw: unknown,
   input: VideoUnderstandingInput,
 ): unknown {
-  const obj = asRecord(raw);
+  const obj = asRecord(unwrapModelPayload(raw));
 
   const durationSeconds =
     positiveNumber(obj.durationSeconds) ??
@@ -116,12 +120,14 @@ export function normalizeVideoUnderstandingOutput(
     input.videoMetadata?.durationSeconds ??
     30;
 
-  const overallSummary =
+  const overallSummary = minString(
     pickString(obj.overallSummary, obj.summary, obj.description) ??
-    "MiMo video understanding summary.";
+      "MiMo video understanding summary.",
+    8,
+    "MiMo video understanding summary.",
+  );
 
-  const paddedSummary =
-    overallSummary.length >= 8 ? overallSummary : `${overallSummary}`.padEnd(8, ".");
+  const paddedSummary = overallSummary;
 
   const rawScenes = Array.isArray(obj.scenes) ? obj.scenes : [];
   const scenes =

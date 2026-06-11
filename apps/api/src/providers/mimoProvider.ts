@@ -9,6 +9,8 @@ import {
 import { resolveRuntimePrompt } from "../prompts/runtimePrompt";
 import { resolveMiMoVideoUrl } from "../utils/mimoVideoPayload";
 import { extractJson } from "./httpClient";
+import { unwrapModelPayload } from "./mimoJsonUtils";
+import { buildViralStructureFromVideoUnderstanding } from "./mimoStructureFallback";
 import { normalizeVideoUnderstandingOutput } from "./mimoVideoUnderstanding";
 import {
   normalizeMiMoFps,
@@ -39,6 +41,14 @@ function buildConfig(): MiMoRequestConfig & { model: string } {
     fps: normalizeMiMoFps(config.fps),
     mediaResolution: normalizeMiMoMediaResolution(config.mediaResolution),
   };
+}
+
+function parseModelJson(content: string): unknown {
+  try {
+    return unwrapModelPayload(extractJson(content));
+  } catch {
+    return unwrapModelPayload(content);
+  }
 }
 
 export function createMiMoProvider(): MiMoProvider {
@@ -90,9 +100,18 @@ export function createMiMoProvider(): MiMoProvider {
         { jsonObject: true, maxCompletionTokens: 4096 },
       );
 
-      const result = extractJson(content);
+      const result = parseModelJson(content);
       const normalized = normalizeVideoUnderstandingOutput(result, input);
-      return VideoUnderstandingOutputSchema.parse(normalized);
+      const parsed = VideoUnderstandingOutputSchema.safeParse(normalized);
+      if (parsed.success) {
+        return parsed.data;
+      }
+
+      const narrativeFallback = normalizeVideoUnderstandingOutput(
+        typeof content === "string" ? { content } : {},
+        input,
+      );
+      return VideoUnderstandingOutputSchema.parse(narrativeFallback);
     },
 
     async analyzeStructure(
@@ -115,16 +134,25 @@ export function createMiMoProvider(): MiMoProvider {
         input,
       });
 
-      const content = await requestMimoCompletion(
-        config,
-        config.model,
-        runtimePrompt.systemPrompt,
-        [{ type: "text", text: runtimePrompt.userPrompt }],
-        { jsonObject: true, maxCompletionTokens: 4096 },
-      );
+      try {
+        const content = await requestMimoCompletion(
+          config,
+          config.model,
+          runtimePrompt.systemPrompt,
+          [{ type: "text", text: runtimePrompt.userPrompt }],
+          { jsonObject: true, maxCompletionTokens: 4096 },
+        );
 
-      const result = extractJson(content);
-      return ViralStructureSchema.parse(result);
+        const result = parseModelJson(content);
+        const parsed = ViralStructureSchema.safeParse(result);
+        if (parsed.success) {
+          return parsed.data;
+        }
+      } catch {
+        // fall through to template-based structure from video understanding
+      }
+
+      return buildViralStructureFromVideoUnderstanding(input);
     },
   };
 }

@@ -91,7 +91,7 @@ function truncateReason(message: string): string {
 
 function summarizeMiMoFailure(error: unknown): string {
   if (error instanceof ZodError) {
-    return "MiMo returned JSON that did not match the expected video understanding schema";
+    return "MiMo video understanding JSON did not match the expected schema";
   }
   const message = messageFromError(error, "MiMo analysis failed");
   if (/Multimodal data is corrupted|cannot be processed/i.test(message)) {
