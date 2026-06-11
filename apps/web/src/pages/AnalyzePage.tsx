@@ -7,6 +7,7 @@ import {
 import { useTranslation } from "../contexts/I18nContext";
 import { useWorkspace } from "../contexts/WorkspaceContext";
 import { useProject } from "../contexts/ProjectContext";
+import { MarkdownText } from "../components/MarkdownText";
 import { mapViralStructureToAnalysisViewModel } from "../utils/mappers";
 
 const HIGHLIGHT_ICONS = [Zap, Target, Type, TrendingUp, Flag];
@@ -43,6 +44,14 @@ export function AnalyzePage() {
     ...displayStructure.pacing.rhythmCurve.map((p) => p.intensity),
     1,
   );
+  const supportingHighlights = analysis.highlights
+    .filter((highlight) => !highlight.description.includes(displayStructure.sampleSummary))
+    .slice(0, 4);
+  const normalizeHighlightDescription = (description: string) =>
+    description
+      .replace(/^Video summary:\s*/i, "")
+      .replace(/^视频摘要[:：]\s*/i, "")
+      .trim();
 
   return (
     <div className={`page page--analyze page--premium ${showContent ? "is-visible" : ""}`}>
@@ -71,19 +80,43 @@ export function AnalyzePage() {
             </div>
           </div>
           <div className="panel-body panel-body--tight">
-          <div className="analysis-highlight-grid">
-            {analysis.highlights.map((h, i) => {
-              const Icon = HIGHLIGHT_ICONS[i % HIGHLIGHT_ICONS.length];
-              return (
-                <div className="analysis-highlight-card" key={i}>
+            <div className="analysis-overview-grid">
+              <article className="analysis-summary-card" data-testid="analysis-summary-card">
+                <div className="analysis-summary-card-head">
                   <div className="analysis-highlight-icon">
-                    <Icon size={18} />
+                    <Target size={18} />
                   </div>
-                  <p className="analysis-highlight-text">{h.description}</p>
+                  <div>
+                    <span className="analysis-highlight-title">视频解析摘要</span>
+                    <p>来自真实视频理解的内容、节奏和画面流动</p>
+                  </div>
                 </div>
-              );
-            })}
-          </div>
+                <MarkdownText
+                  text={displayStructure.sampleSummary}
+                  className="markdown-text analysis-summary-markdown"
+                />
+              </article>
+
+              <div className="analysis-highlight-stack">
+                {supportingHighlights.map((h, i) => {
+                  const Icon = HIGHLIGHT_ICONS[(i + 1) % HIGHLIGHT_ICONS.length];
+                  return (
+                    <div className="analysis-highlight-card" key={i}>
+                      <div className="analysis-highlight-icon">
+                        <Icon size={18} />
+                      </div>
+                      <div>
+                        <span className="analysis-highlight-title">{h.title}</span>
+                        <MarkdownText
+                          text={normalizeHighlightDescription(h.description)}
+                          className="markdown-text analysis-highlight-text"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </section>
 

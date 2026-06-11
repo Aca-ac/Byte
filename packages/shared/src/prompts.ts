@@ -282,8 +282,28 @@ export function buildStructureAnalysisPrompt(
     `Dominant shot types: ${vu.detectedStructure.dominantShotTypes.join(", ")}`,
     "",
     `Scene count: ${vu.scenes.length}`,
+    "Scene descriptions JSON (use these as the source of truth for slots, pacing, style, and explainability):",
+    JSON.stringify(
+      vu.scenes.map((scene) => ({
+        sceneIndex: scene.sceneIndex,
+        startTimeSeconds: scene.startTimeSeconds,
+        endTimeSeconds: scene.endTimeSeconds,
+        description: scene.description,
+        objects: scene.objects,
+        actions: scene.actions,
+        onScreenText: scene.onScreenText,
+        shotType: scene.shotType,
+      })),
+      null,
+      2,
+    ),
     "",
+    "Return strict JSON matching ViralStructureSchema. Do not wrap it in markdown.",
     "Required fields: id, title, templateId, sourceVideoName, sampleSummary, durationSeconds, slots[], pacing{ averageShotSeconds, rhythmCurve[] }, style{ toneKeywords[], subtitleDensity, packagingTags[] }, explainabilityNotes[].",
+    "Each slot must be grounded in one or more scene descriptions above. Do not copy generic demo fixture roles such as 地点钩子 or 路线展开 unless the scene content actually supports that wording.",
+    "slots[].phase must be one of hook, setup, development, proof, transition, cta.",
+    "slots[].requiredAssetTypes items must be video, image, text, or audio.",
+    "style.subtitleDensity must be low, medium, or high.",
   ];
 
   return lines.join("\n");

@@ -354,3 +354,14 @@
 - Added regressions for the MiMo/text fallback boundary, simplified upload loading state, and creative-question answer application.
 - Browser QA: `/projects`, `/projects/qa-upload/upload`, and `/projects/qa-plan/plan` loaded without app console errors; upload and plan pages had no horizontal overflow.
 - Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.
+
+## 2026-06-11 (analysis page AI grounding and Markdown UI)
+
+- Reworked the analysis overview so Markdown sample summaries render as headings, bold text, paragraphs, and lists instead of raw `###`/`**` tokens.
+- Changed the overview layout to a compact summary card plus supporting evidence grid, with scrollable long summaries and responsive one-column mobile behavior.
+- Grounded analysis-page migration hints in the real `ViralStructure` slots (`role`, `beat`, `visualNeed`, `requiredAssetTypes`, and `packaging`) instead of generic replacement-template copy.
+- Rebuilt MiMo structure fallback to derive slots, rhythm, style, and packaging from actual video-understanding scenes when structure JSON validation fails, rather than reusing demo fixture slots.
+- Strengthened the structure-analysis prompt with scene-description JSON, strict schema constraints, and guidance against unsupported generic demo roles.
+- Added regression coverage for Markdown rendering, grounded web mapping output, and video-understanding-derived fallback slots.
+- Browser QA: `/projects/qa-md-analyze/analyze` rendered Markdown correctly, showed real SKYLINE/sandwich/lakeside structure content, had no horizontal overflow on desktop or 390px mobile, and logged no browser warnings/errors.
+- Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.

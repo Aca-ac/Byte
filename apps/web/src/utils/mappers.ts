@@ -54,6 +54,34 @@ const PHASE_LABELS: Record<string, string> = {
   cta: "行动引导",
 };
 
+const ASSET_TYPE_LABELS: Record<string, string> = {
+  video: "视频",
+  image: "图片",
+  text: "文案/字幕",
+  audio: "音频",
+};
+
+function compact(value: string, maxLength: number): string {
+  const normalized = value.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxLength) return normalized;
+  return `${normalized.slice(0, maxLength - 1)}…`;
+}
+
+function slotTransferHint(slot: ViralStructure["slots"][number]): string {
+  const packaging =
+    slot.packaging.length > 0
+      ? `，包装上保留 ${slot.packaging.slice(0, 2).join("、")}`
+      : "";
+  return `保留「${slot.role}」的结构功能：${compact(slot.beat, 42)}；新素材需覆盖 ${compact(slot.visualNeed, 34)}${packaging}。`;
+}
+
+function requiredMaterialLine(slot: ViralStructure["slots"][number]): string {
+  const types = slot.requiredAssetTypes
+    .map((type) => ASSET_TYPE_LABELS[type] ?? type)
+    .join(" / ");
+  return `${slot.role}：需要 ${types}，画面重点是 ${compact(slot.visualNeed, 34)}`;
+}
+
 export function mapViralStructureToAnalysisViewModel(
   structure: ViralStructure,
 ): AnalysisViewModel {
@@ -77,7 +105,7 @@ export function mapViralStructureToAnalysisViewModel(
     visualNeed: slot.visualNeed,
     packaging: slot.packaging,
     originalPurpose: slot.beat,
-    transferHint: `可替换为你的${slot.role}内容`,
+    transferHint: slotTransferHint(slot),
   }));
 
   // Rhythm insight
@@ -91,21 +119,23 @@ export function mapViralStructureToAnalysisViewModel(
   };
 
   // Migration suggestion
-  const requiredMaterials = structure.slots.flatMap((s) => s.requiredAssetTypes);
+  const primaryRoles = structure.slots
+    .slice(0, 3)
+    .map((slot) => `「${slot.role}」`)
+    .join("、");
+  const primaryNeeds = structure.slots
+    .slice(0, 3)
+    .map((slot) => compact(slot.visualNeed, 18))
+    .join("；");
   const migrationSuggestion: MigrationSuggestion = {
-    suitableContent: `适合${structure.style.toneKeywords.join("、")}风格的内容`,
-    requiredMaterials: [...new Set(requiredMaterials)].map((t) => {
-      const labels: Record<string, string> = {
-        video: "短视频素材",
-        image: "图片素材",
-        text: "文案/字幕",
-        audio: "音频/配乐",
-      };
-      return labels[t] ?? t;
-    }),
+    suitableContent: `适合能承接 ${primaryRoles} 这组节拍的选题；内容需要拍到 ${primaryNeeds}。`,
+    requiredMaterials: structure.slots.map(requiredMaterialLine),
     aiAssistAreas: structure.slots
-      .filter((s) => s.confidence < 0.7)
-      .map((s) => `${s.role}片段可用 AI 补充`),
+      .filter((s) => s.confidence < 0.72 || s.requiredAssetTypes.includes("text"))
+      .map((s) => {
+        const packaging = s.packaging.slice(0, 2).join("、") || "字幕包装";
+        return `若缺少「${s.role}」素材，优先用 ${packaging} 补足 ${compact(s.visualNeed, 30)}`;
+      }),
   };
 
   return { highlights, reusableSlots, rhythmInsight, migrationSuggestion };
