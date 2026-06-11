@@ -6,8 +6,9 @@ import { pipeline } from "node:stream/promises";
 import type { Readable } from "node:stream";
 import type { FastifyInstance } from "fastify";
 import { buildPublicMediaUrl } from "../utils/mediaUrl";
+import { resolveUploadDir } from "../utils/storagePaths";
 
-const UPLOAD_DIR = join(process.cwd(), "uploads");
+const UPLOAD_DIR = resolveUploadDir();
 
 /** Per-file size limit: 200 MB (matches @fastify/multipart limit) */
 const MAX_FILE_SIZE = 200 * 1024 * 1024;

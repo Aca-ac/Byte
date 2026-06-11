@@ -9,6 +9,7 @@ import {
 import { resolveRuntimePrompt } from "../prompts/runtimePrompt";
 import { resolveMiMoVideoUrl } from "../utils/mimoVideoPayload";
 import { extractJson } from "./httpClient";
+import { normalizeVideoUnderstandingOutput } from "./mimoVideoUnderstanding";
 import {
   normalizeMiMoFps,
   normalizeMiMoMediaResolution,
@@ -90,7 +91,8 @@ export function createMiMoProvider(): MiMoProvider {
       );
 
       const result = extractJson(content);
-      return VideoUnderstandingOutputSchema.parse(result);
+      const normalized = normalizeVideoUnderstandingOutput(result, input);
+      return VideoUnderstandingOutputSchema.parse(normalized);
     },
 
     async analyzeStructure(

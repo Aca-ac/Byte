@@ -15,8 +15,9 @@ import {
 } from "../providers/resolveProviders";
 import type { AiProvider, AnalyzeSampleInput } from "../providers/types";
 import { buildPublicMediaUrl } from "../utils/mediaUrl";
+import { resolveUploadDir } from "../utils/storagePaths";
 
-const UPLOAD_DIR = join(process.cwd(), "uploads");
+const UPLOAD_DIR = resolveUploadDir();
 
 export interface AnalyzeSampleRouteInput {
   sampleName: string;
@@ -89,6 +90,9 @@ function truncateReason(message: string): string {
 }
 
 function summarizeMiMoFailure(error: unknown): string {
+  if (error instanceof ZodError) {
+    return "MiMo returned JSON that did not match the expected video understanding schema";
+  }
   const message = messageFromError(error, "MiMo analysis failed");
   if (/Multimodal data is corrupted|cannot be processed/i.test(message)) {
     return "MiMo could not process the uploaded video. Try re-encoding it as MP4/H.264, or configure PUBLIC_BASE_URL so MiMo can fetch the original media URL.";
