@@ -8,6 +8,7 @@ import {
   findStructureExperienceCases,
   type CreativeQuestion,
   type CreativeAnswer,
+  type ContentBrief,
 } from "@bod/shared";
 import { useTranslation } from "../contexts/I18nContext";
 import { useWorkspace } from "../contexts/WorkspaceContext";
@@ -61,6 +62,65 @@ function getFallbackQuestions(title: string): CreativeQuestion[] {
   ];
 }
 
+function shouldAskFallbackQuestions(
+  brief: Pick<ContentBrief, "audience" | "goal" | "keyMessage">,
+  materialCount: number,
+) {
+  return (
+    !brief.audience.trim() ||
+    !brief.goal.trim() ||
+    !brief.keyMessage.trim() ||
+    materialCount === 0
+  );
+}
+
+function answerDisplayValue(
+  questions: CreativeQuestion[],
+  answer: CreativeAnswer,
+) {
+  const question = questions.find((item) => item.id === answer.questionId);
+  return (
+    question?.options.find((option) => option.value === answer.value)?.label ??
+    answer.value
+  );
+}
+
+function buildBriefPatchFromAnswers(
+  questions: CreativeQuestion[],
+  answers: CreativeAnswer[],
+  currentBrief: ContentBrief,
+): Partial<ContentBrief> {
+  const patch: Partial<ContentBrief> = {};
+  let constraints = currentBrief.constraints.filter(
+    (item) => !item.startsWith("风格偏好："),
+  );
+
+  for (const answer of answers) {
+    const value = answerDisplayValue(questions, answer).trim();
+    if (!value) continue;
+
+    switch (answer.questionId) {
+      case "q-audience":
+        patch.audience = value;
+        break;
+      case "q-goal":
+      case "q-ending":
+        patch.goal = value;
+        break;
+      case "q-proof":
+      case "q-focus":
+        patch.keyMessage = value;
+        break;
+      case "q-style":
+        constraints = [...constraints, `风格偏好：${value}`];
+        patch.constraints = constraints;
+        break;
+    }
+  }
+
+  return patch;
+}
+
 export function PlanPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -69,6 +129,7 @@ export function PlanPage() {
     activeTimeline, displayStructure, displayMaterials, brief, usedDemoFallback,
     storyboardDraft, materialDiagnosis, executablePlan,
     selectedScene, selectedSceneId, setSelectedSceneId,
+    updateBrief, handleGenerate: regeneratePlanFromAnswers,
     updateScene, regenerateScene, regeneratingSceneId,
   } = useWorkspace();
   const { activeProject, setActiveProjectId, updateProject, updateProjectStatus } = useProject();
@@ -97,7 +158,12 @@ export function PlanPage() {
             }
           })
           .catch(() => {
-            if (!cancelled) cq.showQuestions(getFallbackQuestions(title));
+            if (
+              !cancelled &&
+              shouldAskFallbackQuestions(brief, displayMaterials.length)
+            ) {
+              cq.showQuestions(getFallbackQuestions(title));
+            }
           });
       }, 250);
       return () => {
@@ -183,9 +249,12 @@ export function PlanPage() {
   }
 
   function handleQuestionsComplete(answers: CreativeAnswer[]) {
+    const patch = buildBriefPatchFromAnswers(cq.questions, answers, brief);
+    if (Object.keys(patch).length > 0) {
+      updateBrief(patch);
+      void regeneratePlanFromAnswers(patch);
+    }
     cq.completeQuestions(answers);
-    // In a real implementation, re-generate the plan with answers
-    // For now, just close the modal
   }
 
   const sceneMaterials = selectedScene
@@ -273,16 +342,18 @@ export function PlanPage() {
                   <h3>{match.case.title}</h3>
                   <p>{match.case.hookType}</p>
                   <div className="plan-experience-meta">
-                    <span>{match.case.packaging[0]}</span>
+                    {match.case.packaging.map((pkg) => (
+                      <span key={pkg}>{pkg}</span>
+                    ))}
                     <span>{match.case.pacing}</span>
                   </div>
                   <div className="plan-experience-tip">
                     <strong>{t("plan.experience.gap")}</strong>
-                    <span>{match.case.commonGaps[0]}</span>
+                    <span>{match.case.commonGaps.join("、")}</span>
                   </div>
                   <div className="plan-experience-tip">
                     <strong>{t("plan.experience.suggestion")}</strong>
-                    <span>{match.case.suggestions[0]}</span>
+                    <span>{match.case.suggestions.join("、")}</span>
                   </div>
                 </article>
               ))}
@@ -290,9 +361,9 @@ export function PlanPage() {
           </section>
         </aside>
 
-        {/* Center: Scene cards */}
-        <div className="plan-scenes">
-          <div className="plan-scene-grid" data-testid="plan-scenes">
+        {/* Center: Scene cards + Timeline */}
+        <div className="plan-center">
+          <div className="plan-scene-list" data-testid="plan-scenes">
             {plan.scenes.map((scene) => {
               const isActive = selectedSceneId === scene.id;
               const isRegenerating = regeneratingSceneId === scene.id;
@@ -316,9 +387,13 @@ export function PlanPage() {
                     <span className="plan-scene-time">{scene.timeRange}</span>
                     <span className="plan-scene-route">{scene.generationRoute}</span>
                   </div>
-                  <h3 className="plan-scene-purpose">{scene.purpose}</h3>
-                  <p className="plan-scene-visual">{scene.visualDescription}</p>
-                  <p className="plan-scene-subtitle">{scene.subtitle}</p>
+                  <div className="plan-scene-body">
+                    <h3 className="plan-scene-purpose">{scene.purpose}</h3>
+                    <p className="plan-scene-visual">{scene.visualDescription}</p>
+                    {scene.subtitle && (
+                      <p className="plan-scene-subtitle">{scene.subtitle}</p>
+                    )}
+                  </div>
                   <div className="plan-scene-footer">
                     <span className="plan-scene-material">{scene.material}</span>
                     <span className="plan-scene-ref">{scene.referenceSource}</span>
@@ -333,13 +408,6 @@ export function PlanPage() {
               );
             })}
           </div>
-
-          {/* Bottom timeline */}
-          <TimelinePanel
-            timeline={activeTimeline}
-            selectedSceneId={selectedSceneId}
-            onSelectScene={setSelectedSceneId}
-          />
         </div>
 
         {/* Right: Scene inspector */}
@@ -366,9 +434,10 @@ export function PlanPage() {
                   <label className="inspector-block-title" htmlFor="plan-purpose">
                     {t("plan.inspector.purpose")}
                   </label>
-                  <input
+                  <textarea
                     id="plan-purpose"
                     className="scene-edit-input"
+                    rows={2}
                     value={editPurpose}
                     onChange={(e) => { setEditPurpose(e.target.value); setJustSaved(false); }}
                   />
@@ -465,6 +534,15 @@ export function PlanPage() {
             </section>
           )}
         </aside>
+      </div>
+
+      {/* Full-width timeline below the 3-column layout */}
+      <div className="plan-timeline-full">
+        <TimelinePanel
+          timeline={activeTimeline}
+          selectedSceneId={selectedSceneId}
+          onSelectScene={setSelectedSceneId}
+        />
       </div>
 
       {/* Footer */}

@@ -122,7 +122,7 @@ interface WorkspaceContextValue {
   setVersionLabel: (label: VersionLabel) => void;
   setSelectedSceneId: (id: string | null) => void;
   updateBrief: (patch: Partial<ContentBrief>) => void;
-  handleGenerate: () => Promise<void>;
+  handleGenerate: (briefPatch?: Partial<ContentBrief>) => Promise<void>;
   handleSampleUpload: (file: File) => Promise<void>;
   handleMaterialUpload: (files: File[]) => Promise<void>;
   handleAdjust: (adjustments: Adjustments) => Promise<void>;
@@ -266,10 +266,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     );
   }, [activeProject?.id, activeProject?.updatedAt, activeProject]);
 
-  async function handleGenerate() {
+  async function handleGenerate(briefPatch: Partial<ContentBrief> = {}) {
+    const effectiveBrief =
+      Object.keys(briefPatch).length > 0
+        ? { ...userBrief, ...briefPatch }
+        : userBrief;
     const generateInput = {
       structure: displayStructure,
-      brief: userBrief,
+      brief: effectiveBrief,
       materials: displayMaterials,
       options,
     };

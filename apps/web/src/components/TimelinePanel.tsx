@@ -22,6 +22,21 @@ export function TimelinePanel({
 }: TimelinePanelProps) {
   const { t } = useTranslation();
 
+  // Calculate start percentage of selected scene
+  let selectedStartPct = 0;
+  if (selectedSceneId) {
+    let currentDuration = 0;
+    for (const scene of timeline.scenes) {
+      if (scene.id === selectedSceneId) {
+        break;
+      }
+      currentDuration += scene.durationSeconds;
+    }
+    selectedStartPct = timeline.totalDurationSeconds > 0
+      ? (currentDuration / timeline.totalDurationSeconds) * 100
+      : 0;
+  }
+
   return (
     <section
       className="panel timeline-panel"
@@ -50,6 +65,15 @@ export function TimelinePanel({
       </div>
 
       <div className="tl-tracks-container">
+        {selectedSceneId && (
+          <div
+            className="tl-playhead"
+            style={{
+              left: `calc(48px + 8px + (100% - 64px) * ${selectedStartPct} / 100)`,
+              transition: "left 0.35s cubic-bezier(0.16, 1, 0.3, 1)",
+            }}
+          />
+        )}
         <div className="tl-track">
           <div className="tl-track-label">
             <Film size={12} aria-hidden="true" />
@@ -58,11 +82,6 @@ export function TimelinePanel({
           <div className="tl-clips">
             {timeline.scenes.map((scene) => {
               const isSelected = selectedSceneId === scene.id;
-              const widthPct =
-                timeline.totalDurationSeconds > 0
-                  ? (scene.durationSeconds / timeline.totalDurationSeconds) *
-                    100
-                  : 20;
               const hasGap =
                 scene.gapHandledBy && scene.gapHandledBy !== "direct_asset";
 
@@ -72,7 +91,7 @@ export function TimelinePanel({
                   className={`tl-clip ${isSelected ? "is-selected" : ""} ${
                     hasGap ? "has-gap" : ""
                   }`}
-                  style={{ width: `${Math.max(widthPct, 8)}%` }}
+                  style={{ flex: `${scene.durationSeconds} 1 0%`, minWidth: "40px" }}
                   onClick={() => onSelectScene(scene.id)}
                   role="button"
                   tabIndex={0}
@@ -99,16 +118,11 @@ export function TimelinePanel({
           </div>
           <div className="tl-clips">
             {timeline.scenes.map((scene) => {
-              const widthPct =
-                timeline.totalDurationSeconds > 0
-                  ? (scene.durationSeconds / timeline.totalDurationSeconds) *
-                    100
-                  : 20;
               return (
                 <div
                   key={`audio-${scene.id}`}
                   className="tl-clip audio"
-                  style={{ width: `${Math.max(widthPct, 8)}%` }}
+                  style={{ flex: `${scene.durationSeconds} 1 0%`, minWidth: "40px" }}
                   aria-hidden="true"
                 >
                   <svg

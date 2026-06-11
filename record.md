@@ -334,3 +334,23 @@
 - Added route-level coverage proving successful video understanding is passed into text deep analysis and provider-level coverage proving the prompt contains the video summary and scene descriptions.
 - Local real-provider smoke was not possible because this checkout has no `.env` or runtime config with MiMo/DeepSeek keys; deploy this PR before the next cloud `douyin.mp4` verification.
 - Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.
+
+## 2026-06-11 (workbench refinements and bugfixes)
+
+- Fixed z-index and backdrop-filter stacking context bugs on the AI creative questions modal by wrapping `CreativeQuestionModal` inside a React `createPortal` targeting `document.body`.
+- Added body-level scroll lock (`.modal-open`) when the creative questions modal is active, preventing background interaction.
+- Resolved incomplete data display in the plan page sidebar: mapped all packaging array items and joined `commonGaps`/`suggestions` arrays with `、` instead of clamping to index `[0]`.
+- Hardened sidebar height constraints (`max-height: calc(100vh - 180px)`) and increased list bottom padding (`20px`) to prevent visual cutoff on small viewports.
+- Overhauled the timeline visual layout:
+  - Dynamically calculated clip start percentage and rendered a sliding/interactive playhead bar (`.tl-playhead`) matching the selected scene.
+  - Redesigned `.tl-ruler` with realistic tick marks matching major (5%) and minor (1.25%) segments using CSS linear-gradients aligned perfectly with the track layout.
+  - Styled video clips with decorative filmstrip perforation holes and teal glows for audio waveforms.
+  - Resolved track-specific horizontal scrollbars on V1/A1 tracks by transitioning clips to CSS flex-grow (`flex: duration 1 0%`) width distribution with `min-width: 40px` and disabling `.tl-clips` overflow-x.
+- Resolved panel-heading kicker text overlaps in the plan sidebar by enforcing a flex column layout on `.panel-heading > div` with a distinct `2px` vertical gap.
+- Kept successful MiMo structure analysis from being marked as a fallback when optional text deep analysis returns invalid structure JSON.
+- Rebased the PR branch onto latest `origin/main` after PR #84 landed, dropping duplicate MiMo narrative commits from the branch and clearing GitHub conflict reports in `analyzeSampleRoute.ts`, `analyzeSampleRoute.test.ts`, and `record.md`.
+- Simplified reference-video upload loading UI to an animated processing state without file-name, step, or percent progress detail.
+- Wired AI creative-question answers into `ContentBrief` updates and immediate plan regeneration using the same patch, avoiding stale React state during generation.
+- Added regressions for the MiMo/text fallback boundary, simplified upload loading state, and creative-question answer application.
+- Browser QA: `/projects`, `/projects/qa-upload/upload`, and `/projects/qa-plan/plan` loaded without app console errors; upload and plan pages had no horizontal overflow.
+- Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.

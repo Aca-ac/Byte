@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type {
@@ -17,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   setSelectedSceneId: vi.fn(),
   updateScene: vi.fn(),
   regenerateScene: vi.fn(),
+  updateBrief: vi.fn(),
+  handleGenerate: vi.fn(),
 }));
 
 const structure: ViralStructure = {
@@ -114,6 +117,8 @@ vi.mock("../src/contexts/WorkspaceContext", () => ({
     selectedScene: timeline.scenes[0],
     selectedSceneId: "scene-1",
     setSelectedSceneId: mocks.setSelectedSceneId,
+    updateBrief: mocks.updateBrief,
+    handleGenerate: mocks.handleGenerate,
     updateScene: mocks.updateScene,
     regenerateScene: mocks.regenerateScene,
     regeneratingSceneId: null,
@@ -132,6 +137,8 @@ vi.mock("../src/contexts/ProjectContext", () => ({
 vi.mock("../src/api/client", () => ({
   fetchCreativeQuestions: vi.fn().mockResolvedValue({ questions: [], assumptions: [] }),
 }));
+
+import { fetchCreativeQuestions } from "../src/api/client";
 
 function renderPlanPage() {
   return render(
@@ -159,5 +166,42 @@ describe("PlanPage structure experience references", () => {
     expect(panel).toHaveTextContent(/结构经验/);
     expect(panel).toHaveTextContent(/门店探访/);
     expect(panel).not.toHaveTextContent(/RAG/i);
+  });
+
+  it("applies creative question answers to the brief and regenerates the plan", async () => {
+    vi.mocked(fetchCreativeQuestions).mockResolvedValueOnce({
+      questions: [
+        {
+          id: "q-audience",
+          question: "这个视频最先要说服谁？",
+          options: [
+            { label: "附近潜在顾客", value: "local-customers" },
+            { label: "已有粉丝", value: "existing-followers" },
+          ],
+          allowCustom: true,
+          reason: "目标用户会影响开头和证明方式。",
+        },
+      ],
+      assumptions: [],
+    });
+
+    const user = userEvent.setup();
+    renderPlanPage();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("creative-question-modal")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /附近潜在顾客/ }));
+    await user.click(screen.getByTestId("cq-next"));
+
+    await waitFor(() => {
+      expect(mocks.updateBrief).toHaveBeenCalledWith({
+        audience: "附近潜在顾客",
+      });
+      expect(mocks.handleGenerate).toHaveBeenCalledWith({
+        audience: "附近潜在顾客",
+      });
+    });
   });
 });

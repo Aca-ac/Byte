@@ -242,9 +242,6 @@ export async function runAnalyzeSampleRoute(
         return tagStructure(
           attachVideoUnderstandingGrounding(structure, understanding),
           "mimo",
-          textFallbackReason
-            ? `文本深度分析不可用，已使用视频解析结构化结果：${textFallbackReason}`
-            : undefined,
         );
       } catch (structureError) {
         const structureReason = summarizeMiMoFailure(structureError);

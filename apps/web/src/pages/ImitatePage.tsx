@@ -52,9 +52,10 @@ export function ImitatePage() {
                 <label className="brief-field-label" htmlFor="brief-title">
                   {t("imitate.brief.title")}
                 </label>
-                <input
+                <textarea
                   id="brief-title"
                   className="brief-input"
+                  rows={2}
                   value={brief.title}
                   onChange={(e) => updateBrief({ title: e.target.value })}
                   aria-label={t("imitate.brief.title")}
@@ -65,9 +66,10 @@ export function ImitatePage() {
                   <Users size={12} aria-hidden="true" />
                   {t("imitate.brief.audience")}
                 </span>
-                <input
+                <textarea
                   id="brief-audience"
                   className="brief-input"
+                  rows={2}
                   value={brief.audience}
                   onChange={(e) => updateBrief({ audience: e.target.value })}
                   aria-label={t("imitate.brief.audience")}
@@ -78,9 +80,10 @@ export function ImitatePage() {
                   <Flag size={12} aria-hidden="true" />
                   {t("imitate.brief.goal")}
                 </span>
-                <input
+                <textarea
                   id="brief-goal"
                   className="brief-input"
+                  rows={2}
                   value={brief.goal}
                   onChange={(e) => updateBrief({ goal: e.target.value })}
                   aria-label={t("imitate.brief.goal")}
@@ -91,9 +94,10 @@ export function ImitatePage() {
                   <Sparkles size={12} aria-hidden="true" />
                   {t("imitate.brief.keymessage")}
                 </span>
-                <input
+                <textarea
                   id="brief-keymessage"
                   className="brief-input"
+                  rows={2}
                   value={brief.keyMessage}
                   onChange={(e) => updateBrief({ keyMessage: e.target.value })}
                   aria-label={t("imitate.brief.keymessage")}
@@ -160,7 +164,9 @@ export function ImitatePage() {
               <button
                 type="button"
                 className="btn-primary generate-btn"
-                onClick={handleGenerate}
+                onClick={() => {
+                  void handleGenerate();
+                }}
               >
                 <Sparkles size={16} />
                 {t("rail.generate.btn")}

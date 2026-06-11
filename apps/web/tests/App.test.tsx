@@ -328,7 +328,7 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
     });
   });
 
-  it("keeps upload analysis progress visible when switching language", async () => {
+  it("keeps upload analysis loading state visible when switching language", async () => {
     window.localStorage.setItem("bod-locale", "en");
     vi.mocked(fetchUserProjects).mockResolvedValue({
       username: "FlowUser",
@@ -388,18 +388,20 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("upload-zone")).toHaveClass("is-processing");
-      expect(screen.getByTestId("upload-progress-card")).toBeInTheDocument();
+      expect(screen.getByTestId("upload-processing-state")).toBeInTheDocument();
+      expect(screen.queryByTestId("upload-progress-card")).not.toBeInTheDocument();
     });
 
     await user.click(screen.getByRole("button", { name: /Toggle language/ }));
 
     expect(screen.getByTestId("upload-zone")).toHaveClass("is-processing");
-    expect(screen.getByTestId("upload-progress-card")).toBeInTheDocument();
+    expect(screen.getByTestId("upload-processing-state")).toBeInTheDocument();
+    expect(screen.queryByTestId("upload-progress-card")).not.toBeInTheDocument();
 
     resolveAnalyze(analyzedStructure);
   });
 
-  it("shows staged upload and analysis progress for the reference video", async () => {
+  it("shows a simplified upload and analysis loading state for the reference video", async () => {
     window.localStorage.setItem("bod-locale", "en");
     vi.mocked(fetchUserProjects).mockResolvedValue({
       username: "FlowUser",
@@ -446,17 +448,11 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
     await user.upload(screen.getByTestId("upload-input") as HTMLInputElement, file);
 
     await waitFor(() => {
-      expect(screen.getByTestId("upload-progress-card")).toBeInTheDocument();
-      expect(screen.getByTestId("upload-progress-bar")).toHaveAttribute(
-        "aria-valuenow",
-        "70",
-      );
-      expect(screen.getByTestId("upload-progress-stage")).toHaveTextContent(
+      expect(screen.getByTestId("upload-processing-state")).toHaveTextContent(
         /Analyzing video structure/,
       );
-      expect(screen.getByTestId("upload-progress-file")).toHaveTextContent(
-        /project-sample\.mp4/,
-      );
+      expect(screen.queryByTestId("upload-progress-card")).not.toBeInTheDocument();
+      expect(screen.queryByText(/project-sample\.mp4/)).not.toBeInTheDocument();
     });
   });
 

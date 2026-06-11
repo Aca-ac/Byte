@@ -186,6 +186,59 @@ describe("runAnalyzeSampleRoute", () => {
     expect(visibleAnalysisText(result)).toContain("Night market storefront");
   });
 
+  it("does not expose optional text analysis failure when MiMo structure analysis succeeds", async () => {
+    setMiMoConfig({
+      baseUrl: "https://api.example.com/v1",
+      apiKey: "test-mimo-key",
+      model: "mimo-v1",
+      fps: 30,
+      mediaResolution: "1080p",
+    });
+    setDeepSeekConfig({
+      baseUrl: "https://api.deepseek.com/v1",
+      apiKey: "test-deepseek-key",
+      model: "deepseek-chat",
+    });
+    process.env.PUBLIC_BASE_URL = "https://example.com";
+
+    const analyzeStructure = vi.fn().mockResolvedValue(validStructure);
+    vi.spyOn(resolveProviders, "getMiMoProviderIfConfigured").mockReturnValue({
+      name: "mimo",
+      understandVideo: vi.fn().mockResolvedValue(usefulVideoUnderstanding),
+      analyzeStructure,
+    });
+
+    vi.spyOn(resolveProviders, "resolveAiProvider").mockReturnValue({
+      name: "deepseek",
+      analyzeSample: vi.fn().mockResolvedValue({
+        id: "bad-shape",
+        title: "Bad shape",
+        templateId: "local-life-record",
+        sourceVideoName: "sample.mp4",
+        sampleSummary: "bad output with incomplete slots",
+        durationSeconds: 12,
+        slots: [{ id: "slot-1", phase: "opening" }],
+        pacing: "fast",
+        style: { subtitleDensity: "dense" },
+        explainabilityNotes: "bad",
+      }),
+      generatePlan: vi.fn(),
+    });
+
+    const result = await runAnalyzeSampleRoute({
+      sampleName: "sample.mp4",
+      templateId: "local-life-record",
+      uploadedFileName: "stored.mp4",
+    });
+
+    expect(analyzeStructure).toHaveBeenCalled();
+    expect(result.analysisSource).toBe("mimo");
+    expect(result.fallbackReason).toBeUndefined();
+    expect(visibleAnalysisText(result)).not.toContain(
+      "backup text analysis returned invalid structure JSON",
+    );
+  });
+
   it("uses readable generic fallback reason when video and text analysis both fail", async () => {
     setMiMoConfig({
       baseUrl: "https://api.example.com/v1",

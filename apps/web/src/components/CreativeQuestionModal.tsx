@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { ChevronRight, ChevronLeft, X, MessageCircle } from "lucide-react";
 import type { CreativeQuestion, CreativeAnswer } from "@bod/shared";
 import { useTranslation } from "../contexts/I18nContext";
@@ -30,6 +31,14 @@ export function CreativeQuestionModal({
   useEffect(() => {
     setAnimDir("in");
   }, [currentIndex]);
+
+  // Prevent background scrolling when modal is open
+  useEffect(() => {
+    document.body.classList.add("modal-open");
+    return () => {
+      document.body.classList.remove("modal-open");
+    };
+  }, []);
 
   function handleSelect(value: string) {
     setSelectedValue(value);
@@ -96,7 +105,7 @@ export function CreativeQuestionModal({
 
   const canProceed = isCustom ? customValue.trim().length > 0 : selectedValue !== null;
 
-  return (
+  return createPortal(
     <div className="cq-wrap" data-testid="creative-question-modal">
       <div className="cq-card">
         {/* Header */}
@@ -154,8 +163,9 @@ export function CreativeQuestionModal({
 
           {current.allowCustom && (
             <div className="cq-free">
-              <input
+              <textarea
                 className={`cq-free-input ${isCustom ? "cq-free-input--on" : ""}`}
+                rows={2}
                 value={customValue}
                 onChange={(e) => setCustomValue(e.target.value)}
                 onFocus={handleCustomFocus}
@@ -187,6 +197,7 @@ export function CreativeQuestionModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

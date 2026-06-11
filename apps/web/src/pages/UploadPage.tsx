@@ -17,8 +17,6 @@ export function UploadPage() {
   const {
     sampleStatus,
     sampleError,
-    sampleProgress,
-    currentSampleName,
     handleSampleUpload,
     displayStructure,
     isAnalyzed,
@@ -100,14 +98,6 @@ export function UploadPage() {
   const isBusy = sampleStatus === "uploading" || sampleStatus === "analyzing";
   const isSuccess = sampleStatus === "analyzed" || sampleStatus === "fallback-demo";
   const isFailed = sampleStatus === "failed";
-  const progressValue = Math.max(0, Math.min(100, Math.round(sampleProgress)));
-  const progressStageLabel =
-    sampleStatus === "uploading"
-      ? t("sample.status.uploading")
-      : sampleStatus === "analyzing"
-        ? t("sample.status.analyzing")
-        : t("status.idle");
-  const progressFileName = currentSampleName ?? t("upload.progress.file.empty");
 
   return (
     <div className={`page page--upload-premium ${showContent ? "is-visible" : ""}`}>
@@ -158,7 +148,11 @@ export function UploadPage() {
             )}
 
             {isBusy && (
-              <div className="upload-zone-content upload-zone-content--busy">
+              <div
+                className="upload-zone-content upload-zone-content--busy"
+                data-testid="upload-processing-state"
+                aria-live="polite"
+              >
                 <div className="upload-processing-ring">
                   <svg viewBox="0 0 100 100">
                     <circle className="ring-track" cx="50" cy="50" r="42" />
@@ -177,42 +171,11 @@ export function UploadPage() {
                     ? t("sample.status.uploading")
                     : t("sample.status.analyzing")}
                 </span>
-                <div className="upload-progress-card" data-testid="upload-progress-card">
-                  <div className="upload-progress-topline">
-                    <span className="upload-progress-stage" data-testid="upload-progress-stage">
-                      {progressStageLabel}
-                    </span>
-                    <strong className="upload-progress-percent">
-                      {progressValue}%
-                    </strong>
-                  </div>
-                  <div
-                    className="upload-progress-track"
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={progressValue}
-                    data-testid="upload-progress-bar"
-                  >
-                    <div
-                      className="upload-progress-fill"
-                      style={{ width: `${progressValue}%` }}
-                    />
-                  </div>
-                  <div className="upload-progress-steps">
-                    <span className={sampleStatus === "uploading" ? "is-active" : "is-done"}>
-                      {t("upload.progress.step.upload")}
-                    </span>
-                    <span className={sampleStatus === "analyzing" ? "is-active" : ""}>
-                      {t("upload.progress.step.analyze")}
-                    </span>
-                    <span>{t("upload.progress.step.finish")}</span>
-                  </div>
-                  <div className="upload-progress-file">
-                    <span>{t("upload.progress.file")}</span>
-                    <strong data-testid="upload-progress-file">{progressFileName}</strong>
-                  </div>
-                </div>
+                <span className="upload-processing-caption">
+                  {sampleStatus === "uploading"
+                    ? t("upload.processing.upload.caption")
+                    : t("upload.processing.analyze.caption")}
+                </span>
               </div>
             )}
 

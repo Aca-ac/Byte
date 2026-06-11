@@ -81,7 +81,7 @@ export function BriefPage() {
                   <Sparkles size={12} />
                   {t("brief.field.title")}
                 </label>
-                <input id="brief-title" className="brief-input"
+                <textarea id="brief-title" className="brief-input" rows={2}
                   value={brief.title}
                   onChange={(e) => updateBrief({ title: e.target.value })}
                   placeholder={t("brief.field.title.placeholder")} />
@@ -91,7 +91,7 @@ export function BriefPage() {
                   <Users size={12} />
                   {t("brief.field.audience")}
                 </label>
-                <input id="brief-audience" className="brief-input"
+                <textarea id="brief-audience" className="brief-input" rows={2}
                   value={brief.audience}
                   onChange={(e) => updateBrief({ audience: e.target.value })}
                   placeholder={t("brief.field.audience.placeholder")} />
@@ -101,7 +101,7 @@ export function BriefPage() {
                   <Flag size={12} />
                   {t("brief.field.goal")}
                 </label>
-                <input id="brief-goal" className="brief-input"
+                <textarea id="brief-goal" className="brief-input" rows={2}
                   value={brief.goal}
                   onChange={(e) => updateBrief({ goal: e.target.value })}
                   placeholder={t("brief.field.goal.placeholder")} />
@@ -111,7 +111,7 @@ export function BriefPage() {
                   <Target size={12} />
                   {t("brief.field.keyMessage")}
                 </label>
-                <input id="brief-keymessage" className="brief-input"
+                <textarea id="brief-keymessage" className="brief-input" rows={2}
                   value={brief.keyMessage}
                   onChange={(e) => updateBrief({ keyMessage: e.target.value })}
                   placeholder={t("brief.field.keyMessage.placeholder")} />
@@ -121,7 +121,7 @@ export function BriefPage() {
                   <FileText size={12} />
                   {t("brief.field.cta")}
                 </label>
-                <input id="brief-cta" className="brief-input"
+                <textarea id="brief-cta" className="brief-input" rows={2}
                   value={brief.sourceText}
                   onChange={(e) => updateBrief({ sourceText: e.target.value })}
                   placeholder={t("brief.field.cta.placeholder")} />
