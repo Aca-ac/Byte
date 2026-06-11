@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { ZodError } from "zod";
 import { TemplateIdSchema, ViralStructureSchema } from "@bod/shared";
 import type { ViralStructure } from "@bod/shared";
 import { analyzeVideo } from "../analysis";
@@ -76,6 +77,39 @@ function mockFallbackReason(uploadedFileName?: string): string {
   return "AI 分析失败，已回退示例模板";
 }
 
+function messageFromError(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
+function truncateReason(message: string): string {
+  const normalized = message.replace(/\s+/g, " ").trim();
+  return normalized.length > 220
+    ? `${normalized.slice(0, 217)}...`
+    : normalized;
+}
+
+function summarizeMiMoFailure(error: unknown): string {
+  const message = messageFromError(error, "MiMo analysis failed");
+  if (/Multimodal data is corrupted|cannot be processed/i.test(message)) {
+    return "MiMo could not process the uploaded video. Try re-encoding it as MP4/H.264, or configure PUBLIC_BASE_URL so MiMo can fetch the original media URL.";
+  }
+  if (/MiMo request failed:\s*400/i.test(message)) {
+    return "MiMo rejected the uploaded video request. Check the video format, public media URL, and model input limits.";
+  }
+  return truncateReason(message);
+}
+
+function summarizeTextAnalysisFailure(error: unknown): string {
+  if (error instanceof ZodError) {
+    return "backup text analysis returned invalid structure JSON";
+  }
+  const message = messageFromError(error, "backup text analysis failed");
+  if (/invalid_type|invalid_value|Too small|Zod/i.test(message)) {
+    return "backup text analysis returned invalid structure JSON";
+  }
+  return truncateReason(message);
+}
+
 async function runTextBasedAnalysis(
   analyzeInput: AnalyzeSampleInput,
 ): Promise<{ structure: ViralStructure; source: AnalysisSource }> {
@@ -148,8 +182,7 @@ export async function runAnalyzeSampleRoute(
 
       return tagStructure(structure, "mimo");
     } catch (error) {
-      const reason =
-        error instanceof Error ? error.message : "MiMo analysis failed";
+      const reason = summarizeMiMoFailure(error);
 
       try {
         const textResult = await runTextBasedAnalysis(analyzeInput);
@@ -161,8 +194,7 @@ export async function runAnalyzeSampleRoute(
           );
         }
       } catch (textError) {
-        const textReason =
-          textError instanceof Error ? textError.message : "Text analysis failed";
+        const textReason = summarizeTextAnalysisFailure(textError);
         const fallback = await analyzeSample(createMockAiProvider(), analyzeInput);
         return tagStructure(fallback, "mock", `${reason}; ${textReason}`);
       }
@@ -187,8 +219,7 @@ export async function runAnalyzeSampleRoute(
       !isMiMoConfigured() ? "MiMo API key 未配置，已使用文本模型分析" : undefined,
     );
   } catch (error) {
-    const reason =
-      error instanceof Error ? error.message : "Video analysis failed";
+    const reason = summarizeTextAnalysisFailure(error);
     const fallback = await analyzeSample(createMockAiProvider(), analyzeInput);
     return tagStructure(fallback, "mock", reason);
   }

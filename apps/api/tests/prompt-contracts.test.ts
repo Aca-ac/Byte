@@ -21,6 +21,7 @@ import {
   buildStructureAnalysisPrompt,
   buildMaterialUnderstandingPrompt,
   buildTransferPlanningPrompt,
+  buildOpenAiAnalyzePrompt,
 } from "../src/prompts";
 import { createMockMiMoProvider } from "../src/providers/mockMimoProvider";
 import { createMockDeepSeekProvider } from "../src/providers/mockDeepseekProvider";
@@ -127,6 +128,19 @@ describe("Prompt Registry — template builders", () => {
     expect(prompt.length).toBeGreaterThan(50);
     expect(prompt).toContain("ViralStructure");
     expect(prompt).toContain("A test video for contract validation");
+  });
+
+  it("buildOpenAiAnalyzePrompt documents strict ViralStructure slot fields", () => {
+    const prompt = buildOpenAiAnalyzePrompt(
+      "sample.mp4",
+      demoCase.structure.templateId,
+      20,
+    );
+
+    expect(prompt).toContain("phase enum");
+    expect(prompt).toContain("targetDurationSeconds");
+    expect(prompt).toContain("requiredAssetTypes");
+    expect(prompt).toContain("pacing must be an object");
   });
 
   it("buildMaterialUnderstandingPrompt produces non-empty string", () => {

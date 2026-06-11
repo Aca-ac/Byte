@@ -327,6 +327,11 @@ const dictionary = {
     "upload.zone.cta": "选择视频文件",
     "upload.helper.analyze": "我们会分析它的开头方式、节奏、字幕包装和转化结构。",
     "upload.view.analysis": "查看解析结果",
+    "upload.progress.file": "当前文件",
+    "upload.progress.file.empty": "等待视频文件",
+    "upload.progress.step.upload": "上传",
+    "upload.progress.step.analyze": "解析",
+    "upload.progress.step.finish": "完成",
 
     // Analyze Page
     "analyze.hero.kicker": "参考视频解析",
@@ -810,6 +815,11 @@ const dictionary = {
     "upload.zone.cta": "Choose Video File",
     "upload.helper.analyze": "We'll analyze its opening, rhythm, subtitle packaging, and conversion structure.",
     "upload.view.analysis": "View Analysis",
+    "upload.progress.file": "File",
+    "upload.progress.file.empty": "Waiting for video",
+    "upload.progress.step.upload": "Upload",
+    "upload.progress.step.analyze": "Analyze",
+    "upload.progress.step.finish": "Finish",
 
     // Analyze Page
     "analyze.hero.kicker": "Reference Analysis",

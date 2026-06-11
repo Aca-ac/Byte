@@ -59,6 +59,22 @@ export interface MaterialsState {
   uploadError?: string;
 }
 
+type WorkspaceStatusKey =
+  | "status.idle"
+  | "status.generating.scene"
+  | "status.generating.timeline"
+  | "status.timeline.ready"
+  | "status.error"
+  | "sample.status.uploading"
+  | "sample.status.analyzing"
+  | "sample.status.analyzed"
+  | "sample.status.failed"
+  | "sample.status.fallback"
+  | "material.status.uploading"
+  | "material.status.uploaded"
+  | "material.status.partial"
+  | "material.status.failed";
+
 export const versionOptions = ["稳态展示版", "高节奏版", "高共鸣版"] as const;
 export type VersionLabel = (typeof versionOptions)[number];
 export const versionOptionLabelKeys: Record<
@@ -82,6 +98,8 @@ interface WorkspaceContextValue {
   // upload states
   sampleStatus: SampleStatus;
   sampleError: string | null;
+  sampleProgress: number;
+  currentSampleName: string | null;
   materialsState: MaterialsState;
 
   // derived data
@@ -128,7 +146,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [storyboardDraft, setStoryboardDraft] = useState<StoryboardDraft | null>(null);
   const [materialDiagnosis, setMaterialDiagnosis] = useState<MaterialDiagnosis | null>(null);
   const [executablePlan, setExecutablePlan] = useState<ExecutablePlan | null>(null);
-  const [status, setStatus] = useState(t("status.idle"));
+  const [statusKey, setStatusKey] =
+    useState<WorkspaceStatusKey>("status.idle");
 
   const [activeStructure, setActiveStructure] =
     useState<ViralStructure | null>(null);
@@ -138,6 +157,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // Upload state tracking
   const [sampleStatus, setSampleStatus] = useState<SampleStatus>("idle");
   const [sampleError, setSampleError] = useState<string | null>(null);
+  const [sampleProgress, setSampleProgress] = useState(0);
+  const [currentSampleName, setCurrentSampleName] = useState<string | null>(null);
   const [materialsState, setMaterialsState] = useState<MaterialsState>({
     status: "idle",
     errors: [],
@@ -161,6 +182,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const displayStructure = activeStructure ?? activeDemo.structure;
   const displayMaterials = activeMaterials ?? activeDemo.materials;
   const activeTimeline = generatedTimeline ?? activeDemo.timeline;
+  const status = t(statusKey);
   const gapScenes = useMemo(
     () => getGapScenes(activeTimeline),
     [activeTimeline],
@@ -189,6 +211,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setSelectedSceneId(null);
     setSampleStatus("idle");
     setSampleError(null);
+    setSampleProgress(0);
+    setCurrentSampleName(null);
     setMaterialsState({ status: "idle", errors: [] });
     setUsedDemoFallback(false);
   }
@@ -206,7 +230,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } else {
       setUserBrief((prev) => ({ ...prev, templateId: id }));
     }
-    setStatus(t("status.idle"));
+    setStatusKey("status.idle");
   }
 
   useEffect(() => {
@@ -221,6 +245,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setExecutablePlan(activeProject.executablePlan ?? null);
     setSelectedSceneId(null);
     setSampleError(null);
+    setSampleProgress(activeProject.structure ? 100 : 0);
+    setCurrentSampleName(activeProject.referenceVideo?.fileName ?? null);
 
     if (activeProject.brief) {
       setUserBrief(activeProject.brief);
@@ -235,12 +261,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       status: activeProject.materials.length > 0 ? "uploaded" : "idle",
       errors: [],
     });
-    setStatus(
-      activeProject.structure
-        ? t("sample.status.analyzed")
-        : t("status.idle"),
+    setStatusKey(
+      activeProject.structure ? "sample.status.analyzed" : "status.idle",
     );
-  }, [activeProject?.id, activeProject?.updatedAt, activeProject, t]);
+  }, [activeProject?.id, activeProject?.updatedAt, activeProject]);
 
   async function handleGenerate() {
     const generateInput = {
@@ -251,7 +275,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     };
 
     try {
-      setStatus(t("status.generating.scene"));
+      setStatusKey("status.generating.scene");
       const storyboard = await createStoryboardDraft({
         structure: generateInput.structure,
         brief: generateInput.brief,
@@ -267,7 +291,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       });
       setMaterialDiagnosis(diagnosis);
 
-      setStatus(t("status.generating.timeline"));
+      setStatusKey("status.generating.timeline");
       const plan = await createExecutablePlan({
         storyboard,
         diagnosis,
@@ -278,7 +302,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setExecutablePlan(plan);
       setGeneratedTimeline(plan.timeline);
       setUsedDemoFallback(false);
-      setStatus(t("status.timeline.ready"));
+      setStatusKey("status.timeline.ready");
       return;
     } catch {
       setStoryboardDraft(null);
@@ -289,15 +313,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     try {
       let streamSucceeded = false;
       await generateTimelineStream(generateInput, {
-        onGapReport: () => setStatus(t("status.generating.scene")),
-        onScene: () => setStatus(t("status.generating.scene")),
+        onGapReport: () => setStatusKey("status.generating.scene"),
+        onScene: () => setStatusKey("status.generating.scene"),
         onTimeline: (timeline) => {
           setGeneratedTimeline(timeline);
           streamSucceeded = true;
         },
         onDone: () => {
           if (streamSucceeded) {
-            setStatus(t("status.timeline.ready"));
+            setStatusKey("status.timeline.ready");
           }
         },
         onError: () => {
@@ -310,10 +334,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
 
     try {
-      setStatus(t("status.generating.timeline"));
+      setStatusKey("status.generating.timeline");
       const response = await generateTimeline(generateInput);
       setGeneratedTimeline(response.timeline);
-      setStatus(t("status.timeline.ready"));
+      setStatusKey("status.timeline.ready");
       return;
     } catch {
       // Both failed, fall through to demo
@@ -321,13 +345,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
     setGeneratedTimeline(activeDemo.timeline);
     setUsedDemoFallback(true);
-    setStatus(t("status.timeline.ready"));
+    setStatusKey("status.timeline.ready");
   }
 
   async function handleSampleUpload(file: File) {
     setSampleStatus("uploading");
     setSampleError(null);
-    setStatus(t("sample.status.uploading"));
+    setSampleProgress(20);
+    setCurrentSampleName(file.name);
+    setStatusKey("sample.status.uploading");
 
     let uploadResult;
     try {
@@ -335,13 +361,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       const uploadErr = err as UploadError;
       setSampleStatus("failed");
+      setSampleProgress(100);
       setSampleError(uploadErr.details ?? uploadErr.message);
-      setStatus(t("sample.status.failed"));
+      setStatusKey("sample.status.failed");
       return;
     }
 
     setSampleStatus("analyzing");
-    setStatus(t("sample.status.analyzing"));
+    setSampleProgress(70);
+    setStatusKey("sample.status.analyzing");
 
     try {
       const structure = await analyzeSample({
@@ -355,26 +383,29 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setSampleStatus("fallback-demo");
         setUsedDemoFallback(true);
         setSampleError(structure.fallbackReason ?? null);
-        setStatus(t("sample.status.fallback"));
+        setSampleProgress(100);
+        setStatusKey("sample.status.fallback");
       } else {
         setSampleStatus("analyzed");
         setUsedDemoFallback(false);
         setSampleError(null);
-        setStatus(t("sample.status.analyzed"));
+        setSampleProgress(100);
+        setStatusKey("sample.status.analyzed");
       }
     } catch (err) {
       setActiveStructure(null);
       setSampleStatus("failed");
+      setSampleProgress(100);
       setSampleError(
         err instanceof Error ? err.message : t("sample.status.failed"),
       );
-      setStatus(t("sample.status.failed"));
+      setStatusKey("sample.status.failed");
     }
   }
 
   async function handleMaterialUpload(files: File[]) {
     setMaterialsState({ status: "uploading", errors: [] });
-    setStatus(t("material.status.uploading"));
+    setStatusKey("material.status.uploading");
 
     let result;
     try {
@@ -386,7 +417,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         errors: [],
         uploadError: uploadErr.details ?? uploadErr.message,
       });
-      setStatus(t("material.status.failed"));
+      setStatusKey("material.status.failed");
       return;
     }
 
@@ -403,21 +434,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (result.assets.length > 0 && batchErrors.length > 0) {
       // Partial success
       setMaterialsState({ status: "partial-failed", errors: batchErrors });
-      setStatus(t("material.status.partial"));
+      setStatusKey("material.status.partial");
     } else if (batchErrors.length > 0 && result.assets.length === 0) {
       // All failed
       setMaterialsState({ status: "failed", errors: batchErrors });
-      setStatus(t("material.status.failed"));
+      setStatusKey("material.status.failed");
     } else {
       // All succeeded
       setMaterialsState({ status: "uploaded", errors: [] });
-      setStatus(t("material.status.uploaded"));
+      setStatusKey("material.status.uploaded");
     }
   }
 
   async function handleAdjust(adjustments: Adjustments) {
     setIsAdjusting(true);
-    setStatus(t("status.generating.timeline"));
+    setStatusKey("status.generating.timeline");
     try {
       const result = await adjustTimeline({
         structure: displayStructure,
@@ -427,9 +458,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         adjustments,
       });
       setGeneratedTimeline(result.timeline);
-      setStatus(t("status.timeline.ready"));
+      setStatusKey("status.timeline.ready");
     } catch {
-      setStatus(t("status.error"));
+      setStatusKey("status.error");
     } finally {
       setIsAdjusting(false);
     }
@@ -454,7 +485,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   async function regenerateScene(sceneId: string) {
     setRegeneratingSceneId(sceneId);
-    setStatus(t("status.generating.scene"));
+    setStatusKey("status.generating.scene");
     if (executablePlan) {
       try {
         const nextPlan = await regenerateCreativeScene({
@@ -463,7 +494,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         });
         setExecutablePlan(nextPlan);
         setGeneratedTimeline(nextPlan.timeline);
-        setStatus(t("status.timeline.ready"));
+        setStatusKey("status.timeline.ready");
         return;
       } catch {
         // Fall back to the legacy adjustment endpoint below.
@@ -493,9 +524,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           packaging: regenerated.packaging,
         });
       }
-      setStatus(t("status.timeline.ready"));
+      setStatusKey("status.timeline.ready");
     } catch {
-      setStatus(t("status.error"));
+      setStatusKey("status.error");
     } finally {
       setRegeneratingSceneId(null);
     }
@@ -510,6 +541,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     selectedSceneId,
     sampleStatus,
     sampleError,
+    sampleProgress,
+    currentSampleName,
     materialsState,
     brief: userBrief,
     displayStructure,

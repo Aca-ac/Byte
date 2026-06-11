@@ -1648,6 +1648,89 @@ body { overflow: hidden; }
   50% { opacity: 0.5; }
 }
 
+.upload-progress-card {
+  width: min(360px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 12px 32px -24px rgba(15, 23, 42, 0.45);
+}
+.upload-progress-topline,
+.upload-progress-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.upload-progress-stage {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.upload-progress-percent {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--brand-blue);
+}
+.upload-progress-track {
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: rgba(31, 122, 224, 0.12);
+}
+.upload-progress-fill {
+  height: 100%;
+  min-width: 8px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--brand-blue), var(--brand-green));
+  transition: width 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.upload-progress-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.upload-progress-steps span {
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.upload-progress-steps span.is-active {
+  background: rgba(31, 122, 224, 0.12);
+  color: var(--brand-blue);
+}
+.upload-progress-steps span.is-done {
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--success-color);
+}
+.upload-progress-file {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+.upload-progress-file strong {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ── Zone content: Success ──────────────────────────────── */
 .upload-zone-content--success { animation: success-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
 @keyframes success-pop {

@@ -294,3 +294,13 @@
 - Added Seedance Admin UI controls for `cameraFixed` and `watermark`, plus Public Base URL save UI and tests.
 - Added regression coverage for Public Base URL persistence, upload media URL resolution, admin config API, Admin UI save behavior, and relative `/media` image-to-video inputs.
 - Tightened the Seedance contract for `doubao-seedance-1-5-pro-251215`: text plus optional image input only, 4-12 second segments, and 24fps output/fallback rendering.
+
+## 2026-06-11 (upload analysis progress and MiMo fallback hardening)
+
+- Fixed upload/analysis progress loss when switching Chinese/English by storing workspace status as stable translation keys and removing locale changes from the project hydration effect.
+- Added explicit reference-video progress state (`sampleProgress`, `currentSampleName`) and a staged upload/analyze progress card on the project upload page.
+- Kept the busy upload/analyze state visible across locale toggles and added regression coverage for the project upload flow.
+- Sanitized MiMo/text-analysis fallback reasons so UI no longer displays raw 400 response JSON or full Zod issue arrays.
+- Strengthened the text fallback analysis prompt with the exact `ViralStructure` slot fields, phase enum, pacing object, style object, and explainability array requirements.
+- Added API and prompt contract tests for readable fallback reasons and strict analyze prompt requirements.
+- Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.

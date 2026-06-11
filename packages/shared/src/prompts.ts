@@ -447,7 +447,14 @@ export function buildOpenAiAnalyzePrompt(
   }
 
   lines.push(
-    "Required fields: id, title, templateId, sourceVideoName, sampleSummary, durationSeconds, slots, pacing, style, explainabilityNotes.",
+    "Return strict JSON matching ViralStructureSchema.",
+    "Top-level required fields: id, title, templateId, sourceVideoName, sampleSummary, durationSeconds, slots, pacing, style, explainabilityNotes.",
+    "Each slots[] item must include: id, phase, role, beat, targetDurationSeconds, visualNeed, requiredAssetTypes, packaging, confidence.",
+    "phase enum: hook | setup | development | proof | transition | cta. Do not use opening/body/ending or Chinese phase labels.",
+    "requiredAssetTypes must be an array using only: video | image | text | audio.",
+    "pacing must be an object: { averageShotSeconds: number, rhythmCurve: [{ atSecond, intensity, note }] }.",
+    "style must be an object: { toneKeywords: string[], subtitleDensity: low|medium|high, packagingTags: string[] }.",
+    "explainabilityNotes must be a string array.",
   );
 
   return lines.join("\n");

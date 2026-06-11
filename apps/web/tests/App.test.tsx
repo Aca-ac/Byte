@@ -318,6 +318,138 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
     });
   });
 
+  it("keeps upload analysis progress visible when switching language", async () => {
+    window.localStorage.setItem("bod-locale", "en");
+    vi.mocked(fetchUserProjects).mockResolvedValue({
+      username: "FlowUser",
+      projects: [],
+    });
+    vi.mocked(saveUserProject).mockImplementation(async (username, project) => ({
+      username,
+      project,
+    }));
+
+    vi.mocked(uploadFile).mockResolvedValue({
+      id: "asset-project-sample",
+      type: "video",
+      label: "project-sample.mp4",
+      description: "project sample video",
+      tags: ["video"],
+      usableForSlotIds: [],
+      strength: 0.5,
+      storedAs: "uuid-project-sample.mp4",
+      sizeBytes: 1024,
+      mimeType: "video/mp4",
+      publicUrl: "/media/uuid-project-sample.mp4",
+      analysisStatus: "pending" as const,
+    });
+
+    let resolveAnalyze!: (value: typeof analyzedStructure) => void;
+    vi.mocked(analyzeSample).mockReturnValue(
+      new Promise((resolve) => {
+        resolveAnalyze = resolve;
+      }),
+    );
+
+    const user = userEvent.setup();
+    renderApp("/projects");
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: /Enter Workbench/ }),
+      ).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByTestId("project-identity-input"), "FlowUser");
+    await user.click(screen.getByRole("button", { name: /Enter Workbench/ }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("projects-empty")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Start Creating/ }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("upload-zone")).toBeInTheDocument();
+    });
+
+    const file = new File(["video"], "project-sample.mp4", { type: "video/mp4" });
+    await user.upload(screen.getByTestId("upload-input") as HTMLInputElement, file);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("upload-zone")).toHaveClass("is-processing");
+      expect(screen.getByTestId("upload-progress-card")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: /Toggle language/ }));
+
+    expect(screen.getByTestId("upload-zone")).toHaveClass("is-processing");
+    expect(screen.getByTestId("upload-progress-card")).toBeInTheDocument();
+
+    resolveAnalyze(analyzedStructure);
+  });
+
+  it("shows staged upload and analysis progress for the reference video", async () => {
+    window.localStorage.setItem("bod-locale", "en");
+    vi.mocked(fetchUserProjects).mockResolvedValue({
+      username: "FlowUser",
+      projects: [],
+    });
+
+    vi.mocked(uploadFile).mockResolvedValue({
+      id: "asset-project-sample",
+      type: "video",
+      label: "project-sample.mp4",
+      description: "project sample video",
+      tags: ["video"],
+      usableForSlotIds: [],
+      strength: 0.5,
+      storedAs: "uuid-project-sample.mp4",
+      sizeBytes: 1024,
+      mimeType: "video/mp4",
+      publicUrl: "/media/uuid-project-sample.mp4",
+      analysisStatus: "pending" as const,
+    });
+    vi.mocked(analyzeSample).mockReturnValue(new Promise(() => {}));
+
+    const user = userEvent.setup();
+    renderApp("/projects");
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: /Enter Workbench/ }),
+      ).toBeInTheDocument();
+    });
+    await user.type(screen.getByTestId("project-identity-input"), "FlowUser");
+    await user.click(screen.getByRole("button", { name: /Enter Workbench/ }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("projects-empty")).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: /Start Creating/ }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("upload-input")).toBeInTheDocument();
+    });
+
+    const file = new File(["video"], "project-sample.mp4", { type: "video/mp4" });
+    await user.upload(screen.getByTestId("upload-input") as HTMLInputElement, file);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("upload-progress-card")).toBeInTheDocument();
+      expect(screen.getByTestId("upload-progress-bar")).toHaveAttribute(
+        "aria-valuenow",
+        "70",
+      );
+      expect(screen.getByTestId("upload-progress-stage")).toHaveTextContent(
+        /Analyzing video structure/,
+      );
+      expect(screen.getByTestId("upload-progress-file")).toHaveTextContent(
+        /project-sample\.mp4/,
+      );
+    });
+  });
+
   it("hydrates reference analysis from a saved project structure", async () => {
     window.localStorage.setItem("bod-username", "FlowUser");
     vi.mocked(fetchUserProjects).mockResolvedValue({
