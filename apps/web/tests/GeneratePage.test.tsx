@@ -47,6 +47,7 @@ vi.mock("../src/contexts/WorkspaceContext", () => ({
   useWorkspace: () => ({
     status: "ready",
     activeTimeline,
+    displayMaterials: [],
   }),
 }));
 
@@ -100,6 +101,21 @@ function jobStatus(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  activeTimeline.totalDurationSeconds = 5;
+  activeTimeline.scenes = [
+    {
+      id: "scene-1",
+      startSeconds: 0,
+      durationSeconds: 5,
+      title: "Opening",
+      script: "Show the storefront and product in one clean opening shot.",
+      visualDirection: "Bright storefront, stable camera, product centered.",
+      sourceSlotIds: ["slot-1"],
+      materialAssetIds: [],
+      packaging: ["large subtitle"],
+      gapHandledBy: "aigc",
+    },
+  ];
 });
 
 describe("GeneratePage video jobs", () => {
@@ -184,5 +200,49 @@ describe("GeneratePage video jobs", () => {
       "project-1",
       "failed",
     );
+  });
+
+  it("clamps short scenes to Seedance minimum duration", async () => {
+    activeTimeline.scenes[0].durationSeconds = 2;
+    activeTimeline.totalDurationSeconds = 2;
+    mocks.createVideoJob.mockResolvedValue({
+      jobId: "job-1",
+      status: "queued",
+      createdAt: "2026-06-09T00:00:00.000Z",
+    });
+    mocks.fetchVideoJob.mockResolvedValue(jobStatus({}));
+
+    const user = userEvent.setup();
+    renderGeneratePage();
+
+    await user.click(screen.getByTestId("generate-start"));
+
+    await waitFor(() => {
+      expect(mocks.createVideoJob).toHaveBeenCalledWith(
+        expect.objectContaining({ durationSeconds: 4 }),
+      );
+    });
+  });
+
+  it("clamps long scenes to Seedance maximum duration", async () => {
+    activeTimeline.scenes[0].durationSeconds = 20;
+    activeTimeline.totalDurationSeconds = 20;
+    mocks.createVideoJob.mockResolvedValue({
+      jobId: "job-1",
+      status: "queued",
+      createdAt: "2026-06-09T00:00:00.000Z",
+    });
+    mocks.fetchVideoJob.mockResolvedValue(jobStatus({}));
+
+    const user = userEvent.setup();
+    renderGeneratePage();
+
+    await user.click(screen.getByTestId("generate-start"));
+
+    await waitFor(() => {
+      expect(mocks.createVideoJob).toHaveBeenCalledWith(
+        expect.objectContaining({ durationSeconds: 12 }),
+      );
+    });
   });
 });

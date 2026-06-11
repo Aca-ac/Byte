@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   flushRuntimeConfigStore,
   getDeepSeekConfig,
+  getPublicBaseUrl,
   initRuntimeConfigStore,
   resetRuntimeConfig,
   resetRuntimeConfigMemory,
   setDeepSeekConfig,
+  setPublicBaseUrl,
 } from "../src/config/runtimeConfigStore";
 
 describe("runtimeConfigStore partial updates", () => {
@@ -25,6 +27,7 @@ describe("runtimeConfigStore partial updates", () => {
     await flushRuntimeConfigStore();
     if (dataDir) rmSync(dataDir, { recursive: true, force: true });
     delete process.env.RUNTIME_CONFIG_DATA_DIR;
+    delete process.env.PUBLIC_BASE_URL;
   });
 
   it("preserves apiKey when updating other fields without a new key", () => {
@@ -79,5 +82,21 @@ describe("runtimeConfigStore partial updates", () => {
 
     expect(getDeepSeekConfig().apiKey).toBe("sk-persisted-key-12345678");
     expect(getDeepSeekConfig().model).toBe("deepseek-chat");
+  });
+
+  it("persists public base URL and strips trailing slash", async () => {
+    setPublicBaseUrl({ publicBaseUrl: "https://vincentt.xyz/" });
+    expect(getPublicBaseUrl()).toBe("https://vincentt.xyz");
+
+    await flushRuntimeConfigStore();
+    resetRuntimeConfigMemory();
+    await initRuntimeConfigStore();
+
+    expect(getPublicBaseUrl()).toBe("https://vincentt.xyz");
+  });
+
+  it("falls back to env when admin public base URL is not set", () => {
+    process.env.PUBLIC_BASE_URL = "https://env.example.com/";
+    expect(getPublicBaseUrl()).toBe("https://env.example.com");
   });
 });

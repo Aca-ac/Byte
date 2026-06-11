@@ -55,10 +55,36 @@ RENDER_OUTPUT_DIR=./renders
 
 Do not commit `.env`, API keys, uploads, renders, or logs.
 
-Admin AI settings (MiMo / DeepSeek / Seedance keys, base URLs, models) are persisted
-under `data/config/runtime-ai-config.json` by default. The `data/` directory is
-gitignored, so CD deploys that run `git reset --hard` keep this file on disk.
-Override the location with `RUNTIME_CONFIG_DATA_DIR` if needed.
+Admin AI settings (MiMo / DeepSeek / Seedance keys, base URLs, models, and
+`PUBLIC_BASE_URL`) are persisted under `data/config/runtime-ai-config.json` by
+default. The `data/` directory is gitignored, so CD deploys that run
+`git reset --hard` keep this file on disk. Override the location with
+`RUNTIME_CONFIG_DATA_DIR` if needed.
+
+### Real AI pipeline (recommended production values)
+
+Configure via Admin UI (persisted under `data/config/`) or server `.env`:
+
+| Step | Provider | Admin / env |
+|------|----------|-------------|
+| Video understanding | MiMo | `MIMO_BASE_URL=https://api.xiaomimimo.com/v1`, `MIMO_MODEL=mimo-v2.5`, `MIMO_API_KEY` |
+| Planning / creative | DeepSeek | `DEEPSEEK_BASE_URL=https://api.deepseek.com/v1`, `DEEPSEEK_MODEL=deepseek-chat`, `DEEPSEEK_API_KEY` |
+| Video generation | Ark Seedance | `SEEDANCE_BASE_URL=https://ark.cn-beijing.volces.com/api/v3`, `SEEDANCE_MODEL=doubao-seedance-1-5-pro-251215`, `SEEDANCE_API_KEY` or `ARK_API_KEY` |
+
+Also set:
+
+```bash
+PUBLIC_BASE_URL=https://vincentt.xyz
+```
+
+`PUBLIC_BASE_URL` lets MiMo fetch uploaded videos by URL and exposes `/media/*` for Seedance image-to-video reference images.
+
+Seedance generation uses `doubao-seedance-1-5-pro-251215` through Ark task APIs.
+This project only sends text plus an optional image URL to Seedance. Segment
+duration is constrained to 4-12 seconds, and generated output is treated as
+24fps MP4.
+
+After deploy, verify `GET http://127.0.0.1:8787/health` returns `"configured": { "mimo": true, "deepseek": true, "seedance": true }`.
 
 ## GitHub Actions CD
 

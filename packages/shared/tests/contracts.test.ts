@@ -583,10 +583,20 @@ describe("Sprint 2 schemas — video generation job", () => {
     const input = {
       sceneId: "scene-1",
       prompt: "学校旁边这条夜市，最像放学后的家。",
-      durationSeconds: 3,
+      durationSeconds: 4,
       ratio: "16:9",
     };
     expect(() => SeedanceGenerationInputSchema.parse(input)).not.toThrow();
+  });
+
+  it("rejects SeedanceGenerationInput under the model duration limit", () => {
+    const input = {
+      sceneId: "scene-too-short",
+      prompt: "test prompt for a segment that is too short",
+      durationSeconds: 3,
+      ratio: "16:9",
+    };
+    expect(() => SeedanceGenerationInputSchema.parse(input)).toThrow();
   });
 
   it("rejects SeedanceGenerationInput over the per-segment duration limit", () => {

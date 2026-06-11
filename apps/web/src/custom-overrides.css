@@ -1321,6 +1321,18 @@ body { overflow: hidden; }
 .admin-field { display: flex; flex-direction: column; gap: 4px; }
 .admin-field label { font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.4px; }
 .admin-field-hint { font-size: 10px; color: var(--text-tertiary); }
+.admin-checkbox-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.admin-checkbox-field input {
+  width: 16px;
+  height: 16px;
+}
 
 .admin-key-masked {
   display: inline-block; font-size: 11px; font-family: var(--font-mono);

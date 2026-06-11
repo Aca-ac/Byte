@@ -142,6 +142,28 @@ describe("Video Generation API — mock Seedance behavior", () => {
       expect(res.json()).toMatchObject(errorShape("ZOD_VALIDATION_ERROR"));
     });
 
+    it("rejects durationSeconds below Seedance minimum", async () => {
+      const res = await app.inject({
+        method: "POST",
+        url: "/api/video/generate",
+        payload: buildPayload({ durationSeconds: 3 }),
+      });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject(errorShape("ZOD_VALIDATION_ERROR"));
+    });
+
+    it("rejects durationSeconds above Seedance maximum", async () => {
+      const res = await app.inject({
+        method: "POST",
+        url: "/api/video/generate",
+        payload: buildPayload({ durationSeconds: 13 }),
+      });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject(errorShape("ZOD_VALIDATION_ERROR"));
+    });
+
     it("rejects empty prompt", async () => {
       const res = await app.inject({
         method: "POST",
@@ -168,6 +190,52 @@ describe("Video Generation API — mock Seedance behavior", () => {
       const body = res.json();
       expect(body.jobId).toMatch(/^job-/);
       expect(body.status).toBe("queued");
+    });
+
+    it("forwards uploaded media image URLs as absolute URLs when PUBLIC_BASE_URL is configured", async () => {
+      const calls: SeedanceGenerationInput[] = [];
+      const now = new Date().toISOString();
+      const captureSeedance: SeedanceProvider = {
+        name: "capture-seedance",
+        async createTask(input: SeedanceGenerationInput): Promise<SeedanceTaskStatus> {
+          calls.push(input);
+          return {
+            taskId: "seedance-capture-task",
+            status: "queued",
+            createdAt: now,
+            updatedAt: now,
+          };
+        },
+        async pollTask(_taskId: string): Promise<SeedanceTaskStatus> {
+          return {
+            taskId: "seedance-capture-task",
+            status: "queued",
+            createdAt: now,
+            updatedAt: now,
+          };
+        },
+      };
+      const imagePath = "/media/00000000-0000-0000-0000-000000000001.jpg";
+      process.env.PUBLIC_BASE_URL = "https://public.example.com";
+      const imageApp = createApp({ seedanceProvider: captureSeedance });
+
+      try {
+        await imageApp.ready();
+        const res = await imageApp.inject({
+          method: "POST",
+          url: "/api/video/generate",
+          payload: buildPayload({ imageUrl: imagePath }),
+        });
+
+        expect(res.statusCode).toBe(200);
+        expect(calls[0]?.imageUrl).toBe(
+          "https://public.example.com/media/00000000-0000-0000-0000-000000000001.jpg",
+        );
+      } finally {
+        delete process.env.PUBLIC_BASE_URL;
+        resetVideoJobStore();
+        await imageApp.close();
+      }
     });
   });
 
@@ -547,6 +615,9 @@ describe("Video Generation API — Seedance failure fallback", () => {
   });
 
   it("falls back to Remotion when Seedance fails", async () => {
+    const renderer = await import("@bod/renderer");
+    vi.mocked(renderer.renderTimeline).mockClear();
+
     const res = await fallbackApp.inject({
       method: "POST",
       url: "/api/video/generate",
@@ -567,6 +638,9 @@ describe("Video Generation API — Seedance failure fallback", () => {
       url: `/api/video/jobs/${body.jobId}`,
     });
     expect(pollRes.statusCode).toBe(200);
+    expect(renderer.renderTimeline).toHaveBeenCalledWith(
+      expect.objectContaining({ fps: 24 }),
+    );
   });
 
   it("returns job status with fallbackUsed flag for Remotion fallback", async () => {

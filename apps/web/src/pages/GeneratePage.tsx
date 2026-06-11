@@ -5,6 +5,7 @@ import {
   Download, ArrowRight, RefreshCw, ArrowLeft, Film,
 } from "lucide-react";
 import type {
+  MaterialAsset,
   ProjectVideoJobSummary,
   TimelineScene,
   VideoJobStatusResponse,
@@ -39,6 +40,23 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function resolveSceneImageUrl(
+  scene: TimelineScene,
+  materials: MaterialAsset[],
+): string | undefined {
+  for (const assetId of scene.materialAssetIds) {
+    const asset = materials.find((item) => item.id === assetId);
+    if (asset?.type !== "image") continue;
+    const candidate =
+      asset.publicUrl ??
+      (asset as MaterialAsset & { previewUrl?: string }).previewUrl;
+    if (candidate) return candidate;
+  }
+
+  const fallbackImage = materials.find((item) => item.type === "image");
+  return fallbackImage?.publicUrl;
+}
+
 function buildPrompt(scene: TimelineScene): string {
   return [
     scene.title,
@@ -71,7 +89,7 @@ export function GeneratePage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { id: projectId } = useParams<{ id: string }>();
-  const { activeTimeline } = useWorkspace();
+  const { activeTimeline, displayMaterials } = useWorkspace();
   const {
     setActiveProjectId,
     updateProject,
@@ -129,14 +147,16 @@ export function GeneratePage() {
 
       const createdJobs: ProjectVideoJobSummary[] = [];
       for (const scene of activeTimeline.scenes) {
+        const imageUrl = resolveSceneImageUrl(scene, displayMaterials);
         const created = await createVideoJob({
           sceneId: scene.id,
           prompt: buildPrompt(scene),
           durationSeconds: Math.min(
-            15,
-            Math.max(1, Math.round(scene.durationSeconds)),
+            12,
+            Math.max(4, Math.round(scene.durationSeconds)),
           ),
           ratio: "16:9",
+          ...(imageUrl ? { imageUrl } : {}),
         });
         createdJobs.push({
           jobId: created.jobId,
@@ -179,6 +199,7 @@ export function GeneratePage() {
     }
   }, [
     activeTimeline.scenes,
+    displayMaterials,
     projectId,
     t,
     updateProject,

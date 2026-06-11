@@ -9,6 +9,7 @@ import {
   AiConfigSchema,
   DeepSeekConfigSchema,
   MiMoConfigSchema,
+  PublicBaseUrlConfigSchema,
   SeedanceConfigSchema,
 } from "@bod/shared";
 
@@ -34,6 +35,7 @@ const RuntimeConfigPersistSchema = z.object({
   mimo: MiMoConfigSchema.nullable().default(null),
   deepseek: DeepSeekConfigSchema.nullable().default(null),
   seedance: SeedanceConfigSchema.nullable().default(null),
+  publicBaseUrl: z.string().nullable().default(null),
   updatedAt: z.string(),
 });
 
@@ -48,6 +50,12 @@ function configFilePath(): string {
 
 function envFallback(key: string | undefined, defaultValue: string): string {
   return key != null && key.length > 0 ? key : defaultValue;
+}
+
+function normalizeSeedanceDuration(value: string | undefined): number {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return 5;
+  return Math.min(12, Math.max(4, Math.round(parsed)));
 }
 
 function buildEnvMiMoConfig(): MiMoConfig {
@@ -82,12 +90,17 @@ function buildEnvSeedanceConfig(): SeedanceConfig {
   return {
     baseUrl: envFallback(
       process.env.SEEDANCE_BASE_URL,
-      "https://api.volcengine.com/v1",
+      "https://ark.cn-beijing.volces.com/api/v3",
     ),
-    apiKey: process.env.SEEDANCE_API_KEY ?? "",
-    model: envFallback(process.env.SEEDANCE_MODEL, "seedance-v1"),
-    duration: Number(process.env.SEEDANCE_DURATION) || 10,
+    apiKey: process.env.SEEDANCE_API_KEY ?? process.env.ARK_API_KEY ?? "",
+    model: envFallback(
+      process.env.SEEDANCE_MODEL,
+      "doubao-seedance-1-5-pro-251215",
+    ),
+    duration: normalizeSeedanceDuration(process.env.SEEDANCE_DURATION),
     ratio: envFallback(process.env.SEEDANCE_RATIO, "16:9"),
+    cameraFixed: process.env.SEEDANCE_CAMERA_FIXED === "true",
+    watermark: process.env.SEEDANCE_WATERMARK !== "false",
     quality: (process.env.SEEDANCE_QUALITY as "low" | "medium" | "high") || "high",
   };
 }
@@ -98,12 +111,14 @@ interface ConfigStore {
   mimo: MiMoConfig | null;
   deepseek: DeepSeekConfig | null;
   seedance: SeedanceConfig | null;
+  publicBaseUrl: string | null;
 }
 
 const store: ConfigStore = {
   mimo: null,
   deepseek: null,
   seedance: null,
+  publicBaseUrl: null,
 };
 
 let initPromise: Promise<void> | null = null;
@@ -116,6 +131,7 @@ async function loadFromDisk(): Promise<void> {
     store.mimo = parsed.mimo;
     store.deepseek = parsed.deepseek;
     store.seedance = parsed.seedance;
+    store.publicBaseUrl = parsed.publicBaseUrl;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       console.error("[runtimeConfigStore] Failed to load persisted config:", error);
@@ -130,6 +146,7 @@ async function writeToDisk(): Promise<void> {
     mimo: store.mimo,
     deepseek: store.deepseek,
     seedance: store.seedance,
+    publicBaseUrl: store.publicBaseUrl,
     updatedAt: new Date().toISOString(),
   });
   const tempPath = `${path}.${process.pid}.${Date.now()}.tmp`;
@@ -175,12 +192,25 @@ export function getSeedanceConfig(): SeedanceConfig {
   return store.seedance ?? buildEnvSeedanceConfig();
 }
 
+function normalizePublicBaseUrl(url: string): string {
+  return url.trim().replace(/\/+$/, "");
+}
+
+/** 公网基础地址：Admin/磁盘 > .env */
+export function getPublicBaseUrl(): string {
+  if (store.publicBaseUrl !== null) {
+    return normalizePublicBaseUrl(store.publicBaseUrl);
+  }
+  return normalizePublicBaseUrl(process.env.PUBLIC_BASE_URL ?? "");
+}
+
 /** 获取完整 AI 配置 */
 export function getAiConfig(): AiConfig {
   return {
     mimo: getMiMoConfig(),
     deepseek: getDeepSeekConfig(),
     seedance: getSeedanceConfig(),
+    publicBaseUrl: getPublicBaseUrl(),
   };
 }
 
@@ -194,6 +224,7 @@ export function getMaskedAiConfig(): AiConfig {
       ...config.seedance,
       apiKey: maskKey(config.seedance.apiKey),
     },
+    publicBaseUrl: config.publicBaseUrl,
   };
 }
 
@@ -241,6 +272,14 @@ export function setDeepSeekConfig(input: unknown): DeepSeekConfig {
   return parsed;
 }
 
+/** 更新公网基础地址（空字符串表示清除 Admin 配置并回退 .env） */
+export function setPublicBaseUrl(input: unknown): string {
+  const parsed = PublicBaseUrlConfigSchema.parse(input);
+  store.publicBaseUrl = parsed.publicBaseUrl;
+  queuePersist();
+  return parsed.publicBaseUrl;
+}
+
 /** 更新 Seedance 配置（apiKey 可省略，保留已有 key） */
 export function setSeedanceConfig(input: unknown): SeedanceConfig {
   const partial = SeedanceConfigUpdateSchema.parse(input);
@@ -265,6 +304,7 @@ export function resetRuntimeConfigMemory(): void {
   store.mimo = null;
   store.deepseek = null;
   store.seedance = null;
+  store.publicBaseUrl = null;
   initPromise = null;
 }
 
@@ -273,6 +313,7 @@ export function resetRuntimeConfig(): void {
   store.mimo = null;
   store.deepseek = null;
   store.seedance = null;
+  store.publicBaseUrl = null;
   initPromise = null;
   persistQueue = persistQueue
     .then(async () => {
@@ -312,10 +353,12 @@ export function getProviderConfigStatus(): {
   mimo: boolean;
   deepseek: boolean;
   seedance: boolean;
+  publicBaseUrl: boolean;
 } {
   return {
     mimo: isMiMoConfigured(),
     deepseek: isDeepSeekConfigured(),
     seedance: isSeedanceConfigured(),
+    publicBaseUrl: getPublicBaseUrl().length > 0,
   };
 }

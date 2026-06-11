@@ -350,18 +350,42 @@ describe("Prompt Contracts — Seedance schemas", () => {
     const input = {
       sceneId: "scene-1-hook",
       prompt: "学校旁边这条夜市，最像放学后的家。\n\n视觉方向: 入口照片加轻微推近\n包装: 地点标题条",
-      durationSeconds: 3,
+      durationSeconds: 4,
       ratio: "16:9",
     };
 
     expect(() => SeedanceGenerationInputSchema.parse(input)).not.toThrow();
   });
 
+  it("SeedanceGenerationInputSchema accepts uploaded media URLs", () => {
+    const input = {
+      sceneId: "scene-1-hook",
+      prompt: "Generate a storefront opening shot from the uploaded image.",
+      durationSeconds: 5,
+      ratio: "16:9",
+      imageUrl: "/media/00000000-0000-0000-0000-000000000001.jpg",
+    };
+
+    expect(() => SeedanceGenerationInputSchema.parse(input)).not.toThrow();
+  });
+
+  it("SeedanceGenerationInputSchema rejects non-http image URLs", () => {
+    const input = {
+      sceneId: "scene-1-hook",
+      prompt: "Generate a storefront opening shot from an image.",
+      durationSeconds: 5,
+      ratio: "16:9",
+      imageUrl: "data:image/png;base64,AAAA",
+    };
+
+    expect(() => SeedanceGenerationInputSchema.parse(input)).toThrow();
+  });
+
   it("SeedanceGenerationInputSchema rejects empty prompt", () => {
     const input = {
       sceneId: "scene-1",
       prompt: "",
-      durationSeconds: 3,
+      durationSeconds: 4,
     };
 
     expect(() => SeedanceGenerationInputSchema.parse(input)).toThrow();
@@ -371,7 +395,27 @@ describe("Prompt Contracts — Seedance schemas", () => {
     const input = {
       sceneId: "scene-1",
       prompt: "test prompt",
-      durationSeconds: 3.5,
+      durationSeconds: 4.5,
+    };
+
+    expect(() => SeedanceGenerationInputSchema.parse(input)).toThrow();
+  });
+
+  it("SeedanceGenerationInputSchema rejects durations below 4 seconds", () => {
+    const input = {
+      sceneId: "scene-1",
+      prompt: "test prompt",
+      durationSeconds: 3,
+    };
+
+    expect(() => SeedanceGenerationInputSchema.parse(input)).toThrow();
+  });
+
+  it("SeedanceGenerationInputSchema rejects durations above 12 seconds", () => {
+    const input = {
+      sceneId: "scene-1",
+      prompt: "test prompt",
+      durationSeconds: 13,
     };
 
     expect(() => SeedanceGenerationInputSchema.parse(input)).toThrow();

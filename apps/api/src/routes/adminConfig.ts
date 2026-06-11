@@ -8,6 +8,7 @@ import {
   maskKey,
   setMiMoConfig,
   setDeepSeekConfig,
+  setPublicBaseUrl,
   setSeedanceConfig,
 } from "../config/runtimeConfigStore";
 import {
@@ -207,6 +208,20 @@ export async function adminConfigRoutes(app: FastifyInstance) {
       }
     });
 
+    // ── PUT /api/admin/config/public-base-url ───────────────────────
+
+    admin.put("/api/admin/config/public-base-url", async (request, reply) => {
+      try {
+        const publicBaseUrl = setPublicBaseUrl(request.body);
+        return { publicBaseUrl };
+      } catch (error) {
+        if (error instanceof ZodError) {
+          return reply.status(400).send(formatZodError(error));
+        }
+        throw error;
+      }
+    });
+
     // ── POST /api/admin/config/test-connection ────────────────────
     // 测试各提供者连接。使用配置的 baseUrl 发送请求，返回连接状态。
     // 错误信息安全脱敏，不暴露内部细节。
@@ -227,7 +242,7 @@ export async function adminConfigRoutes(app: FastifyInstance) {
 
       try {
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 10_000);
+        const timeout = setTimeout(() => controller.abort(), 5_000);
 
         const headers: Record<string, string> = {
           "Content-Type": "application/json",
@@ -276,34 +291,49 @@ export async function adminConfigRoutes(app: FastifyInstance) {
       const target = body?.provider ?? "all";
 
       const results: Record<string, { ok: boolean; message: string }> = {};
+      const probes: Promise<void>[] = [];
 
       if (target === "all" || target === "mimo") {
         const config = getMiMoConfig();
-        results.mimo = await testProviderConnection(
-          "MiMo",
-          config.baseUrl,
-          config.apiKey,
-          "api-key",
+        probes.push(
+          testProviderConnection(
+            "MiMo",
+            config.baseUrl,
+            config.apiKey,
+            "api-key",
+          ).then((r) => {
+            results.mimo = r;
+          }),
         );
       }
 
       if (target === "all" || target === "deepseek") {
         const config = getDeepSeekConfig();
-        results.deepseek = await testProviderConnection(
-          "DeepSeek",
-          config.baseUrl,
-          config.apiKey,
+        probes.push(
+          testProviderConnection(
+            "DeepSeek",
+            config.baseUrl,
+            config.apiKey,
+          ).then((r) => {
+            results.deepseek = r;
+          }),
         );
       }
 
       if (target === "all" || target === "seedance") {
         const config = getSeedanceConfig();
-        results.seedance = await testProviderConnection(
-          "Seedance",
-          config.baseUrl,
-          config.apiKey,
+        probes.push(
+          testProviderConnection(
+            "Seedance",
+            config.baseUrl,
+            config.apiKey,
+          ).then((r) => {
+            results.seedance = r;
+          }),
         );
       }
+
+      await Promise.all(probes);
 
       if (Object.keys(results).length === 0) {
         return reply.status(400).send({

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { Readable } from "node:stream";
 import type { FastifyInstance } from "fastify";
+import { buildPublicMediaUrl } from "../utils/mediaUrl";
 
 const UPLOAD_DIR = join(process.cwd(), "uploads");
 
@@ -29,11 +30,6 @@ function assetTypeFromMime(mime: string): "video" | "image" | "text" | "audio" {
   if (mime.startsWith("image/")) return "image";
   if (mime.startsWith("audio/")) return "audio";
   return "text";
-}
-
-function publicUrl(storedName: string): string {
-  const base = (process.env.PUBLIC_BASE_URL ?? "").replace(/\/+$/, "");
-  return `${base}/media/${storedName}`;
 }
 
 async function drain(stream: Readable): Promise<void> {
@@ -97,7 +93,7 @@ export async function uploadRoutes(app: FastifyInstance) {
       storedAs: storedName,
       sizeBytes: fileStat.size,
       mimeType: file.mimetype,
-      publicUrl: publicUrl(storedName),
+      publicUrl: buildPublicMediaUrl(storedName),
       analysisStatus: "pending",
     };
   });
@@ -145,7 +141,7 @@ export async function uploadRoutes(app: FastifyInstance) {
         storedAs: storedName,
         sizeBytes: fileStat.size,
         mimeType: part.mimetype,
-        publicUrl: publicUrl(storedName),
+        publicUrl: buildPublicMediaUrl(storedName),
         analysisStatus: "pending",
       });
     }

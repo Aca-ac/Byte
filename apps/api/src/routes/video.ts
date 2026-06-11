@@ -17,6 +17,7 @@ import {
   updateVideoJob,
   syncSeedanceStatus,
 } from "../services/videoJobStore";
+import { resolveAbsoluteMediaUrl } from "../utils/mediaUrl";
 
 // ── Video Generation Routes ──────────────────────────────────────
 // Seedance 视频生成 API 路由。
@@ -80,6 +81,7 @@ async function renderWithRemotion(
   const result = await renderTimeline({
     timeline,
     outputPath,
+    fps: 24,
     onProgress: (percent: number) => {
       remotionProgress.set(jobId, percent);
     },
@@ -97,7 +99,13 @@ async function renderWithRemotion(
  */
 async function safeSeedanceCreate(
   seedance: SeedanceProvider,
-  input: { sceneId: string; prompt: string; durationSeconds: number; ratio: string },
+  input: {
+    sceneId: string;
+    prompt: string;
+    durationSeconds: number;
+    ratio: string;
+    imageUrl?: string;
+  },
 ): Promise<{ taskId: string; initialStatus: string } | null> {
   try {
     const result = await seedance.createTask({
@@ -105,6 +113,7 @@ async function safeSeedanceCreate(
       prompt: input.prompt,
       durationSeconds: input.durationSeconds,
       ratio: input.ratio,
+      imageUrl: input.imageUrl,
     });
     return { taskId: result.taskId, initialStatus: result.status };
   } catch (error) {
@@ -151,11 +160,16 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
     const job = createVideoJob(input);
 
     // 尝试 Seedance
+    const imageUrl = input.imageUrl
+      ? resolveAbsoluteMediaUrl(input.imageUrl)
+      : undefined;
+
     const seedanceResult = await safeSeedanceCreate(getSeedanceProvider(options), {
       sceneId: input.sceneId,
       prompt: input.prompt,
       durationSeconds: input.durationSeconds,
       ratio: input.ratio,
+      imageUrl: imageUrl?.startsWith("http") ? imageUrl : undefined,
     });
 
     if (seedanceResult) {

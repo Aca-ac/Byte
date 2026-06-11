@@ -1,8 +1,12 @@
 import { getSeedanceConfig } from "../config/runtimeConfigStore";
+import type { HttpClientConfig } from "./httpClient";
 import {
-  fetchWithRetry,
-  type HttpClientConfig,
-} from "./httpClient";
+  buildArkSeedancePrompt,
+  createArkSeedanceTask,
+  queryArkSeedanceTask,
+  toSeedanceTaskStatus,
+  type ArkSeedanceContentPart,
+} from "./arkSeedanceClient";
 import type {
   SeedanceProvider,
   SeedanceGenerationInput,
@@ -10,85 +14,57 @@ import type {
 } from "./types";
 import { SeedanceTaskStatusSchema } from "./types";
 
-// ── Seedance Provider（真实 API）─────────────────────────────────
-// 调用 Volcengine Seedance API 进行 AI 视频生成。
-// 使用异步任务模式：创建任务 → 轮询状态 → 获取结果。
-// API key 从 runtimeConfigStore 读取（支持运行时动态配置）。
+// ── Seedance Provider（火山方舟 Ark 官方 API）────────────────────
+// 创建：POST /api/v3/contents/generations/tasks
+// 查询：GET  /api/v3/contents/generations/tasks/{id}
+// 文档模型：doubao-seedance-1-5-pro-251215
 
-// ── Seedance API 请求/响应类型 ──────────────────────────────────
-
-/** Seedance 创建任务的请求体 */
-interface SeedanceCreateRequest {
+function buildConfig(): {
+  http: HttpClientConfig;
   model: string;
-  prompt: string;
   duration: number;
   ratio: string;
-}
-
-/** Seedance 创建任务的响应体 */
-interface SeedanceCreateResponse {
-  id: string;
-  status: string;
-  created_at?: string;
-}
-
-/** Seedance 查询任务的响应体 */
-interface SeedanceQueryResponse {
-  id: string;
-  status: string;
-  progress?: number;
-  output?: {
-    video_url?: string;
-  };
-  error?: {
-    message?: string;
-  };
-  created_at: string;
-  updated_at?: string;
-}
-
-// ── 状态映射 ────────────────────────────────────────────────────
-
-function mapSeedanceStatus(raw: string): SeedanceTaskStatus["status"] {
-  switch (raw.toLowerCase()) {
-    case "pending":
-    case "queued":
-      return "queued";
-    case "processing":
-    case "running":
-      return "running";
-    case "completed":
-    case "succeeded":
-    case "success":
-      return "succeeded";
-    case "failed":
-    case "error":
-      return "failed";
-    default:
-      // 未知状态视为失败，避免任务永远卡在非终态
-      console.warn(`Seedance: unrecognized API status "${raw}", treating as failed`);
-      return "failed";
-  }
-}
-
-// ── 配置 ────────────────────────────────────────────────────────
-
-function buildConfig(): { http: HttpClientConfig; model: string; duration: number; ratio: string } {
+  cameraFixed: boolean;
+  watermark: boolean;
+} {
   const config = getSeedanceConfig();
   return {
     http: {
       baseUrl: config.baseUrl,
       apiKey: config.apiKey,
-      timeoutMs: 90_000,
+      timeoutMs: 120_000,
       maxRetries: 3,
     },
     model: config.model,
     duration: config.duration,
     ratio: config.ratio,
+    cameraFixed: config.cameraFixed,
+    watermark: config.watermark,
   };
 }
 
-// ── Seedance Provider 工厂 ──────────────────────────────────────
+function buildContentParts(
+  input: SeedanceGenerationInput,
+  config: ReturnType<typeof buildConfig>,
+): ArkSeedanceContentPart[] {
+  const text = buildArkSeedancePrompt(input.prompt, {
+    durationSeconds: input.durationSeconds ?? config.duration,
+    ratio: input.ratio || config.ratio,
+    cameraFixed: config.cameraFixed,
+    watermark: config.watermark,
+  });
+
+  const content: ArkSeedanceContentPart[] = [{ type: "text", text }];
+
+  if (input.imageUrl) {
+    content.push({
+      type: "image_url",
+      image_url: { url: input.imageUrl },
+    });
+  }
+
+  return content;
+}
 
 export function createSeedanceProvider(): SeedanceProvider {
   return {
@@ -97,91 +73,34 @@ export function createSeedanceProvider(): SeedanceProvider {
     async createTask(
       input: SeedanceGenerationInput,
     ): Promise<SeedanceTaskStatus> {
-      const { http, model, duration, ratio } = buildConfig();
+      const config = buildConfig();
 
-      if (!http.apiKey) {
+      if (!config.http.apiKey) {
         throw new Error(
-          "SEEDANCE_API_KEY is required for real Seedance provider. Set it in .env or via Admin API.",
+          "SEEDANCE_API_KEY (ARK API Key) is required. Set it in .env or via Admin API.",
         );
       }
 
-      const createPayload: SeedanceCreateRequest = {
-        model,
-        prompt: input.prompt,
-        duration: input.durationSeconds ?? duration,
-        ratio: input.ratio || ratio,
-      };
-
-      const response = await fetchWithRetry(
-        `${http.baseUrl.replace(/\/$/, "")}/video/generations`,
-        {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            authorization: `Bearer ${http.apiKey}`,
-          },
-          body: JSON.stringify(createPayload),
-        },
-        http,
+      const data = await createArkSeedanceTask(
+        config.http,
+        config.model,
+        buildContentParts(input, config),
       );
 
-      if (!response.ok) {
-        const body = await response.text().catch(() => "(no body)");
-        throw new Error(
-          `Seedance create task failed: ${response.status} ${body}`,
-        );
-      }
-
-      const data = (await response.json()) as SeedanceCreateResponse;
-      const now = new Date().toISOString();
-
-      return SeedanceTaskStatusSchema.parse({
-        taskId: data.id,
-        status: mapSeedanceStatus(data.status),
-        createdAt: data.created_at ?? now,
-        updatedAt: now,
-      });
+      return SeedanceTaskStatusSchema.parse(toSeedanceTaskStatus(data));
     },
 
     async pollTask(taskId: string): Promise<SeedanceTaskStatus> {
-      const { http } = buildConfig();
+      const config = buildConfig();
 
-      if (!http.apiKey) {
+      if (!config.http.apiKey) {
         throw new Error(
-          "SEEDANCE_API_KEY is required for real Seedance provider. Set it in .env or via Admin API.",
+          "SEEDANCE_API_KEY (ARK API Key) is required. Set it in .env or via Admin API.",
         );
       }
 
-      const response = await fetchWithRetry(
-        `${http.baseUrl.replace(/\/$/, "")}/video/generations/${taskId}`,
-        {
-          method: "GET",
-          headers: {
-            authorization: `Bearer ${http.apiKey}`,
-          },
-        },
-        http,
-      );
-
-      if (!response.ok) {
-        const body = await response.text().catch(() => "(no body)");
-        throw new Error(
-          `Seedance poll task failed: ${response.status} ${body}`,
-        );
-      }
-
-      const data = (await response.json()) as SeedanceQueryResponse;
-
-      const now = new Date().toISOString();
-      return SeedanceTaskStatusSchema.parse({
-        taskId: data.id,
-        status: mapSeedanceStatus(data.status),
-        progress: data.progress,
-        resultUrl: data.output?.video_url,
-        error: data.error?.message,
-        createdAt: data.created_at ?? now,
-        updatedAt: data.updated_at ?? data.created_at ?? now,
-      });
+      const data = await queryArkSeedanceTask(config.http, taskId);
+      return SeedanceTaskStatusSchema.parse(toSeedanceTaskStatus(data));
     },
   };
 }

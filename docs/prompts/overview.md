@@ -58,7 +58,7 @@ docs/prompts/
 │ Output: GapReport + GeneratedTimeline                               │
 ├─────────────────────────────────────────────────────────────────────┤
 │ Step 5: Seedance Video Generation                                   │
-│ Model: Seedance (seedance-v1)                                       │
+│ Model: doubao-seedance-1-5-pro-251215                               │
 │ Prompt: seedance-generation.md                                      │
 │ Input: GeneratedTimeline scenes                                     │
 │ Output: SeedanceTaskStatus (async job)                              │
@@ -71,7 +71,7 @@ docs/prompts/
 |-------|----------------|---------------------|
 | **MiMo (mimo-v2.5)** | Video understanding, scene extraction, timeline extraction, visual element detection | Final planning, video generation, material analysis |
 | **DeepSeek (deepseek-chat)** | Reasoning, material-to-slot mapping, transfer strategy, gap analysis, timeline planning | Video generation, video understanding |
-| **Seedance (seedance-v1)** | MP4 generation, scene rendering, visual synthesis | Reasoning, material analysis, transfer planning |
+| **Seedance (`doubao-seedance-1-5-pro-251215`)** | 4-12s MP4 generation from text plus optional image | Reasoning, material analysis, transfer planning |
 
 ## Prompt Versioning
 
@@ -82,7 +82,7 @@ sample-video-understanding:v1
 structure-analysis:v1
 material-understanding:v1
 transfer-planning:v1
-seedance-generation:v1
+seedance-generation:v2
 ```
 
 Rules:

@@ -4,7 +4,7 @@
   "input": {
     "sceneId": "scene-local-1",
     "prompt": "学校旁边这条夜市，最像放学后的家。\n\n视觉方向: 入口照片加轻微推近，叠加地点标题条。\n包装: 地点标题条, 环境声先入",
-    "durationSeconds": 3,
+    "durationSeconds": 4,
     "ratio": "16:9"
   },
   "createdAt": "2026-06-07T10:01:00Z",

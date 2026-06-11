@@ -41,6 +41,7 @@ vi.mock("../src/api/client", () => ({
   updateMiMoConfig: vi.fn(),
   updateDeepSeekConfig: vi.fn(),
   updateSeedanceConfig: vi.fn(),
+  updatePublicBaseUrl: vi.fn(),
   testConnection: vi.fn(),
   fetchAdminPrompts: vi.fn(),
   fetchAdminPrompt: vi.fn(),
@@ -62,6 +63,7 @@ import {
   activateAdminPromptVersion,
   rollbackAdminPrompt,
   updateMiMoConfig,
+  updatePublicBaseUrl,
   testConnection,
 } from "../src/api/client";
 
@@ -99,8 +101,11 @@ const mockConfig = {
     model: "seedance-v1",
     duration: 10,
     ratio: "16:9",
+    cameraFixed: false,
+    watermark: true,
     quality: "high" as const,
   },
+  publicBaseUrl: "https://vincentt.xyz",
 };
 
 const mockPromptTemplate = {
@@ -299,6 +304,27 @@ describe("Admin page — save provider config", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/配置已保存/)).toBeInTheDocument();
+    });
+  });
+
+  it("saves the public base URL separately from provider keys", async () => {
+    const mockUpdate = vi.mocked(updatePublicBaseUrl);
+    mockUpdate.mockResolvedValue({
+      publicBaseUrl: "https://cdn.example.com",
+    });
+
+    const user = await unlockAdmin();
+
+    const input = screen.getByDisplayValue("https://vincentt.xyz");
+    await user.clear(input);
+    await user.type(input, "https://cdn.example.com/");
+    await user.click(screen.getByTestId("admin-public-base-url-save"));
+
+    await waitFor(() => {
+      expect(mockUpdate).toHaveBeenCalledWith(
+        "test-admin-token",
+        "https://cdn.example.com/",
+      );
     });
   });
 });

@@ -447,6 +447,8 @@ export interface AdminSeedanceConfig {
   model: string;
   duration: number;
   ratio: string;
+  cameraFixed: boolean;
+  watermark: boolean;
   quality: "low" | "medium" | "high";
 }
 
@@ -454,6 +456,7 @@ export interface AdminAiConfig {
   mimo: AdminMiMoConfig;
   deepseek: AdminDeepSeekConfig;
   seedance: AdminSeedanceConfig;
+  publicBaseUrl: string;
 }
 
 export interface TestConnectionResult {
@@ -533,6 +536,22 @@ export async function updateDeepSeekConfig(
     method: "PUT",
     headers: adminHeaders(token),
     body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => undefined);
+    throw parseUploadError(response.status, err);
+  }
+  return response.json();
+}
+
+export async function updatePublicBaseUrl(
+  token: string,
+  publicBaseUrl: string,
+): Promise<{ publicBaseUrl: string }> {
+  const response = await fetch("/api/admin/config/public-base-url", {
+    method: "PUT",
+    headers: adminHeaders(token),
+    body: JSON.stringify({ publicBaseUrl }),
   });
   if (!response.ok) {
     const err = await response.json().catch(() => undefined);

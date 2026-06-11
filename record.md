@@ -282,3 +282,15 @@
 - Changed upload auto-advance to navigate immediately after persisting the analyzed project; the previous short timer could be canceled by project hydration.
 - Updated the mock analyzer output to surface uploaded video structural signals from ffmpeg metadata/scene/audio inputs in `sampleSummary`, rhythm, and notes while still avoiding full semantic-understanding claims.
 - Added regression coverage for corrupted store recovery, concurrent project writes, saved structure hydration, and mock analyzer structural-signal output.
+
+## 2026-06-11 (PR #79 Seedance Ark API CI and i2v follow-up)
+
+- Investigated PR #79 CI failure: web typecheck failed because `AdminPage` read `seedance.cameraFixed` and `seedance.watermark` while the web-local `AdminSeedanceConfig` type did not include those fields.
+- Kept the Ark Seedance provider on the official `POST /api/v3/contents/generations/tasks` path for `doubao-seedance-1-5-pro-251215`, with CLI-style prompt flags and optional `image_url` content for image-to-video.
+- Added an Ark client regression test that verifies the request body shape is `{ model, content: [{ type: "text" }, { type: "image_url" }] }`.
+- Added Admin-managed `PUBLIC_BASE_URL` persistence so uploaded `/media` files can be exposed to MiMo/Seedance without committing environment secrets.
+- Updated upload/media URL helpers to prefer the persisted Public Base URL over `.env`, while still returning relative `/media/...` paths when no public base is configured.
+- Extended Seedance input schema to accept trusted uploaded image paths like `/media/{uuid}.jpg|jpeg|png|webp`; the video route resolves them to absolute URLs before calling Seedance.
+- Added Seedance Admin UI controls for `cameraFixed` and `watermark`, plus Public Base URL save UI and tests.
+- Added regression coverage for Public Base URL persistence, upload media URL resolution, admin config API, Admin UI save behavior, and relative `/media` image-to-video inputs.
+- Tightened the Seedance contract for `doubao-seedance-1-5-pro-251215`: text plus optional image input only, 4-12 second segments, and 24fps output/fallback rendering.

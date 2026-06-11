@@ -11,6 +11,7 @@ import {
   Cpu,
   Video,
   FileText,
+  Globe,
 } from "lucide-react";
 import type { PromptTemplate } from "@bod/shared";
 import { useTranslation } from "../contexts/I18nContext";
@@ -23,6 +24,7 @@ import {
   updateMiMoConfig,
   updateDeepSeekConfig,
   updateSeedanceConfig,
+  updatePublicBaseUrl,
   testConnection,
   type AdminAiConfig,
   type AdminMiMoConfig,
@@ -92,6 +94,10 @@ export function AdminPage() {
   const [mimoKeyInput, setMiMoKeyInput] = useState("");
   const [deepseekKeyInput, setDeepSeekKeyInput] = useState("");
   const [seedanceKeyInput, setSeedanceKeyInput] = useState("");
+  const [publicBaseUrlInput, setPublicBaseUrlInput] = useState("");
+  const [publicBaseUrlSaveState, setPublicBaseUrlSaveState] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
 
   // Save/test states
   const [mimoSaveState, setMiMoSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
@@ -165,7 +171,10 @@ export function AdminPage() {
         duration: data.seedance.duration,
         ratio: data.seedance.ratio,
         quality: data.seedance.quality,
+        cameraFixed: data.seedance.cameraFixed,
+        watermark: data.seedance.watermark,
       });
+      setPublicBaseUrlInput(data.publicBaseUrl);
 
       // Clear key inputs on fresh unlock
       setMiMoKeyInput("");
@@ -192,6 +201,25 @@ export function AdminPage() {
       setPromptLoading(false);
     }
   }, [syncPromptEditor, t, tokenInput]);
+
+  async function handleSavePublicBaseUrl(e: FormEvent) {
+    e.preventDefault();
+    setSaveError(null);
+    setPublicBaseUrlSaveState("saving");
+    try {
+      const result = await updatePublicBaseUrl(adminToken, publicBaseUrlInput);
+      setConfig((prev) =>
+        prev ? { ...prev, publicBaseUrl: result.publicBaseUrl } : prev,
+      );
+      setPublicBaseUrlInput(result.publicBaseUrl);
+      setPublicBaseUrlSaveState("saved");
+      setTimeout(() => setPublicBaseUrlSaveState("idle"), 2000);
+    } catch (err) {
+      setPublicBaseUrlSaveState("error");
+      const msg = err instanceof Error ? err.message : t("admin.error.save");
+      setSaveError(msg);
+    }
+  }
 
   // ── Save provider config ──────────────────────────────────────────
 
@@ -387,6 +415,42 @@ export function AdminPage() {
         </div>
       )}
 
+      <section className="admin-provider-card" data-testid="admin-public-base-url">
+        <div className="panel-heading">
+          <Globe size={18} />
+          <div>
+            <span className="panel-kicker">SERVER</span>
+            <h2>{t("admin.server.title")}</h2>
+          </div>
+        </div>
+        <p className="admin-field-hint admin-server-desc">{t("admin.server.desc")}</p>
+        <form className="admin-provider-form" onSubmit={handleSavePublicBaseUrl}>
+          <TextField
+            label={t("admin.field.publicBaseUrl")}
+            value={publicBaseUrlInput}
+            onChange={setPublicBaseUrlInput}
+            placeholder="https://vincentt.xyz"
+          />
+          <div className="admin-provider-actions">
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={publicBaseUrlSaveState === "saving"}
+              data-testid="admin-public-base-url-save"
+            >
+              {publicBaseUrlSaveState === "saving" ? (
+                <Loader2 size={14} className="spin-icon" />
+              ) : (
+                <Save size={14} />
+              )}
+              {publicBaseUrlSaveState === "saved"
+                ? t("admin.save.success")
+                : t("admin.save")}
+            </button>
+          </div>
+        </form>
+      </section>
+
       <div className="admin-providers">
         <ProviderCard
           provider="mimo"
@@ -462,6 +526,16 @@ export function AdminPage() {
                 value={seedanceForm.quality ?? config.seedance.quality}
                 options={["low", "medium", "high"]}
                 onChange={(v) => setSeedanceForm((prev) => ({ ...prev, quality: v as "low" | "medium" | "high" }))}
+              />
+              <CheckboxField
+                label={t("admin.field.cameraFixed")}
+                checked={seedanceForm.cameraFixed ?? config.seedance.cameraFixed}
+                onChange={(v) => setSeedanceForm((prev) => ({ ...prev, cameraFixed: v }))}
+              />
+              <CheckboxField
+                label={t("admin.field.watermark")}
+                checked={seedanceForm.watermark ?? config.seedance.watermark}
+                onChange={(v) => setSeedanceForm((prev) => ({ ...prev, watermark: v }))}
               />
             </>
           }
@@ -728,10 +802,12 @@ function TextField({
   label,
   value,
   onChange,
+  placeholder,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
+  placeholder?: string;
 }) {
   return (
     <div className="admin-field">
@@ -740,6 +816,7 @@ function TextField({
         type="text"
         className="admin-input"
         value={value}
+        placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
       />
     </div>
@@ -794,5 +871,26 @@ function SelectField({
         ))}
       </select>
     </div>
+  );
+}
+
+function CheckboxField({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="admin-field admin-checkbox-field">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span>{label}</span>
+    </label>
   );
 }

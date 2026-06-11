@@ -525,30 +525,66 @@ export const DeepSeekConfigSchema = z.object({
 });
 
 export const SeedanceConfigSchema = z.object({
-  baseUrl: z.string().url().default("https://api.volcengine.com/v1"),
+  baseUrl: z
+    .string()
+    .url()
+    .default("https://ark.cn-beijing.volces.com/api/v3"),
   apiKey: z.string().min(1),
-  model: z.string().min(1).default("seedance-v1"),
-  duration: z.number().int().positive().default(10),
+  model: z.string().min(1).default("doubao-seedance-1-5-pro-251215"),
+  duration: z.number().int().min(4).max(12).default(5),
   ratio: z.string().min(1).default("16:9"),
+  cameraFixed: z.boolean().default(false),
+  watermark: z.boolean().default(true),
+  /** 保留字段，Ark API 不使用 */
   quality: z.enum(["low", "medium", "high"]).default("high"),
+});
+
+/** 公网基础地址：供 MiMo / Seedance 拉取 /media 资源 */
+export const PublicBaseUrlConfigSchema = z.object({
+  publicBaseUrl: z
+    .string()
+    .transform((value) => value.trim().replace(/\/+$/, ""))
+    .refine(
+      (value) => value === "" || /^https?:\/\/.+/i.test(value),
+      { message: "publicBaseUrl must be http(s) URL or empty" },
+    ),
 });
 
 export const AiConfigSchema = z.object({
   mimo: MiMoConfigSchema,
   deepseek: DeepSeekConfigSchema,
   seedance: SeedanceConfigSchema,
+  publicBaseUrl: z.string().default(""),
 });
 
 // ═══════════════════════════════════════════════════════════════
 // Seedance 视频生成 — 共享协议
 // ═══════════════════════════════════════════════════════════════
 
+export const SeedanceImageUrlSchema = z.union([
+  z
+    .string()
+    .url()
+    .refine(
+      (value) => /^https?:\/\//i.test(value),
+      { message: "imageUrl must be an http(s) URL" },
+    ),
+  z
+    .string()
+    .regex(
+      /^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|jpeg|png|webp)$/i,
+      "imageUrl must be an absolute URL or an uploaded /media image path",
+    ),
+]);
+
 /** Seedance 视频生成的输入：单个场景的生成参数 */
 export const SeedanceGenerationInputSchema = z.object({
   sceneId: z.string().min(1),
   prompt: z.string().min(2),
-  durationSeconds: z.number().int().positive().max(15),
+  durationSeconds: z.number().int().min(4).max(12),
   ratio: z.string().min(1).default("16:9"),
+  /** 图生视频：公网可访问图片 URL，或服务端可补全的 /media 上传图片路径 */
+  imageUrl: SeedanceImageUrlSchema.optional(),
 });
 
 /** Seedance 任务状态枚举 */
@@ -1064,6 +1100,7 @@ export type SceneBoundary = z.infer<typeof SceneBoundarySchema>;
 export type MiMoConfig = z.infer<typeof MiMoConfigSchema>;
 export type DeepSeekConfig = z.infer<typeof DeepSeekConfigSchema>;
 export type SeedanceConfig = z.infer<typeof SeedanceConfigSchema>;
+export type PublicBaseUrlConfig = z.infer<typeof PublicBaseUrlConfigSchema>;
 export type AiConfig = z.infer<typeof AiConfigSchema>;
 export type SeedanceGenerationInput = z.infer<typeof SeedanceGenerationInputSchema>;
 export type SeedanceTaskStatusEnum = z.infer<typeof SeedanceTaskStatusEnum>;

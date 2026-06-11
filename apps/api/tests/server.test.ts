@@ -851,6 +851,46 @@ describe("HTTP API", () => {
       expect(body).toHaveProperty("mimo");
       expect(body).toHaveProperty("deepseek");
       expect(body).toHaveProperty("seedance");
+      expect(body).toHaveProperty("publicBaseUrl");
+    });
+
+    it("PUT /api/admin/config/public-base-url updates public base URL", async () => {
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/admin/config/public-base-url",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: {
+          publicBaseUrl: "https://vincentt.xyz/",
+        },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().publicBaseUrl).toBe("https://vincentt.xyz");
+
+      const getRes = await app.inject({
+        method: "GET",
+        url: "/api/admin/config",
+        headers: ADMIN_HEADERS,
+      });
+      expect(getRes.json().publicBaseUrl).toBe("https://vincentt.xyz");
+    });
+
+    it("PUT /api/admin/config/public-base-url rejects invalid url", async () => {
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/admin/config/public-base-url",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: {
+          publicBaseUrl: "not-a-url",
+        },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ code: "ZOD_VALIDATION_ERROR" });
     });
 
     it("GET /api/admin/config returns masked API keys", async () => {
@@ -939,13 +979,29 @@ describe("HTTP API", () => {
           baseUrl: "https://test-seedance.example.com/v1",
           apiKey: "sk-test-sd-key-11111111",
           model: "seedance-pro",
-          duration: 15,
+          duration: 12,
           ratio: "1:1",
           quality: "low",
         },
       });
       expect(res.statusCode).toBe(200);
-      expect(res.json().duration).toBe(15);
+      expect(res.json().duration).toBe(12);
+    });
+
+    it("PUT /api/admin/config/seedance rejects duration above model limit", async () => {
+      const res = await app.inject({
+        method: "PUT",
+        url: "/api/admin/config/seedance",
+        headers: {
+          ...ADMIN_HEADERS,
+          "content-type": "application/json",
+        },
+        payload: {
+          duration: 13,
+        },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().code).toBe("ZOD_VALIDATION_ERROR");
     });
 
     it("PUT /api/admin/config/mimo rejects invalid url", async () => {
