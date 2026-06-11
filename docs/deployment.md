@@ -71,20 +71,51 @@ Configure via Admin UI (persisted under `data/config/`) or server `.env`:
 | Planning / creative | DeepSeek | `DEEPSEEK_BASE_URL=https://api.deepseek.com/v1`, `DEEPSEEK_MODEL=deepseek-chat`, `DEEPSEEK_API_KEY` |
 | Video generation | Ark Seedance | `SEEDANCE_BASE_URL=https://ark.cn-beijing.volces.com/api/v3`, `SEEDANCE_MODEL=doubao-seedance-1-5-pro-251215`, `SEEDANCE_API_KEY` or `ARK_API_KEY` |
 
-Also set:
+### PUBLIC_BASE_URL（公网媒体地址）
+
+MiMo 与 Seedance 需要能通过 **公网 HTTP** 访问上传文件（`/media/{uuid}.mp4` 等）。有两种配置方式，**任选其一**即可：
+
+**方式 A — Admin 页（推荐，无需 SSH）**
+
+1. 打开 `https://vincentt.xyz/admin`，输入 `ADMIN_TOKEN` 解锁。
+2. 在顶部 **「公网访问地址」** 卡片填写 `https://vincentt.xyz`（不要末尾 `/`）。
+3. 点击 **保存配置**。值会写入 `data/config/runtime-ai-config.json`，部署后保留。
+
+**方式 B — 服务器 `.env`（兜底 / 首次部署）**
+
+```bash
+sudo nano /var/www/ByteDanceOneDragon/.env
+```
+
+追加或修改：
 
 ```bash
 PUBLIC_BASE_URL=https://vincentt.xyz
 ```
 
-`PUBLIC_BASE_URL` lets MiMo fetch uploaded videos by URL and exposes `/media/*` for Seedance image-to-video reference images.
+然后重启 API：
+
+```bash
+sudo systemctl restart bytedance-api
+```
+
+**读取优先级**：Admin 持久化配置 > `.env` > 未配置（仅返回相对路径 `/media/...`，外部 AI 无法拉取）。
+
+**验证**
+
+```bash
+curl -s http://127.0.0.1:8787/health | jq .configured
+# 期望包含 "publicBaseUrl": true
+```
+
+上传文件后，浏览器或 `curl` 应能访问 `https://vincentt.xyz/media/<filename>`（nginx 需将 `/media` 反代到 API）。
 
 Seedance generation uses `doubao-seedance-1-5-pro-251215` through Ark task APIs.
 This project only sends text plus an optional image URL to Seedance. Segment
 duration is constrained to 4-12 seconds, and generated output is treated as
 24fps MP4.
 
-After deploy, verify `GET http://127.0.0.1:8787/health` returns `"configured": { "mimo": true, "deepseek": true, "seedance": true }`.
+After deploy, verify `GET http://127.0.0.1:8787/health` returns `"configured": { "mimo": true, "deepseek": true, "seedance": true, "publicBaseUrl": true }`.
 
 ## GitHub Actions CD
 
