@@ -75,6 +75,29 @@ function activePromptVersion(template: PromptTemplate | undefined) {
 export function AdminPage() {
   const { t } = useTranslation();
 
+  const providerDisplayName = useCallback(
+    (provider: string) => {
+      if (provider === "mimo") return t("admin.provider.mimo");
+      if (provider === "deepseek") return t("admin.provider.deepseek");
+      if (provider === "seedance") return t("admin.provider.seedance");
+      return t("admin.provider.deepseek");
+    },
+    [t],
+  );
+
+  const sanitizeProviderDisplayText = useCallback(
+    (value: string) =>
+      value
+        .replace(/\bMiMo\b/gi, t("admin.provider.mimo"))
+        .replace(/\bmimo\b/gi, t("admin.provider.mimo"))
+        .replace(/\bDeepSeek\b/gi, t("admin.provider.deepseek"))
+        .replace(/\bdeepseek\b/gi, t("admin.provider.deepseek"))
+        .replace(/\bSeedance\b/gi, t("admin.provider.seedance"))
+        .replace(/\bseedance\b/gi, t("admin.provider.seedance"))
+        .replace(/\bRemotion\b/gi, t("generate.badge.fallback")),
+    [t],
+  );
+
   // Token gate
   const [tokenInput, setTokenInput] = useState(getStoredToken);
   const [adminToken, setAdminToken] = useState(getStoredToken);
@@ -280,7 +303,12 @@ export function AdminPage() {
     try {
       const response = await testConnection(adminToken, provider);
       const result = response[provider];
-      setTest({ loading: false, result: result ?? null });
+      setTest({
+        loading: false,
+        result: result
+          ? { ...result, message: sanitizeProviderDisplayText(result.message) }
+          : null,
+      });
     } catch {
       setTest({ loading: false, result: { ok: false, message: t("admin.test.failed") } });
     }
@@ -578,8 +606,8 @@ export function AdminPage() {
                       syncPromptEditor(template);
                     }}
                   >
-                    <strong>{template.name}</strong>
-                    <span>{template.provider} / {template.step}</span>
+                    <strong>{sanitizeProviderDisplayText(template.name)}</strong>
+                    <span>{providerDisplayName(template.provider)} / {template.step}</span>
                     <em>{template.activeVersion}</em>
                   </button>
                 ))}
@@ -653,7 +681,7 @@ export function AdminPage() {
                       >
                         <strong>{version.version}</strong>
                         <span>{version.isActive ? t("admin.prompt.active") : t("admin.prompt.activate")}</span>
-                        <em>{version.changelog}</em>
+                        <em>{sanitizeProviderDisplayText(version.changelog)}</em>
                       </button>
                     ))}
                   </div>
@@ -686,6 +714,7 @@ interface ProviderCardProps {
 }
 
 function ProviderCard({
+  provider,
   icon,
   title,
   config,
@@ -708,7 +737,7 @@ function ProviderCard({
   }
 
   return (
-    <section className="admin-provider-card" data-testid={`admin-provider-${title.toLowerCase().includes("mimo") ? "mimo" : title.toLowerCase().includes("deepseek") ? "deepseek" : "seedance"}`}>
+    <section className="admin-provider-card" data-testid={`admin-provider-${provider}`}>
       <div className="panel-heading">
         {icon}
         <div>
@@ -738,7 +767,7 @@ function ProviderCard({
             value={keyInput}
             onChange={(e) => onKeyInputChange(e.target.value)}
             autoComplete="off"
-            data-testid={`admin-key-input-${title.toLowerCase().includes("mimo") ? "mimo" : title.toLowerCase().includes("deepseek") ? "deepseek" : "seedance"}`}
+            data-testid={`admin-key-input-${provider}`}
           />
           <span className="admin-field-hint">{t("admin.field.apiKey.hint")}</span>
         </div>
@@ -756,7 +785,7 @@ function ProviderCard({
             type="submit"
             className="btn-primary admin-save-btn"
             disabled={saveState === "saving"}
-            data-testid={`admin-save-${title.toLowerCase().includes("mimo") ? "mimo" : title.toLowerCase().includes("deepseek") ? "deepseek" : "seedance"}`}
+            data-testid={`admin-save-${provider}`}
           >
             {saveState === "saving" ? (
               <Loader2 size={14} className="spin-icon" />
@@ -773,7 +802,7 @@ function ProviderCard({
             className="btn-secondary admin-test-btn"
             onClick={onTest}
             disabled={testState.loading}
-            data-testid={`admin-test-${title.toLowerCase().includes("mimo") ? "mimo" : title.toLowerCase().includes("deepseek") ? "deepseek" : "seedance"}`}
+            data-testid={`admin-test-${provider}`}
           >
             {testState.loading ? (
               <Loader2 size={14} className="spin-icon" />

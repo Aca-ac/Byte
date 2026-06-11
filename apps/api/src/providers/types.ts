@@ -77,6 +77,8 @@ export interface AnalyzeSampleInput {
   shotClassifications?: ShotClassification[];
   highlights?: HighlightScore[];
   recommendations?: SegmentRecommendation[];
+  /** Upstream video-understanding result, used by text models for deep structure analysis. */
+  videoUnderstanding?: import("@bod/shared").VideoUnderstandingOutput;
 }
 
 /** 生成计划的输入：结构骨架 + 内容简报 + 用户素材 + 生成选项 */

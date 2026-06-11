@@ -304,3 +304,33 @@
 - Strengthened the text fallback analysis prompt with the exact `ViralStructure` slot fields, phase enum, pacing object, style object, and explainability array requirements.
 - Added API and prompt contract tests for readable fallback reasons and strict analyze prompt requirements.
 - Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.
+
+## 2026-06-11 (MiMo narrative understanding follow-up)
+
+- Verified the deployed `vincentt.xyz` runtime has MiMo, DeepSeek, Seedance, and `PUBLIC_BASE_URL` configured, and that uploaded `/media/*.mp4` files are publicly reachable.
+- Smoke-tested the deployed project upload flow with `douyin.mp4`: upload, MiMo analysis, auto-navigation to analysis, and project save all returned 200.
+- Found the deployed analysis still surfaced the placeholder `MiMo video understanding summary`, meaning an empty video-understanding result could be labeled as real MiMo analysis.
+- Changed real MiMo video understanding to follow the official narrative-response pattern instead of forcing JSON output on the multimodal request.
+- Added placeholder-summary rejection so empty/unusable MiMo descriptions fall back honestly instead of being shown as a successful real analysis.
+- Added provider tests for the natural-language MiMo request body and placeholder rejection.
+
+## 2026-06-11 (provider-name display cleanup and honest analysis wording)
+
+- Root cause clarified: the previous path treated a 200 model response plus schema-valid fallback structure as success, even when the video-understanding summary was the placeholder `MiMo video understanding summary`.
+- Replaced user-facing analysis source labels with capability wording such as real video analysis, text-assisted analysis, AI-assisted analysis, and demo fallback.
+- Sanitized sample-analysis `fallbackReason` and `explainabilityNotes` so provider names and raw provider errors do not appear in persisted project analysis text.
+- Removed provider names from video-understanding fallback notes and default processing notes.
+- Neutralized Admin provider titles, prompt-list provider/name display, test-connection messages, video-generation badges, and generation errors while preserving internal provider keys and API contracts.
+- Added regression tests for analysis page badges, API-visible analysis text, Admin provider/prompt display, and generation error display.
+- Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.
+
+## 2026-06-11 (MiMo to DeepSeek analysis chain)
+
+- Corrected the sample-analysis success path from `MiMo video understanding -> MiMo structure analysis` to `video understanding -> text deep analysis`.
+- Extended `AnalyzeSampleInput` with optional `videoUnderstanding` so the DeepSeek-backed analyzer receives the parsed video summary, scene descriptions, rhythm pattern, style notes, and shot types.
+- Updated the DeepSeek analyze prompt to treat upstream video understanding as primary semantic grounding and to avoid replacing it with a generic template.
+- Grounded returned `ViralStructure.sampleSummary` and `explainabilityNotes` in the video-understanding summary so the UI surfaces parsed video content even when the structure model rewrites slots.
+- Kept fallback behavior honest: if text deep analysis is unavailable or invalid, the API can fall back to video-structure output or mock output with a recorded reason.
+- Added route-level coverage proving successful video understanding is passed into text deep analysis and provider-level coverage proving the prompt contains the video summary and scene descriptions.
+- Local real-provider smoke was not possible because this checkout has no `.env` or runtime config with MiMo/DeepSeek keys; deploy this PR before the next cloud `douyin.mp4` verification.
+- Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.

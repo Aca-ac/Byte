@@ -241,7 +241,10 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
       publicUrl: "/media/uuid-sample.mp4",
       analysisStatus: "pending" as const,
     });
-    mockAnalyzeSample.mockResolvedValue(analyzedStructure);
+    mockAnalyzeSample.mockResolvedValue({
+      ...analyzedStructure,
+      analysisSource: "mimo",
+    });
 
     const user = userEvent.setup();
     renderApp();
@@ -252,6 +255,7 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("sample-status")).toHaveTextContent(/视频结构分析完成/);
+      expect(screen.getByTestId("sample-status")).not.toHaveTextContent(/MiMo|DeepSeek/i);
       expect(screen.getAllByText(/分析钩子/)[0]).toBeInTheDocument();
       expect(screen.getByText(/分析得到的结构摘要/)).toBeInTheDocument();
     });
@@ -281,7 +285,10 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
       publicUrl: "/media/uuid-project-sample.mp4",
       analysisStatus: "pending" as const,
     });
-    vi.mocked(analyzeSample).mockResolvedValue(analyzedStructure);
+    vi.mocked(analyzeSample).mockResolvedValue({
+      ...analyzedStructure,
+      analysisSource: "mimo",
+    });
 
     const user = userEvent.setup();
     renderApp("/projects");
@@ -304,6 +311,9 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("analysis-highlights")).toBeInTheDocument();
+      expect(screen.getByTestId("analysis-source-badge")).not.toHaveTextContent(
+        /MiMo|DeepSeek/i,
+      );
     });
 
     await waitFor(() => {
@@ -523,7 +533,7 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
     mockAnalyzeSample.mockResolvedValue({
       ...analyzedStructure,
       analysisSource: "mock",
-      fallbackReason: "MiMo API key 未配置",
+      fallbackReason: "真实视频解析未配置",
     });
 
     const user = userEvent.setup();

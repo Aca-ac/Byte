@@ -193,8 +193,9 @@ describe("GeneratePage video jobs", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("generate-error")).toHaveTextContent(
-        /Seedance task failed/,
+        /真实视频生成 task failed/,
       );
+      expect(screen.getByTestId("generate-error")).not.toHaveTextContent(/Seedance|Remotion/i);
     });
     expect(mocks.updateProjectStatus).toHaveBeenLastCalledWith(
       "project-1",

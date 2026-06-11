@@ -189,9 +189,10 @@ describe("Admin page — unlock and config display", () => {
     await user.click(screen.getByTestId("admin-unlock-btn"));
 
     await waitFor(() => {
-      expect(screen.getByText(/MiMo/)).toBeInTheDocument();
-      expect(screen.getAllByText(/DeepSeek/).length).toBeGreaterThan(0);
-      expect(screen.getByText(/Seedance/)).toBeInTheDocument();
+      expect(screen.getAllByText(/视频理解服务/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/文本推理服务/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/视频生成服务/).length).toBeGreaterThan(0);
+      expect(screen.queryByText(/MiMo|DeepSeek|Seedance/i)).not.toBeInTheDocument();
     });
   });
 
@@ -239,7 +240,7 @@ describe("Admin page — save provider config", () => {
     await user.type(screen.getByTestId("admin-token-input"), "test-admin-token");
     await user.click(screen.getByTestId("admin-unlock-btn"));
     await waitFor(() => {
-      expect(screen.getByText(/MiMo/)).toBeInTheDocument();
+      expect(screen.getByText(/视频理解服务/)).toBeInTheDocument();
     });
     return user;
   }
@@ -338,7 +339,7 @@ describe("Admin page — test connection", () => {
     await user.type(screen.getByTestId("admin-token-input"), "test-admin-token");
     await user.click(screen.getByTestId("admin-unlock-btn"));
     await waitFor(() => {
-      expect(screen.getByText(/MiMo/)).toBeInTheDocument();
+      expect(screen.getByText(/视频理解服务/)).toBeInTheDocument();
     });
     return user;
   }
@@ -368,7 +369,8 @@ describe("Admin page — test connection", () => {
 
     await waitFor(() => {
       const result = screen.getByTestId("admin-test-result");
-      expect(result).toHaveTextContent(/MiMo connection successful/);
+      expect(result).toHaveTextContent(/视频理解服务 connection successful/);
+      expect(result).not.toHaveTextContent(/MiMo|DeepSeek|Seedance/i);
       expect(result).toHaveClass("admin-test-result--ok");
     });
   });
@@ -384,7 +386,8 @@ describe("Admin page — test connection", () => {
 
     await waitFor(() => {
       const result = screen.getByTestId("admin-test-result");
-      expect(result).toHaveTextContent(/DeepSeek authentication failed/);
+      expect(result).toHaveTextContent(/文本推理服务 authentication failed/);
+      expect(result).not.toHaveTextContent(/MiMo|DeepSeek|Seedance/i);
       expect(result).toHaveClass("admin-test-result--fail");
     });
   });
@@ -405,7 +408,8 @@ describe("Admin page — prompt templates", () => {
       expect(fetchAdminPrompts).toHaveBeenCalledWith("test-admin-token");
       const section = screen.getByTestId("admin-prompt-section");
       expect(section).toBeInTheDocument();
-      expect(section).toHaveTextContent(/DeepSeek transfer planning/);
+      expect(section).toHaveTextContent(/文本推理服务 transfer planning/);
+      expect(section).not.toHaveTextContent(/MiMo|DeepSeek|Seedance/i);
       expect(section).toHaveTextContent(/v1/);
     });
   });
@@ -523,7 +527,7 @@ describe("Admin page — security", () => {
     await user.click(screen.getByTestId("admin-unlock-btn"));
 
     await waitFor(() => {
-      expect(screen.getByText(/MiMo/)).toBeInTheDocument();
+      expect(screen.getByText(/视频理解服务/)).toBeInTheDocument();
     });
 
     // Check sessionStorage only has the admin token, not model keys

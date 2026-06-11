@@ -558,12 +558,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     usedDemoFallback,
     analysisSourceLabel: displayStructure.analysisSource
       ? displayStructure.analysisSource === "mimo"
-        ? "MiMo 真实解析"
+        ? "真实视频解析"
         : displayStructure.analysisSource === "deepseek"
-          ? "DeepSeek 文本推理"
+          ? "文本辅助解析"
           : displayStructure.analysisSource === "openai-compatible"
-            ? "AI 模型解析"
-            : "示例模板"
+            ? "AI 辅助解析"
+            : "演示样例"
       : null,
     setTemplateId,
     setVersionLabel,

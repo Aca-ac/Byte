@@ -1,5 +1,12 @@
 import type { VideoUnderstandingInput } from "./types";
-import { minString, unwrapModelPayload } from "./mimoJsonUtils";
+import {
+  isMiMoPlaceholderSummary,
+  minString,
+  MIMO_PLACEHOLDER_SUMMARY,
+  unwrapModelPayload,
+} from "./mimoJsonUtils";
+
+export { isMiMoPlaceholderSummary, MIMO_PLACEHOLDER_SUMMARY };
 
 const RHYTHM_PATTERNS = new Set([
   "fast_cut",
@@ -107,7 +114,7 @@ function normalizeDetectedStructure(raw: unknown): Record<string, unknown> {
   };
 }
 
-/** MiMo 常省略 id/sampleName 等字段，补全后再走 Zod 校验 */
+/** 视频理解结果常省略 id/sampleName 等字段，补全后再走 Zod 校验 */
 export function normalizeVideoUnderstandingOutput(
   raw: unknown,
   input: VideoUnderstandingInput,
@@ -121,10 +128,15 @@ export function normalizeVideoUnderstandingOutput(
     30;
 
   const overallSummary = minString(
-    pickString(obj.overallSummary, obj.summary, obj.description) ??
-      "MiMo video understanding summary.",
+    pickString(
+      obj.overallSummary,
+      obj.summary,
+      obj.description,
+      obj.analysis,
+      obj.video_description,
+    ) ?? MIMO_PLACEHOLDER_SUMMARY,
     8,
-    "MiMo video understanding summary.",
+    MIMO_PLACEHOLDER_SUMMARY,
   );
 
   const paddedSummary = overallSummary;
@@ -161,11 +173,11 @@ export function normalizeVideoUnderstandingOutput(
     scenes,
     overallSummary: paddedSummary,
     styleNotes:
-      styleNotes.length > 0 ? styleNotes : ["Inferred from MiMo video understanding"],
+      styleNotes.length > 0 ? styleNotes : ["Inferred from video understanding"],
     detectedStructure: normalizeDetectedStructure(obj.detectedStructure),
     processingNotes:
       processingNotes.length > 0
         ? processingNotes
-        : ["Normalized MiMo video understanding response"],
+        : ["Normalized video understanding response"],
   };
 }

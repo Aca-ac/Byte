@@ -2,7 +2,7 @@ import { ViralStructureSchema, demoCases } from "@bod/shared";
 import type { ViralStructure } from "@bod/shared";
 import type { StructureAnalysisInput } from "./types";
 
-/** MiMo structure JSON 不可靠时，用视频理解 + 模板槽位生成合法 ViralStructure */
+/** 结构 JSON 不可靠时，用视频理解 + 模板槽位生成合法 ViralStructure */
 export function buildViralStructureFromVideoUnderstanding(
   input: StructureAnalysisInput,
 ): ViralStructure {
@@ -44,10 +44,10 @@ export function buildViralStructureFromVideoUnderstanding(
 
   const enrichedNotes = [
     ...fixture.structure.explainabilityNotes,
-    `MiMo 视频理解: ${vu.overallSummary}`,
+    `视频理解摘要: ${vu.overallSummary}`,
     `检测到的节奏模式: ${vu.detectedStructure.rhythmPattern}`,
     `场景数: ${vu.scenes.length}`,
-    "结构槽位由模板迁移生成（MiMo 结构 JSON 未通过校验时的可靠回退）",
+    "结构槽位由模板迁移生成（结构 JSON 未通过校验时的可靠回退）",
   ];
 
   return ViralStructureSchema.parse({

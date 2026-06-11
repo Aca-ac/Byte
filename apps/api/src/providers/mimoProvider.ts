@@ -3,15 +3,21 @@ import type { ViralStructure } from "@bod/shared";
 import { getMiMoConfig } from "../config/runtimeConfigStore";
 import {
   getSystemPrompt,
-  buildVideoUnderstandingPrompt,
   buildStructureAnalysisPrompt,
 } from "../prompts";
 import { resolveRuntimePrompt } from "../prompts/runtimePrompt";
 import { resolveMiMoVideoUrl } from "../utils/mimoVideoPayload";
 import { extractJson } from "./httpClient";
 import { unwrapModelPayload } from "./mimoJsonUtils";
+import {
+  buildMiMoNarrativeVideoPrompt,
+  MIMO_NARRATIVE_SYSTEM_PROMPT,
+} from "./mimoNarrativePrompt";
 import { buildViralStructureFromVideoUnderstanding } from "./mimoStructureFallback";
-import { normalizeVideoUnderstandingOutput } from "./mimoVideoUnderstanding";
+import {
+  isMiMoPlaceholderSummary,
+  normalizeVideoUnderstandingOutput,
+} from "./mimoVideoUnderstanding";
 import {
   normalizeMiMoFps,
   normalizeMiMoMediaResolution,
@@ -71,20 +77,13 @@ export function createMiMoProvider(): MiMoProvider {
         input.videoFilePath,
       );
 
-      const fallbackPrompt = buildVideoUnderstandingPrompt(input);
-      const runtimePrompt = await resolveRuntimePrompt({
-        provider: "mimo",
-        step: "understandVideo",
-        fallbackSystemPrompt: getSystemPrompt("mimo", "understandVideo"),
-        fallbackUserPrompt: fallbackPrompt,
-        input,
-      });
+      const narrativePrompt = buildMiMoNarrativeVideoPrompt(input);
 
-      // 官方示例：video_url 在前，text 在后；fps / media_resolution 与 type 同级
+      // 官方文档示例为自然语言描述，不用 response_format=json_object
       const content = await requestMimoCompletion(
         config,
         config.model,
-        runtimePrompt.systemPrompt,
+        MIMO_NARRATIVE_SYSTEM_PROMPT,
         [
           {
             type: "video_url",
@@ -94,24 +93,31 @@ export function createMiMoProvider(): MiMoProvider {
           },
           {
             type: "text",
-            text: runtimePrompt.userPrompt,
+            text: narrativePrompt,
           },
         ],
-        { jsonObject: true, maxCompletionTokens: 4096 },
+        { maxCompletionTokens: 2048 },
       );
 
       const result = parseModelJson(content);
       const normalized = normalizeVideoUnderstandingOutput(result, input);
       const parsed = VideoUnderstandingOutputSchema.safeParse(normalized);
-      if (parsed.success) {
-        return parsed.data;
+      const output = parsed.success
+        ? parsed.data
+        : VideoUnderstandingOutputSchema.parse(
+            normalizeVideoUnderstandingOutput(
+              typeof content === "string" ? { content } : {},
+              input,
+            ),
+          );
+
+      if (isMiMoPlaceholderSummary(output.overallSummary)) {
+        throw new Error(
+          "MiMo returned an empty or unusable video description. Check API key, video URL accessibility, and video format.",
+        );
       }
 
-      const narrativeFallback = normalizeVideoUnderstandingOutput(
-        typeof content === "string" ? { content } : {},
-        input,
-      );
-      return VideoUnderstandingOutputSchema.parse(narrativeFallback);
+      return output;
     },
 
     async analyzeStructure(

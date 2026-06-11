@@ -13,7 +13,11 @@ import {
   getMiMoProviderIfConfigured,
   resolveAiProvider,
 } from "../providers/resolveProviders";
-import type { AiProvider, AnalyzeSampleInput } from "../providers/types";
+import type {
+  AiProvider,
+  AnalyzeSampleInput,
+  VideoUnderstandingOutput,
+} from "../providers/types";
 import { buildPublicMediaUrl } from "../utils/mediaUrl";
 import { resolveUploadDir } from "../utils/storagePaths";
 
@@ -31,11 +35,11 @@ type AnalysisSource = NonNullable<ViralStructure["analysisSource"]>;
 function sourceNote(source: AnalysisSource): string {
   switch (source) {
     case "mimo":
-      return "分析来源：MiMo 真实视频理解";
+      return "分析来源：真实视频解析";
     case "deepseek":
-      return "分析来源：DeepSeek 文本推理（基于视频元数据与本地分析）";
+      return "分析来源：文本辅助解析（基于视频元数据与本地分析）";
     case "openai-compatible":
-      return "分析来源：OpenAI 兼容模型";
+      return "分析来源：AI 辅助解析";
     default:
       return "分析来源：示例模板（AI 未配置或调用失败）";
   }
@@ -67,13 +71,13 @@ function tagStructure(
 
 function mockFallbackReason(uploadedFileName?: string): string {
   if (!isMiMoConfigured() && !isDeepSeekConfigured()) {
-    return "MiMo 与 DeepSeek API key 均未配置";
+    return "真实视频解析与文本辅助解析均未配置";
   }
   if (!isMiMoConfigured() && isDeepSeekConfigured() && uploadedFileName) {
-    return "仅配置 DeepSeek：已尝试文本推理（无 MiMo 多模态视频理解）";
+    return "仅配置文本辅助解析：已尝试基于视频元数据与本地分析推理";
   }
   if (!isMiMoConfigured()) {
-    return "MiMo API key 未配置";
+    return "真实视频解析未配置";
   }
   return "AI 分析失败，已回退示例模板";
 }
@@ -89,18 +93,46 @@ function truncateReason(message: string): string {
     : normalized;
 }
 
+function sanitizeProviderNames(message: string): string {
+  return message
+    .replace(/\bMiMo\b/gi, "视频解析服务")
+    .replace(/\bDeepSeek\b/gi, "文本辅助解析");
+}
+
+function attachVideoUnderstandingGrounding(
+  structure: ViralStructure,
+  understanding: VideoUnderstandingOutput,
+): ViralStructure {
+  const summary = understanding.overallSummary.trim();
+  const sceneCount = understanding.scenes.length;
+  const groundedNotes = [
+    `视频解析摘要：${summary}`,
+    `文本深度分析依据：视频解析的 ${sceneCount} 个场景、节奏模式 ${understanding.detectedStructure.rhythmPattern}、镜头类型 ${understanding.detectedStructure.dominantShotTypes.join(", ")}`,
+    ...structure.explainabilityNotes,
+  ];
+
+  return ViralStructureSchema.parse({
+    ...structure,
+    sampleSummary: summary.length >= 8 ? summary : structure.sampleSummary,
+    explainabilityNotes: groundedNotes,
+  });
+}
+
 function summarizeMiMoFailure(error: unknown): string {
   if (error instanceof ZodError) {
-    return "MiMo video understanding JSON did not match the expected schema";
+    return "视频解析结果未满足结构协议";
   }
-  const message = messageFromError(error, "MiMo analysis failed");
+  const message = messageFromError(error, "视频解析失败");
   if (/Multimodal data is corrupted|cannot be processed/i.test(message)) {
-    return "MiMo could not process the uploaded video. Try re-encoding it as MP4/H.264, or configure PUBLIC_BASE_URL so MiMo can fetch the original media URL.";
+    return "视频解析服务无法处理该视频。请尝试重新编码为 MP4/H.264，或确认公网媒体地址可访问。";
   }
   if (/MiMo request failed:\s*400/i.test(message)) {
-    return "MiMo rejected the uploaded video request. Check the video format, public media URL, and model input limits.";
+    return "视频解析请求被拒绝。请检查视频格式、媒体公网地址和模型输入限制。";
   }
-  return truncateReason(message);
+  if (/placeholder|no usable/i.test(message)) {
+    return "视频解析没有返回可用内容";
+  }
+  return truncateReason(sanitizeProviderNames(message));
 }
 
 function summarizeTextAnalysisFailure(error: unknown): string {
@@ -111,7 +143,7 @@ function summarizeTextAnalysisFailure(error: unknown): string {
   if (/invalid_type|invalid_value|Too small|Zod/i.test(message)) {
     return "backup text analysis returned invalid structure JSON";
   }
-  return truncateReason(message);
+  return truncateReason(sanitizeProviderNames(message));
 }
 
 async function runTextBasedAnalysis(
@@ -177,14 +209,55 @@ export async function runAnalyzeSampleRoute(
         videoMetadata,
       });
 
-      const structure = await mimo.analyzeStructure({
+      const groundedAnalyzeInput: AnalyzeSampleInput = {
+        ...analyzeInput,
         videoUnderstanding: understanding,
-        templateId,
-        sampleName: input.sampleName,
-        durationSeconds: analyzeInput.durationSeconds,
-      });
+      };
 
-      return tagStructure(structure, "mimo");
+      let textFallbackReason: string | undefined;
+      try {
+        const textResult = await runTextBasedAnalysis(groundedAnalyzeInput);
+        if (textResult.source !== "mock") {
+          return tagStructure(
+            attachVideoUnderstandingGrounding(
+              textResult.structure,
+              understanding,
+            ),
+            textResult.source,
+          );
+        }
+        textFallbackReason = "文本深度分析未配置";
+      } catch (textError) {
+        textFallbackReason = summarizeTextAnalysisFailure(textError);
+      }
+
+      try {
+        const structure = await mimo.analyzeStructure({
+          videoUnderstanding: understanding,
+          templateId,
+          sampleName: input.sampleName,
+          durationSeconds: analyzeInput.durationSeconds,
+        });
+
+        return tagStructure(
+          attachVideoUnderstandingGrounding(structure, understanding),
+          "mimo",
+          textFallbackReason
+            ? `文本深度分析不可用，已使用视频解析结构化结果：${textFallbackReason}`
+            : undefined,
+        );
+      } catch (structureError) {
+        const structureReason = summarizeMiMoFailure(structureError);
+        const fallback = await analyzeSample(
+          createMockAiProvider(),
+          groundedAnalyzeInput,
+        );
+        return tagStructure(
+          attachVideoUnderstandingGrounding(fallback, understanding),
+          "mock",
+          [textFallbackReason, structureReason].filter(Boolean).join("; "),
+        );
+      }
     } catch (error) {
       const reason = summarizeMiMoFailure(error);
 
@@ -194,7 +267,7 @@ export async function runAnalyzeSampleRoute(
           return tagStructure(
             textResult.structure,
             textResult.source,
-            `MiMo 不可用，已改用 ${textResult.source === "deepseek" ? "DeepSeek" : "备用模型"}：${reason}`,
+            `视频解析不可用，已改用文本辅助解析：${reason}`,
           );
         }
       } catch (textError) {
@@ -220,7 +293,7 @@ export async function runAnalyzeSampleRoute(
     return tagStructure(
       textResult.structure,
       textResult.source,
-      !isMiMoConfigured() ? "MiMo API key 未配置，已使用文本模型分析" : undefined,
+      !isMiMoConfigured() ? "真实视频解析未配置，已使用文本辅助解析" : undefined,
     );
   } catch (error) {
     const reason = summarizeTextAnalysisFailure(error);

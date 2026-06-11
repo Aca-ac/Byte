@@ -28,6 +28,35 @@ function buildAnalyzeUserPrompt(input: AnalyzeSampleInput): string {
   );
 
   const extras: string[] = [];
+  if (input.videoUnderstanding) {
+    const vu = input.videoUnderstanding;
+    extras.push(
+      [
+        "Upstream video understanding from the video parser. Treat this as the primary semantic grounding for the sample video.",
+        `Overall video summary: ${vu.overallSummary}`,
+        `Detected rhythm pattern: ${vu.detectedStructure.rhythmPattern}`,
+        `Estimated phases: ${vu.detectedStructure.estimatedPhases.join(", ")}`,
+        `Dominant shot types: ${vu.detectedStructure.dominantShotTypes.join(", ")}`,
+        `Style notes: ${vu.styleNotes.join("; ")}`,
+        "Scene descriptions:",
+        JSON.stringify(
+          vu.scenes.map((scene) => ({
+            sceneIndex: scene.sceneIndex,
+            startTimeSeconds: scene.startTimeSeconds,
+            endTimeSeconds: scene.endTimeSeconds,
+            description: scene.description,
+            objects: scene.objects,
+            actions: scene.actions,
+            onScreenText: scene.onScreenText,
+            shotType: scene.shotType,
+          })),
+          null,
+          2,
+        ),
+        "Use the video summary and scene descriptions to write sampleSummary, slots, pacing, style, and explainabilityNotes. Do not replace this with a generic template.",
+      ].join("\n"),
+    );
+  }
   if (input.audio) {
     extras.push(`Audio analysis JSON:\n${JSON.stringify(input.audio)}`);
   }

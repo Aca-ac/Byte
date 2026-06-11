@@ -87,6 +87,15 @@ function buildJobSummary(
 
 export function GeneratePage() {
   const { t } = useTranslation();
+  const sanitizeProviderDisplayText = useCallback(
+    (value: string) =>
+      value
+        .replace(/\bSeedance\b/gi, t("generate.badge.real"))
+        .replace(/\bseedance\b/gi, t("generate.badge.real"))
+        .replace(/\bRemotion\b/gi, t("generate.badge.fallback"))
+        .replace(/\bremotion\b/gi, t("generate.badge.fallback")),
+    [t],
+  );
   const navigate = useNavigate();
   const { id: projectId } = useParams<{ id: string }>();
   const { activeTimeline, displayMaterials } = useWorkspace();
@@ -194,13 +203,18 @@ export function GeneratePage() {
         updateProject(projectId, { videoJobs: finalJobs });
       }
       setGenStatus("failed");
-      setError(err instanceof Error ? err.message : t("generate.error.unknown"));
+      setError(
+        sanitizeProviderDisplayText(
+          err instanceof Error ? err.message : t("generate.error.unknown"),
+        ),
+      );
       updateProjectStatus(projectId, "failed");
     }
   }, [
     activeTimeline.scenes,
     displayMaterials,
     projectId,
+    sanitizeProviderDisplayText,
     t,
     updateProject,
     updateProjectStatus,
@@ -313,8 +327,10 @@ export function GeneratePage() {
                     job.fallbackUsed ? "generate-provider-badge--fallback" : ""
                   }`}
                 >
-                  {job.fallbackUsed ? "Remotion 备用方案" : "Seedance 真实生成"}
-                  {job.status === "failed" ? " · 失败" : ""}
+                  {job.fallbackUsed
+                    ? t("generate.badge.fallback")
+                    : t("generate.badge.real")}
+                  {job.status === "failed" ? ` · ${t("generate.badge.failed")}` : ""}
                 </span>
               ))}
             </div>

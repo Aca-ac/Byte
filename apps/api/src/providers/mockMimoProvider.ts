@@ -120,7 +120,7 @@ function pickStructure(
   // Enrich explainability with video understanding data
   const enrichedNotes = [...fixture.structure.explainabilityNotes];
   enrichedNotes.push(
-    `MiMo 视频理解: ${input.videoUnderstanding.overallSummary}`,
+    `视频理解摘要: ${input.videoUnderstanding.overallSummary}`,
     `检测到的节奏模式: ${input.videoUnderstanding.detectedStructure.rhythmPattern}`,
     `场景数: ${input.videoUnderstanding.scenes.length}`,
   );
