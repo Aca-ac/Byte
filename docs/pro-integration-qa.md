@@ -12,7 +12,7 @@ This document closes the `docs/updateplan.md` PRO upgrade as an integration and 
 | PRO-02 AI route planner and knowledge-grounded planning | #88 | #93 | Merged. MiMo/DeepSeek prompts, context handoff, deterministic curated-case matching, and route-aware planning are implemented. |
 | PRO-03 video workflow jobs | #89 | #94 | Merged. Workflow jobs support full-video generation, single-scene regeneration, fallback status, safe artifact URLs, SSE events, and the reserved HyperFrames interface. |
 | PRO-04 workbench UI | #90 | #95 | Merged. The web workbench consumes workflow jobs, shows user-facing route/status labels, supports manual route edits, and surfaces failure/fallback states honestly. |
-| PRO-05 integration QA | #91 | current PR | This closeout report, refreshed walkthrough, record update, and full verification pass. |
+| PRO-05 integration QA | #91 | #96 | Merged. This closeout report, refreshed walkthrough, record update, and full verification pass. |
 
 ## Smoke Flow Evidence
 
