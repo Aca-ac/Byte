@@ -373,3 +373,13 @@
 - Added regression coverage for Markdown rendering, grounded web mapping output, and video-understanding-derived fallback slots.
 - Browser QA: `/projects/qa-md-analyze/analyze` rendered Markdown correctly, showed real SKYLINE/sandwich/lakeside structure content, had no horizontal overflow on desktop or 390px mobile, and logged no browser warnings/errors.
 - Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.
+
+## 2026-06-12 (PRO-02 AI route planner and knowledge-grounded planning)
+
+- Rewrote MiMo, DeepSeek, creative-stage, and legacy OpenAI-compatible prompts into structured Chinese sections while preserving strict schema anchors.
+- Added knowledge-case matching to sample analysis so text deep analysis receives MiMo video understanding, ffmpeg metadata, and curated non-RAG reference cases.
+- Added orchestrator and creative-pipeline context flow so structure, material understanding, knowledge matches, transfer planning, storyboard, diagnosis, and executable plan are derived from shared context instead of repeated independent planning.
+- Upgraded creative generation routes to the PRO-01 `SceneGenerationPlan` contract with route labels, expected outputs, params, fallback routes, packaging atoms, and knowledge case references.
+- Made AI planning fallbacks visible in storyboard assumptions, diagnosis impact, and executable-plan validation notes while sanitizing provider names from user-visible fallback text.
+- Added API/provider tests for prompt grounding, knowledge injection, route selection, context reuse, fallback visibility, and curated knowledge-case category coverage.
+- Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.

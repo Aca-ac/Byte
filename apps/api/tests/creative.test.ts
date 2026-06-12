@@ -3,6 +3,7 @@ import {
   CreativeQuestionSetSchema,
   ExecutablePlanSchema,
   MaterialDiagnosisSchema,
+  SceneGenerationPlanSchema,
   StoryboardDraftSchema,
   demoCases,
   type MaterialAsset,
@@ -134,6 +135,12 @@ describe("Creative staged API", () => {
     expect(plan.status).toBe("ready");
     expect(plan.timeline.scenes).toHaveLength(storyboard.scenes.length);
     expect(plan.generationRoutes).toHaveLength(storyboard.scenes.length);
+    for (const route of plan.generationRoutes) {
+      expect(() => SceneGenerationPlanSchema.parse(route)).not.toThrow();
+    }
+    expect(plan.generationRoutes[0]).toMatchObject({
+      fallbackRoute: "remotion-composite",
+    });
   });
 
   it("regenerates only the target scene", async () => {

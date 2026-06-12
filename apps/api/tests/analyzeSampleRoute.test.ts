@@ -186,6 +186,38 @@ describe("runAnalyzeSampleRoute", () => {
     expect(visibleAnalysisText(result)).toContain("Night market storefront");
   });
 
+  it("passes matched knowledge cases into text deep analysis", async () => {
+    setDeepSeekConfig({
+      baseUrl: "https://api.deepseek.com/v1",
+      apiKey: "test-deepseek-key",
+      model: "deepseek-chat",
+    });
+
+    const analyzeSample = vi.fn().mockResolvedValue(validStructure);
+    vi.spyOn(resolveProviders, "resolveAiProvider").mockReturnValue({
+      name: "deepseek",
+      analyzeSample,
+      generatePlan: vi.fn(),
+    });
+
+    await runAnalyzeSampleRoute({
+      sampleName: "night-market-local-snack.mp4",
+      templateId: "local-life-record",
+      uploadedFileName: "stored.mp4",
+    });
+
+    expect(analyzeSample).toHaveBeenCalledWith(
+      expect.objectContaining({
+        knowledgeMatches: expect.arrayContaining([
+          expect.objectContaining({
+            case: expect.objectContaining({ templateId: "local-life-record" }),
+            reason: expect.any(String),
+          }),
+        ]),
+      }),
+    );
+  });
+
   it("does not expose optional text analysis failure when MiMo structure analysis succeeds", async () => {
     setMiMoConfig({
       baseUrl: "https://api.example.com/v1",

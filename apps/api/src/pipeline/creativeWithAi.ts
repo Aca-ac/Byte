@@ -2,12 +2,15 @@ import {
   ExecutablePlanSchema,
   GenerationOptionsSchema,
   MaterialDiagnosisSchema,
+  SceneGenerationPlanSchema,
   StoryboardDraftSchema,
   rankKnowledgeCases,
   type ContentBrief,
+  type ExpectedGenerationOutput,
   type ExecutablePlan,
   type GapReport,
   type GeneratedTimeline,
+  type GenerationRoute,
   type MaterialAsset,
   type MaterialDiagnosis,
   type MaterialDiagnosisStatus,
@@ -45,6 +48,71 @@ function gapStatusForSlot(
   if (missing.suggestedStrategy === "packaging") return "packaging";
   if (missing.severity === "medium") return "weak-match";
   return "missing";
+}
+
+function routeForDiagnosis(status: MaterialDiagnosisStatus | undefined): GenerationRoute {
+  if (status === "covered") return "material-reuse";
+  if (status === "weak-match") return "crop-zoom";
+  if (status === "packaging") return "subtitle-packaging";
+  if (status === "ai-assist" || status === "missing") return "seedance-video";
+  return "remotion-composite";
+}
+
+function routeLabel(route: GenerationRoute): string {
+  const labels: Record<GenerationRoute, string> = {
+    "material-reuse": "素材复用",
+    "crop-zoom": "裁切推近",
+    "subtitle-packaging": "字幕包装",
+    "dynamic-card": "动态卡片",
+    "seedance-video": "AI 视频生成",
+    "remotion-composite": "合成渲染",
+    "hyperframes-html": "文字动画",
+    hybrid: "混合生成",
+  };
+  return labels[route];
+}
+
+function expectedOutput(route: GenerationRoute): ExpectedGenerationOutput {
+  const outputs: Record<GenerationRoute, ExpectedGenerationOutput> = {
+    "material-reuse": "reused-asset",
+    "crop-zoom": "edited-clip",
+    "subtitle-packaging": "subtitle-track",
+    "dynamic-card": "motion-card",
+    "seedance-video": "generated-video",
+    "remotion-composite": "rendered-composite",
+    "hyperframes-html": "html-render",
+    hybrid: "hybrid-artifact",
+  };
+  return outputs[route];
+}
+
+function routeParams(route: GenerationRoute, scene: GeneratedTimeline["scenes"][number]) {
+  if (route === "seedance-video") {
+    return {
+      prompt: `${scene.visualDirection}。字幕文案：${scene.script}`,
+    };
+  }
+  if (route === "crop-zoom") {
+    return {
+      crop: "center",
+      zoom: 1.15,
+      prompt: scene.visualDirection,
+    };
+  }
+  if (route === "subtitle-packaging") {
+    return {
+      subtitleStyle: scene.packaging.join("、") || "重点字幕",
+    };
+  }
+  if (route === "hyperframes-html") {
+    return {
+      htmlTemplate: "text-card",
+      copy: scene.script,
+    };
+  }
+  return {
+    composition: "TimelineComposition",
+  };
 }
 
 function timelineToStoryboard(
@@ -170,7 +238,160 @@ async function planWithDeepSeek(input: {
     knowledgeMatches: matches,
   });
 
-  return { transfer, matches };
+  return { transfer, matches, materialUnderstanding };
+}
+
+function transferToExecutablePlan(
+  storyboard: StoryboardDraft,
+  diagnosis: MaterialDiagnosis,
+  transfer: Awaited<ReturnType<typeof planWithDeepSeek>>["transfer"],
+): ExecutablePlan {
+  const routes = transfer.timeline.scenes.map((scene) => {
+    const diag = diagnosis.items.find(
+      (item) =>
+        item.sceneId === scene.id ||
+        item.sceneId === scene.id.replace(/^scene-/, "draft-"),
+    );
+    const route = routeForDiagnosis(diag?.status);
+    return SceneGenerationPlanSchema.parse({
+      sceneId: scene.id,
+      route,
+      inputAssets: scene.materialAssetIds,
+      params: routeParams(route, scene),
+      expectedOutput: expectedOutput(route),
+      fallbackRoute: "remotion-composite",
+      displayLabel: routeLabel(route),
+      reason: diag?.impact ?? "由 DeepSeek 规划",
+      packagingAtoms: scene.packaging.map((label, index) => ({
+        id: `${scene.id}-packaging-${index + 1}`,
+        kind: label.includes("标题") ? "title-card" : "subtitle-style",
+        label,
+        description: `用于「${scene.script}」的${label}包装。`,
+        params: {},
+      })),
+      knowledgeCaseIds: storyboard.knowledgeMatches.map((match) => match.caseId),
+    });
+  });
+
+  return ExecutablePlanSchema.parse({
+    id: `plan-${storyboard.id}`,
+    storyboardId: storyboard.id,
+    diagnosisId: diagnosis.id,
+    timeline: transfer.timeline,
+    generationRoutes: routes,
+    status: "ready",
+  });
+}
+
+function messageFromError(error: unknown): string {
+  const message =
+    error instanceof Error ? error.message : "AI planning failed";
+  return message
+    .replace(/\bDeepSeek\b/gi, "AI planning service")
+    .replace(/\bMiMo\b/gi, "video analysis service");
+}
+
+function withFallbackAssumption(
+  storyboard: StoryboardDraft,
+  reason: string,
+): StoryboardDraft {
+  return StoryboardDraftSchema.parse({
+    ...storyboard,
+    assumptions: [
+      `AI planning fallback: ${reason}`,
+      ...storyboard.assumptions,
+    ],
+  });
+}
+
+function withFallbackValidationNote(
+  plan: ExecutablePlan,
+  reason: string,
+): ExecutablePlan {
+  return ExecutablePlanSchema.parse({
+    ...plan,
+    timeline: {
+      ...plan.timeline,
+      validationNotes: [
+        `AI planning fallback: ${reason}`,
+        ...plan.timeline.validationNotes,
+      ],
+    },
+  });
+}
+
+function withFallbackDiagnosisImpact(
+  diagnosis: MaterialDiagnosis,
+  reason: string,
+): MaterialDiagnosis {
+  return MaterialDiagnosisSchema.parse({
+    ...diagnosis,
+    items: diagnosis.items.map((item, index) => ({
+      ...item,
+      impact:
+        index === 0
+          ? `AI planning fallback: ${reason}. ${item.impact}`
+          : item.impact,
+    })),
+  });
+}
+
+export async function buildCreativePipelineWithOptionalAi(input: {
+  structure: ViralStructure;
+  brief: ContentBrief;
+  materials: MaterialAsset[];
+}): Promise<{
+  storyboard: StoryboardDraft;
+  diagnosis: MaterialDiagnosis;
+  executablePlan: ExecutablePlan;
+}> {
+  if (isDeepSeekConfigured()) {
+    try {
+      const context = await planWithDeepSeek(input);
+      const storyboard = timelineToStoryboard(
+        input.structure,
+        input.brief,
+        context.transfer.timeline,
+        context.matches,
+      );
+      const diagnosis = gapReportToDiagnosis(
+        storyboard,
+        context.transfer.gapReport,
+      );
+      return {
+        storyboard,
+        diagnosis,
+        executablePlan: transferToExecutablePlan(
+          storyboard,
+          diagnosis,
+          context.transfer,
+        ),
+      };
+    } catch (error) {
+      const reason = messageFromError(error);
+      const storyboard = withFallbackAssumption(
+        await buildStoryboard(input),
+        reason,
+      );
+      const diagnosis = buildDiagnosis(storyboard, input.materials);
+      return {
+        storyboard,
+        diagnosis,
+        executablePlan: withFallbackValidationNote(
+          buildExecutablePlan(storyboard, diagnosis),
+          reason,
+        ),
+      };
+    }
+  }
+
+  const storyboard = await buildStoryboard(input);
+  const diagnosis = buildDiagnosis(storyboard, input.materials);
+  return {
+    storyboard,
+    diagnosis,
+    executablePlan: buildExecutablePlan(storyboard, diagnosis),
+  };
 }
 
 export async function buildStoryboardWithOptionalAi(input: {
@@ -190,8 +411,11 @@ export async function buildStoryboardWithOptionalAi(input: {
       transfer.timeline,
       matches,
     );
-  } catch {
-    return buildStoryboard(input);
+  } catch (error) {
+    return withFallbackAssumption(
+      await buildStoryboard(input),
+      messageFromError(error),
+    );
   }
 }
 
@@ -214,8 +438,11 @@ export async function buildDiagnosisWithOptionalAi(
       materials,
     });
     return gapReportToDiagnosis(storyboard, transfer.gapReport);
-  } catch {
-    return buildDiagnosis(storyboard, materials);
+  } catch (error) {
+    return withFallbackDiagnosisImpact(
+      buildDiagnosis(storyboard, materials),
+      messageFromError(error),
+    );
   }
 }
 
@@ -234,46 +461,11 @@ export async function buildExecutablePlanWithOptionalAi(
 
   try {
     const { transfer } = await planWithDeepSeek(context);
-    const routeLabels = {
-      reuse: "复用素材",
-      crop: "裁切放大",
-      packaging: "字幕包装",
-      aigc: "AI 生成镜头",
-      "dynamic-card": "动态卡片",
-      compose: "成片拼接",
-    } as const;
-
-    const routes = transfer.timeline.scenes.map((scene) => {
-      const diag = diagnosis.items.find(
-        (item) =>
-          item.sceneId === scene.id ||
-          item.sceneId === scene.id.replace(/^scene-/, "draft-"),
-      );
-      const route =
-        diag?.status === "covered"
-          ? "reuse"
-          : diag?.status === "packaging"
-            ? "packaging"
-            : diag?.status === "weak-match"
-              ? "crop"
-              : "aigc";
-      return {
-        sceneId: scene.id,
-        route,
-        label: routeLabels[route],
-        reason: diag?.impact ?? "由 DeepSeek 规划",
-      };
-    });
-
-    return ExecutablePlanSchema.parse({
-      id: `plan-${storyboard.id}`,
-      storyboardId: storyboard.id,
-      diagnosisId: diagnosis.id,
-      timeline: transfer.timeline,
-      generationRoutes: routes,
-      status: "ready",
-    });
-  } catch {
-    return buildExecutablePlan(storyboard, diagnosis);
+    return transferToExecutablePlan(storyboard, diagnosis, transfer);
+  } catch (error) {
+    return withFallbackValidationNote(
+      buildExecutablePlan(storyboard, diagnosis),
+      messageFromError(error),
+    );
   }
 }

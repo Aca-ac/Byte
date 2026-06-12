@@ -23,21 +23,36 @@ import type {
 // ═══════════════════════════════════════════════════════════════
 
 export const MIMO_SYSTEM_PROMPT =
-  "You are a video understanding engine specializing in short-video structure analysis. Return strict JSON only. Do not claim rendered video output.";
+  [
+    "【角色定义】你是一位专业的短视频内容观察员，负责客观记录视频画面、动作、字幕、声音、节奏和镜头语言。",
+    "【任务说明】只描述实际可见和可听的信息，为后续结构分析提供事实依据。",
+    "【输出约束】必须返回调用方要求的 JSON，不要用 Markdown 包裹，不要输出额外说明。",
+    "【注意事项】不要编造看不到的内容，不要声称完成视频渲染，不要声称完整语义理解。",
+  ].join("\n");
 
 // ═══════════════════════════════════════════════════════════════
 // DeepSeek System Prompt
 // ═══════════════════════════════════════════════════════════════
 
 export const DEEPSEEK_SYSTEM_PROMPT =
-  "You are a short-video content planning engine. You analyze materials, assess coverage gaps, and generate structured transfer plans. Return strict JSON only.";
+  [
+    "【角色定义】你是一位资深短视频结构迁移与创作方案专家，擅长把样例结构迁移到新的主题和素材。",
+    "【任务说明】基于已验证的结构、素材诊断和人工整理知识案例，生成可解释、可执行的短视频方案。",
+    "【输出约束】必须返回调用方要求的 JSON，不要用 Markdown 包裹，不要输出额外说明。",
+    "【注意事项】不要声称 RAG、多智能体或真实成片已完成；知识案例只是人工整理参考，不是向量检索。",
+  ].join("\n");
 
 // ═══════════════════════════════════════════════════════════════
 // OpenAI-Compatible System Prompt (legacy)
 // ═══════════════════════════════════════════════════════════════
 
 export const OPENAI_COMPAT_SYSTEM_PROMPT =
-  "You are a video structure transfer engine. Return strict JSON only. Do not claim rendered video output.";
+  [
+    "【角色定义】你是一位短视频结构迁移引擎，负责输出可校验的结构化 JSON。",
+    "【任务说明】根据调用方提供的样例结构、创作简报、素材和调整参数，生成可迁移的短视频方案。",
+    "【输出约束】只返回调用方要求的 JSON，不要使用 Markdown 包裹。",
+    "【注意事项】不要声称已经完成真实视频渲染，不要声称 RAG、多智能体或完整视频理解。",
+  ].join("\n");
 
 // ═══════════════════════════════════════════════════════════════
 // Prompt Registry — keyed by (provider, stepName)
@@ -121,8 +136,13 @@ export const DEFAULT_PROMPT_TEMPLATES: PromptTemplate[] = [
     inputSchema: "VideoUnderstandingInputSchema",
     outputSchema: "VideoUnderstandingOutputSchema",
     systemPrompt: MIMO_SYSTEM_PROMPT,
-    userPromptTemplate:
-      "Analyze the sample video and return VideoUnderstanding JSON.\nInput: {{inputJson}}",
+    userPromptTemplate: [
+      "【角色定义】你是一位专业的短视频内容观察员。",
+      "【任务说明】逐段记录短视频中的画面、人物/物体、动作、镜头、屏幕文字、声音和节奏。",
+      "【输入数据】{{inputJson}}",
+      "【输出约束】返回严格符合 VideoUnderstandingOutputSchema 的 JSON。",
+      "【注意事项】只描述实际看到和听到的内容；无法确定的信息用空数组或保守描述，不要编造。",
+    ].join("\n"),
   }),
   makePromptTemplate({
     id: "mimo-analyze-structure",
@@ -132,8 +152,13 @@ export const DEFAULT_PROMPT_TEMPLATES: PromptTemplate[] = [
     inputSchema: "StructureAnalysisInputSchema",
     outputSchema: "ViralStructureSchema",
     systemPrompt: MIMO_SYSTEM_PROMPT,
-    userPromptTemplate:
-      "Convert video understanding into ViralStructure JSON.\nInput: {{inputJson}}",
+    userPromptTemplate: [
+      "【角色定义】你是一位短视频结构拆解专家。",
+      "【任务说明】把上游视频理解结果转换为可迁移的 ViralStructure 结构。",
+      "【输入数据】{{inputJson}}",
+      "【输出约束】返回严格符合 ViralStructureSchema 的 JSON。",
+      "【注意事项】每个 slot 必须能追溯到输入场景；不要复用与输入无关的演示模板角色。",
+    ].join("\n"),
   }),
   makePromptTemplate({
     id: "deepseek-understand-materials",
@@ -143,8 +168,13 @@ export const DEFAULT_PROMPT_TEMPLATES: PromptTemplate[] = [
     inputSchema: "MaterialUnderstandingInputSchema",
     outputSchema: "MaterialUnderstandingOutputSchema",
     systemPrompt: DEEPSEEK_SYSTEM_PROMPT,
-    userPromptTemplate:
-      "Analyze materials against structure slots.\nInput: {{inputJson}}",
+    userPromptTemplate: [
+      "【角色定义】你是一位短视频素材诊断专家。",
+      "【任务说明】判断用户素材能否覆盖参考结构中的每个 slot，并解释缺口。",
+      "【输入数据】{{inputJson}}",
+      "【输出约束】返回严格符合 MaterialUnderstandingOutputSchema 的 JSON。",
+      "【注意事项】优先依据素材类型、标签、描述和强度评分；不要把不存在的素材写入结果。",
+    ].join("\n"),
   }),
   makePromptTemplate({
     id: "deepseek-plan-transfer",
@@ -154,8 +184,77 @@ export const DEFAULT_PROMPT_TEMPLATES: PromptTemplate[] = [
     inputSchema: "TransferPlanningInputSchema",
     outputSchema: "TransferPlanningOutputSchema",
     systemPrompt: DEEPSEEK_SYSTEM_PROMPT,
-    userPromptTemplate:
-      "Generate a short-video transfer plan.\nInput: {{inputJson}}\nKnowledge cases: {{knowledgeCases}}",
+    userPromptTemplate: [
+      "【角色定义】你是一位 AI 短视频创作方案师。",
+      "【任务说明】整合结构、创作简报、素材诊断和知识案例，生成可执行的迁移方案。",
+      "【输入数据】{{inputJson}}\n【知识案例】{{knowledgeCases}}",
+      "【输出约束】返回包含 gapReport 和 timeline 的严格 JSON，并在方案中引用用到的知识案例 ID。",
+      "【注意事项】知识案例是人工整理参考，非 RAG；不要声称已经生成最终视频。",
+    ].join("\n"),
+  }),
+  makePromptTemplate({
+    id: "creative-questions",
+    name: "Creative follow-up questions",
+    provider: "deepseek",
+    step: "creativeQuestions",
+    inputSchema: "ContentBriefSchema",
+    outputSchema: "CreativeQuestionSetSchema",
+    systemPrompt: DEEPSEEK_SYSTEM_PROMPT,
+    userPromptTemplate: [
+      "【角色定义】你是一位短视频创作策略顾问。",
+      "【任务说明】基于用户简报识别最影响成片质量的缺失信息，最多提出 3 个可跳过的追问。",
+      "【输入数据】{{inputJson}}",
+      "【输出约束】返回严格符合 CreativeQuestionSetSchema 的 JSON。",
+      "【注意事项】只问会改变分镜、素材诊断或行动号召的问题；不要提出泛泛而谈的问题。",
+    ].join("\n"),
+  }),
+  makePromptTemplate({
+    id: "storyboard",
+    name: "Storyboard draft",
+    provider: "deepseek",
+    step: "storyboard",
+    inputSchema: "PipelineContextSchema",
+    outputSchema: "StoryboardDraftSchema",
+    systemPrompt: DEEPSEEK_SYSTEM_PROMPT,
+    userPromptTemplate: [
+      "【角色定义】你是一位短视频分镜策划。",
+      "【任务说明】基于上游结构分析和创作简报生成 15-30 秒分镜草案。",
+      "【输入数据】{{inputJson}}",
+      "【输出约束】返回严格符合 StoryboardDraftSchema 的 JSON。",
+      "【注意事项】每个分镜都必须引用来源 slot，并保留知识案例引用。",
+    ].join("\n"),
+  }),
+  makePromptTemplate({
+    id: "diagnosis",
+    name: "Material diagnosis",
+    provider: "deepseek",
+    step: "diagnosis",
+    inputSchema: "PipelineContextSchema",
+    outputSchema: "MaterialDiagnosisSchema",
+    systemPrompt: DEEPSEEK_SYSTEM_PROMPT,
+    userPromptTemplate: [
+      "【角色定义】你是一位短视频素材诊断专家。",
+      "【任务说明】基于分镜草案和用户素材判断每个 scene 的覆盖状态与行动建议。",
+      "【输入数据】{{inputJson}}",
+      "【输出约束】返回严格符合 MaterialDiagnosisSchema 的 JSON。",
+      "【注意事项】失败、缺失和备用方案必须诚实标注，不要伪装素材已覆盖。",
+    ].join("\n"),
+  }),
+  makePromptTemplate({
+    id: "executable-plan",
+    name: "Executable generation plan",
+    provider: "deepseek",
+    step: "executablePlan",
+    inputSchema: "PipelineContextSchema",
+    outputSchema: "ExecutablePlanSchema",
+    systemPrompt: DEEPSEEK_SYSTEM_PROMPT,
+    userPromptTemplate: [
+      "【角色定义】你是一位 AI 短视频生成路线规划师。",
+      "【任务说明】为每个 scene 生成可执行方案，并推荐 material-reuse、crop-zoom、subtitle-packaging、dynamic-card、seedance-video、remotion-composite、hyperframes-html 或 hybrid 路线。",
+      "【输入数据】{{inputJson}}",
+      "【输出约束】返回严格符合 ExecutablePlanSchema 的 JSON，generationRoutes 必须使用 SceneGenerationPlanSchema。",
+      "【注意事项】fallbackRoute 必须是不依赖外部视频模型的路线；不要推荐无法执行的路线。",
+    ].join("\n"),
   }),
   makePromptTemplate({
     id: "seedance-scene-generation",
@@ -209,8 +308,9 @@ export function buildVideoUnderstandingPrompt(
   input: VideoUnderstandingInput,
 ): string {
   const lines = [
-    "Analyze this video and return a detailed VideoUnderstanding JSON object.",
-    "",
+    "【角色定义】你是一位专业的短视频内容观察员。",
+    "【任务说明】请观看样例视频并返回详细的 VideoUnderstanding JSON，用客观中文描述场景、人物/物体、动作、字幕、声音、节奏和镜头语言。",
+    "【输入数据】",
     `Sample name: ${input.sampleName}`,
     `Template type: ${input.templateId}`,
     `Duration: ${input.durationSeconds ?? input.videoMetadata?.durationSeconds ?? "unknown"} seconds`,
@@ -220,7 +320,7 @@ export function buildVideoUnderstandingPrompt(
     lines.push(
       "",
       `Public video URL (watch the actual footage): ${input.videoUrl}`,
-      "Use the attached video content together with this URL when analyzing scenes, pacing, and packaging.",
+      "请结合该公开视频 URL 中的实际画面分析 scenes、pacing 和 packaging。",
     );
   }
 
@@ -239,6 +339,7 @@ export function buildVideoUnderstandingPrompt(
 
   lines.push(
     "",
+    "【输出约束】",
     "Required output fields:",
     "- id: unique string",
     "- sampleName: same as input",
@@ -250,10 +351,12 @@ export function buildVideoUnderstandingPrompt(
     "- detectedStructure: { estimatedPhases (string[]), rhythmPattern (enum: fast_cut|slow_build|balanced|irregular), dominantShotTypes (string[]) }",
     "- processingNotes: string[] of processing metadata",
     "",
-    `Identify the scenes based on the template type "${input.templateId}".`,
-    `For "local-life-record": look for location-based storytelling with personal narration.`,
-    `For "emotional-minimal": look for quiet, reflective moments with minimal text.`,
-    `For "knowledge-explainer": look for question-driven openings, contrast/reversal, and step-by-step breakdowns.`,
+    "【注意事项】",
+    `请基于模板类型 "${input.templateId}" 识别场景。`,
+    `local-life-record：关注地点叙事和生活化转场。`,
+    `emotional-minimal：关注安静、克制、情绪留白和少量文字。`,
+    `knowledge-explainer：关注问题式开头、反差/反转、步骤化拆解。`,
+    "只描述实际看到和听到的内容，不要编造视频目的或成片结果。",
   );
 
   return lines.join("\n");
@@ -268,8 +371,9 @@ export function buildStructureAnalysisPrompt(
 ): string {
   const vu = input.videoUnderstanding;
   const lines = [
-    "Based on the following video understanding analysis, produce a ViralStructure JSON object.",
-    "",
+    "【角色定义】你是一位短视频结构拆解专家。",
+    "【任务说明】基于上游视频理解结果，产出可迁移的 ViralStructure JSON。",
+    "【输入数据】",
     `Sample name: ${input.sampleName}`,
     `Template type: ${input.templateId}`,
     `Duration: ${input.durationSeconds ?? vu.durationSeconds}s`,
@@ -298,12 +402,14 @@ export function buildStructureAnalysisPrompt(
       2,
     ),
     "",
+    "【输出约束】",
     "Return strict JSON matching ViralStructureSchema. Do not wrap it in markdown.",
     "Required fields: id, title, templateId, sourceVideoName, sampleSummary, durationSeconds, slots[], pacing{ averageShotSeconds, rhythmCurve[] }, style{ toneKeywords[], subtitleDensity, packagingTags[] }, explainabilityNotes[].",
     "Each slot must be grounded in one or more scene descriptions above. Do not copy generic demo fixture roles such as 地点钩子 or 路线展开 unless the scene content actually supports that wording.",
     "slots[].phase must be one of hook, setup, development, proof, transition, cta.",
     "slots[].requiredAssetTypes items must be video, image, text, or audio.",
     "style.subtitleDensity must be low, medium, or high.",
+    "【注意事项】不要编造场景中不存在的内容；如果结构判断不确定，用 explainabilityNotes 说明依据和边界。",
   ];
 
   return lines.join("\n");
@@ -317,10 +423,9 @@ export function buildMaterialUnderstandingPrompt(
   input: MaterialUnderstandingInput,
 ): string {
   const lines = [
-    "Analyze the following materials against the given video structure slots.",
-    "For each slot, identify which materials can be used and why.",
-    "Return a MaterialUnderstanding JSON object.",
-    "",
+    "【角色定义】你是一位短视频素材诊断专家。",
+    "【任务说明】分析用户素材与视频结构 slots 的匹配关系，说明每个 slot 可用哪些素材以及为什么。",
+    "【输入数据】",
     "Structure:",
     JSON.stringify(
       input.structure.slots.map((s) => ({
@@ -355,6 +460,8 @@ export function buildMaterialUnderstandingPrompt(
       2,
     ),
     "",
+    "【输出约束】",
+    "Return a MaterialUnderstanding JSON object.",
     "Required output fields:",
     "- id: unique string",
     "- analyzedMaterials: array of { assetId, slotId, relevanceScore (0-1), reasoning, suggestedUse }",
@@ -363,6 +470,7 @@ export function buildMaterialUnderstandingPrompt(
     "- materialGaps: array of { slotId, slotRole, reason } for slots with poor coverage",
     "- recommendations: string[] of actionable suggestions",
     "",
+    "【注意事项】",
     "Score relevance based on:",
     "1. Does the asset explicitly target this slot (usableForSlotIds)?",
     "2. Do the asset's tags overlap with the slot's role/beat/visualNeed?",
@@ -370,6 +478,7 @@ export function buildMaterialUnderstandingPrompt(
     "4. How strong is the asset (strength field)?",
     "",
     `There are ${input.structure.slots.length} slots and ${input.materials.length} materials.`,
+    "不要把不存在的素材写入 analyzedMaterials。",
   ];
 
   return lines.join("\n");
@@ -383,9 +492,9 @@ export function buildTransferPlanningPrompt(
   input: TransferPlanningInput,
 ): string {
   const lines = [
-    "Generate a complete short-video transfer plan based on the structure, brief, and material analysis.",
-    "Return JSON with exactly two top-level keys: gapReport and timeline.",
-    "",
+    "【角色定义】你是一位 AI 短视频创作方案师。",
+    "【任务说明】基于结构、简报、素材理解和知识案例生成完整迁移方案。",
+    "【输入数据】",
     "Structure:",
     JSON.stringify(input.structure, null, 2),
     "",
@@ -411,6 +520,7 @@ export function buildTransferPlanningPrompt(
     "Generation options:",
     JSON.stringify(input.options ?? {}, null, 2),
     "",
+    "【输出约束】",
     "gapReport must include:",
     "- id, coverageScore (0-1)",
     "- missingSlots: array of { slotId, role, severity (low|medium|high), reason, suggestedStrategy (reorder|copywriting|packaging|aigc|reuse) }",
@@ -423,9 +533,11 @@ export function buildTransferPlanningPrompt(
     "- packagingSummary: string[]",
     "- validationNotes: string[]",
     "",
+    "【注意事项】",
     "Each scene must map back to at least one structure slot (sourceSlotIds).",
     "Use the material understanding to decide which materials to assign to which scenes.",
     "For slots with gaps, use the suggestedStrategy to fill in (packaging for hook/setup, reorder for development/proof, copywriting for text-heavy slots).",
+    "知识案例是人工整理参考，非 RAG；不要声称多智能体或最终视频已生成。",
   ];
 
   return lines.join("\n");
@@ -443,7 +555,9 @@ export function buildOpenAiAnalyzePrompt(
   sceneBoundaries?: Array<{ startTimeSeconds: number; endTimeSeconds: number }>,
 ): string {
   const lines = [
-    "Analyze this sample video metadata and return a ViralStructure JSON object.",
+    "【角色定义】你是一位短视频结构拆解专家。",
+    "【任务说明】基于样例视频的元数据、本地媒体分析和可用上下文，返回 ViralStructure JSON 对象。",
+    "【输入数据】",
     `sampleName: ${sampleName}`,
     `templateId: ${templateId}`,
     `durationSeconds: ${durationSeconds ?? "unknown"}`,
@@ -467,6 +581,7 @@ export function buildOpenAiAnalyzePrompt(
   }
 
   lines.push(
+    "【输出约束】",
     "Return strict JSON matching ViralStructureSchema.",
     "Top-level required fields: id, title, templateId, sourceVideoName, sampleSummary, durationSeconds, slots, pacing, style, explainabilityNotes.",
     "Each slots[] item must include: id, phase, role, beat, targetDurationSeconds, visualNeed, requiredAssetTypes, packaging, confidence.",
@@ -475,6 +590,7 @@ export function buildOpenAiAnalyzePrompt(
     "pacing must be an object: { averageShotSeconds: number, rhythmCurve: [{ atSecond, intensity, note }] }.",
     "style must be an object: { toneKeywords: string[], subtitleDensity: low|medium|high, packagingTags: string[] }.",
     "explainabilityNotes must be a string array.",
+    "【注意事项】不要编造元数据中不存在的画面；无法确认的语义用 explainabilityNotes 标注依据和边界。",
   );
 
   return lines.join("\n");
@@ -485,14 +601,16 @@ export function buildOpenAiGeneratePrompt(
 ): string {
   const optionsGuide = buildOptionsGuide(input.options);
   return [
-    "Generate a short-video transfer plan from the following structure, brief, materials, and options.",
-    "Return JSON with exactly two top-level keys: gapReport and timeline.",
+    "【角色定义】你是一位短视频迁移方案策划。",
+    "【任务说明】基于结构、创作简报、素材和版本偏好生成可执行的短视频迁移方案。",
+    "【输入数据】",
+    JSON.stringify(input, null, 2),
     "",
-    "CRITICAL — Version differentiation guide:",
+    "版本差异化指南：",
     optionsGuide,
     "",
-    "Input data:",
-    JSON.stringify(input, null, 2),
+    "【输出约束】Return JSON with exactly two top-level keys: gapReport and timeline.",
+    "【注意事项】所有 scene 必须引用 sourceSlotIds；不要声称已经渲染真实成片。",
   ].join("\n");
 }
 
@@ -503,16 +621,9 @@ export function buildOpenAiAdjustPrompt(
   const adjustmentLines = buildAdjustmentInstructions(adjustments);
   const optionsGuide = buildOptionsGuide(input.options);
   return [
-    "You are adjusting an existing short-video transfer plan. Apply the following adjustments to the original plan.",
-    "Return JSON with exactly two top-level keys: gapReport and timeline.",
-    "",
-    "CRITICAL — Apply these specific adjustments:",
-    adjustmentLines,
-    "",
-    "Version differentiation guide:",
-    optionsGuide,
-    "",
-    "Original plan input:",
+    "【角色定义】你是一位短视频方案调参编辑。",
+    "【任务说明】在不破坏 schema 约束的前提下，将人工调整应用到原始迁移方案输入。",
+    "【输入数据】",
     JSON.stringify(
       {
         structure: input.structure,
@@ -523,6 +634,15 @@ export function buildOpenAiAdjustPrompt(
       null,
       2,
     ),
+    "",
+    "具体调整：",
+    adjustmentLines,
+    "",
+    "版本差异化指南：",
+    optionsGuide,
+    "",
+    "【输出约束】Return JSON with exactly two top-level keys: gapReport and timeline.",
+    "【注意事项】保留 sourceSlotIds、gapReport 与 timeline 的一致性；不要声称已经渲染真实成片。",
   ].join("\n");
 }
 

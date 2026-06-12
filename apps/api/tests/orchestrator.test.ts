@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
 import { demoCases } from "@bod/shared";
 import type { ViralStructure } from "@bod/shared";
@@ -124,6 +124,28 @@ describe("AI Orchestrator — full pipeline (mock mode)", () => {
     expect(result.materialUnderstanding!.analyzedMaterials.length).toBe(0);
     expect(result.materialUnderstanding!.coverageScore).toBe(0);
     expect(result.materialUnderstanding!.materialGaps.length).toBeGreaterThan(0);
+  });
+
+  it("injects curated knowledge matches into DeepSeek transfer planning", async () => {
+    const mockMimo = createMockMiMoProvider();
+    const mockDeepseek = createMockDeepSeekProvider();
+    const planTransfer = vi.fn((input) => mockDeepseek.planTransfer(input));
+
+    const result = await runOrchestrator({
+      mimo: mockMimo,
+      deepseek: {
+        ...mockDeepseek,
+        planTransfer,
+      },
+      input: buildInput(),
+    });
+
+    expect(result.ok).toBe(true);
+    expect(planTransfer).toHaveBeenCalledTimes(1);
+    expect(planTransfer.mock.calls[0][0].knowledgeMatches.length).toBeGreaterThan(0);
+    expect(planTransfer.mock.calls[0][0].knowledgeMatches[0].reason).toEqual(
+      expect.any(String),
+    );
   });
 
   it("includes timing for all steps even on failure", async () => {

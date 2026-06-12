@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoCases } from "@bod/shared";
+import { DEEPSEEK_SYSTEM_PROMPT, rankKnowledgeCases } from "@bod/shared";
 import {
   flushRuntimeConfigStore,
   resetRuntimeConfig,
@@ -7,6 +8,7 @@ import {
 } from "../src/config/runtimeConfigStore";
 import * as httpClient from "../src/providers/httpClient";
 import { createDeepSeekAiProvider } from "../src/providers/deepseekAiProvider";
+import { loadKnowledgeCases } from "../src/services/knowledgeCaseStore";
 
 vi.mock("../src/providers/httpClient", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/providers/httpClient")>();
@@ -82,5 +84,48 @@ describe("createDeepSeekAiProvider analyzeSample", () => {
     expect(userPrompt).toContain("Night market storefront video");
     expect(userPrompt).toContain("Night market storefront with a long queue");
     expect(userPrompt).toContain("Do not replace this with a generic template");
+  });
+
+  it("injects ffmpeg metadata and matched knowledge cases into the structure prompt", async () => {
+    vi.mocked(httpClient.requestJson).mockResolvedValue({
+      ...demoCases[0].structure,
+      id: "structure-with-knowledge",
+    });
+    const knowledgeMatches = rankKnowledgeCases(await loadKnowledgeCases(), {
+      templateId: "local-life-record",
+      contentTags: ["night market", "queue", "local snack", "storefront"],
+      materialTypes: ["video"],
+      limit: 2,
+    });
+
+    await createDeepSeekAiProvider().analyzeSample({
+      sampleName: "night-market.mp4",
+      templateId: "local-life-record",
+      durationSeconds: 12,
+      videoMetadata: {
+        durationSeconds: 12,
+        width: 1080,
+        height: 1920,
+        fps: 30,
+        codec: "h264",
+        format: "mp4",
+      },
+      sceneBoundaries: [
+        { startTimeSeconds: 0, endTimeSeconds: 3 },
+        { startTimeSeconds: 3, endTimeSeconds: 8 },
+      ],
+      knowledgeMatches,
+    });
+
+    const systemPrompt = vi.mocked(httpClient.requestJson).mock.calls[0][2];
+    const userPrompt = vi.mocked(httpClient.requestJson).mock.calls[0][3];
+
+    expect(systemPrompt).toBe(DEEPSEEK_SYSTEM_PROMPT);
+    expect(userPrompt).toContain("1080x1920");
+    expect(userPrompt).toContain("0s-3s");
+    expect(userPrompt).toContain("Human-curated knowledge cases");
+    expect(userPrompt).toContain("not RAG");
+    expect(userPrompt).toContain(knowledgeMatches[0].case.id);
+    expect(userPrompt).toContain(knowledgeMatches[0].reason);
   });
 });

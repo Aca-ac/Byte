@@ -1,8 +1,9 @@
 import {
-  OPENAI_COMPAT_SYSTEM_PROMPT,
+  DEEPSEEK_SYSTEM_PROMPT,
   ViralStructureSchema,
   buildOpenAiAnalyzePrompt,
   rankKnowledgeCases,
+  summarizeKnowledgeCaseForPrompt,
 } from "@bod/shared";
 import { getDeepSeekConfig } from "../config/runtimeConfigStore";
 import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
@@ -73,6 +74,20 @@ function buildAnalyzeUserPrompt(input: AnalyzeSampleInput): string {
       `Segment recommendations JSON:\n${JSON.stringify(input.recommendations)}`,
     );
   }
+  if (input.knowledgeMatches?.length) {
+    extras.push(
+      [
+        "Human-curated knowledge cases for structure reference (not RAG or vector retrieval).",
+        ...input.knowledgeMatches.slice(0, 3).map((match) =>
+          [
+            summarizeKnowledgeCaseForPrompt(match.case),
+            `Match reason: ${match.reason}`,
+          ].join("\n"),
+        ),
+        "Use these cases only as auxiliary transfer-pattern references. Cite relevant case IDs in explainabilityNotes when they influenced the structure.",
+      ].join("\n\n"),
+    );
+  }
 
   if (extras.length === 0) return base;
   return `${base}\n\nLocal media analysis (use as grounding, do not invent probe data):\n${extras.join("\n\n")}`;
@@ -140,7 +155,7 @@ export function createDeepSeekAiProvider(): AiProvider {
           maxRetries: 2,
         },
         config.model,
-        OPENAI_COMPAT_SYSTEM_PROMPT,
+        DEEPSEEK_SYSTEM_PROMPT,
         buildAnalyzeUserPrompt(input),
       );
 

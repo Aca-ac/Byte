@@ -4,6 +4,7 @@ import type {
   GeneratedTimeline,
   GenerationOptions,
   MaterialAsset,
+  KnowledgeCaseMatch,
   SceneBoundary,
   TemplateId,
   VideoMetadata,
@@ -79,6 +80,8 @@ export interface AnalyzeSampleInput {
   recommendations?: SegmentRecommendation[];
   /** Upstream video-understanding result, used by text models for deep structure analysis. */
   videoUnderstanding?: import("@bod/shared").VideoUnderstandingOutput;
+  /** Human-curated knowledge matches used as non-RAG creative references. */
+  knowledgeMatches?: KnowledgeCaseMatch[];
 }
 
 /** 生成计划的输入：结构骨架 + 内容简报 + 用户素材 + 生成选项 */

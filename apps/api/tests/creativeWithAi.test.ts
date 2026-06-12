@@ -1,0 +1,174 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  SceneGenerationPlanSchema,
+  demoCases,
+} from "@bod/shared";
+import {
+  flushRuntimeConfigStore,
+  resetRuntimeConfig,
+  setDeepSeekConfig,
+} from "../src/config/runtimeConfigStore";
+import {
+  buildCreativePipelineWithOptionalAi,
+  buildDiagnosisWithOptionalAi,
+  buildExecutablePlanWithOptionalAi,
+  buildStoryboardWithOptionalAi,
+} from "../src/pipeline/creativeWithAi";
+import { createMockDeepSeekProvider } from "../src/providers/mockDeepseekProvider";
+import type {
+  DeepSeekProvider,
+  MaterialUnderstandingOutput,
+  TransferPlanningOutput,
+} from "../src/providers/types";
+import * as resolveProviders from "../src/providers/resolveProviders";
+
+vi.mock("../src/providers/resolveProviders", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../src/providers/resolveProviders")>();
+  return {
+    ...actual,
+    resolveDeepSeekProvider: vi.fn(),
+  };
+});
+
+const demo = demoCases[0];
+
+function enableDeepSeek() {
+  setDeepSeekConfig({
+    baseUrl: "https://api.deepseek.test/v1",
+    apiKey: "test-deepseek-key",
+    model: "deepseek-chat",
+  });
+}
+
+describe("creativeWithAi pipeline context", () => {
+  let dataDir = "";
+
+  beforeEach(() => {
+    dataDir = mkdtempSync(join(tmpdir(), "bod-runtime-config-"));
+    process.env.RUNTIME_CONFIG_DATA_DIR = dataDir;
+    resetRuntimeConfig();
+    vi.mocked(resolveProviders.resolveDeepSeekProvider).mockReset();
+  });
+
+  afterEach(async () => {
+    resetRuntimeConfig();
+    await flushRuntimeConfigStore();
+    if (dataDir) rmSync(dataDir, { recursive: true, force: true });
+    delete process.env.RUNTIME_CONFIG_DATA_DIR;
+  });
+
+  it("derives storyboard, diagnosis, and executable plan from one DeepSeek planning context", async () => {
+    enableDeepSeek();
+    const mockDeepSeek = createMockDeepSeekProvider();
+    const understandMaterials = vi.fn((input) =>
+      mockDeepSeek.understandMaterials(input),
+    );
+    const planTransfer = vi.fn((input) => mockDeepSeek.planTransfer(input));
+    vi.mocked(resolveProviders.resolveDeepSeekProvider).mockReturnValue({
+      name: "deepseek",
+      understandMaterials,
+      planTransfer,
+    });
+
+    const result = await buildCreativePipelineWithOptionalAi({
+      structure: demo.structure,
+      brief: demo.brief,
+      materials: demo.materials,
+    });
+
+    expect(understandMaterials).toHaveBeenCalledTimes(1);
+    expect(planTransfer).toHaveBeenCalledTimes(1);
+    expect(planTransfer.mock.calls[0][0].materialUnderstanding).toBe(
+      await understandMaterials.mock.results[0].value,
+    );
+    expect(planTransfer.mock.calls[0][0].knowledgeMatches.length).toBeGreaterThan(0);
+
+    expect(result.storyboard.knowledgeMatches.length).toBeGreaterThan(0);
+    expect(result.diagnosis.items).toHaveLength(result.storyboard.scenes.length);
+    expect(result.executablePlan.timeline.scenes).toHaveLength(
+      result.storyboard.scenes.length,
+    );
+    for (const route of result.executablePlan.generationRoutes) {
+      expect(() => SceneGenerationPlanSchema.parse(route)).not.toThrow();
+    }
+  });
+
+  it("records the DeepSeek planning fallback reason in visible artifacts", async () => {
+    enableDeepSeek();
+    const failingProvider: DeepSeekProvider = {
+      name: "deepseek",
+      async understandMaterials(): Promise<MaterialUnderstandingOutput> {
+        throw new Error("DeepSeek planning unavailable for test");
+      },
+      async planTransfer(): Promise<TransferPlanningOutput> {
+        throw new Error("should not be called");
+      },
+    };
+    vi.mocked(resolveProviders.resolveDeepSeekProvider).mockReturnValue(
+      failingProvider,
+    );
+
+    const result = await buildCreativePipelineWithOptionalAi({
+      structure: demo.structure,
+      brief: demo.brief,
+      materials: demo.materials,
+    });
+
+    const visibleText = [
+      ...result.storyboard.assumptions,
+      ...result.executablePlan.timeline.validationNotes,
+    ].join("\n");
+    expect(visibleText).toContain("planning unavailable for test");
+    expect(visibleText).not.toContain("DeepSeek");
+    expect(result.executablePlan.status).toBe("ready");
+  });
+
+  it("records fallback reasons in staged helper artifacts", async () => {
+    enableDeepSeek();
+    const failingProvider: DeepSeekProvider = {
+      name: "deepseek",
+      async understandMaterials(): Promise<MaterialUnderstandingOutput> {
+        throw new Error("DeepSeek staged fallback for test");
+      },
+      async planTransfer(): Promise<TransferPlanningOutput> {
+        throw new Error("should not be called");
+      },
+    };
+    vi.mocked(resolveProviders.resolveDeepSeekProvider).mockReturnValue(
+      failingProvider,
+    );
+
+    const storyboard = await buildStoryboardWithOptionalAi({
+      structure: demo.structure,
+      brief: demo.brief,
+      materials: demo.materials,
+    });
+    const diagnosis = await buildDiagnosisWithOptionalAi(
+      storyboard,
+      demo.materials,
+      { structure: demo.structure, brief: demo.brief },
+    );
+    const plan = await buildExecutablePlanWithOptionalAi(
+      storyboard,
+      diagnosis,
+      {
+        structure: demo.structure,
+        brief: demo.brief,
+        materials: demo.materials,
+      },
+    );
+
+    const visibleText = [
+      storyboard.assumptions.join("\n"),
+      diagnosis.items.map((item) => item.impact).join("\n"),
+      plan.timeline.validationNotes.join("\n"),
+    ].join("\n");
+
+    expect(visibleText).toContain("staged fallback for test");
+    expect(visibleText).not.toContain("DeepSeek");
+  });
+});

@@ -1,6 +1,10 @@
 import { join } from "node:path";
 import { ZodError } from "zod";
-import { TemplateIdSchema, ViralStructureSchema } from "@bod/shared";
+import {
+  TemplateIdSchema,
+  ViralStructureSchema,
+  rankKnowledgeCases,
+} from "@bod/shared";
 import type { ViralStructure } from "@bod/shared";
 import { analyzeVideo } from "../analysis";
 import {
@@ -18,6 +22,7 @@ import type {
   AnalyzeSampleInput,
   VideoUnderstandingOutput,
 } from "../providers/types";
+import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
 import { buildPublicMediaUrl } from "../utils/mediaUrl";
 import { resolveUploadDir } from "../utils/storagePaths";
 
@@ -91,6 +96,12 @@ function truncateReason(message: string): string {
   return normalized.length > 220
     ? `${normalized.slice(0, 217)}...`
     : normalized;
+}
+
+function nonEmptyTags(values: Array<string | undefined>): string[] {
+  return values.filter(
+    (value): value is string => typeof value === "string" && value.trim().length > 0,
+  );
 }
 
 function sanitizeProviderNames(message: string): string {
@@ -191,6 +202,17 @@ export async function runAnalyzeSampleRoute(
     shotClassifications,
     highlights,
     recommendations,
+    knowledgeMatches: rankKnowledgeCases(await loadKnowledgeCases(), {
+      templateId,
+      contentTags: nonEmptyTags([
+        input.sampleName,
+        input.uploadedFileName ?? "",
+        videoMetadata?.format ?? "",
+        videoMetadata?.codec ?? "",
+      ]),
+      materialTypes: ["video"],
+      limit: 3,
+    }),
   };
 
   const mimo = getMiMoProviderIfConfigured();

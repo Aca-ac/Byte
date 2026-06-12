@@ -1,6 +1,11 @@
 import { ZodError } from "zod";
-import type { GeneratedTimeline } from "@bod/shared";
+import {
+  rankKnowledgeCases,
+  type GeneratedTimeline,
+  type ViralStructure,
+} from "@bod/shared";
 import { buildSeedanceScenePrompt } from "../prompts";
+import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
 import type {
   MiMoProvider,
   DeepSeekProvider,
@@ -8,6 +13,9 @@ import type {
   OrchestratorOutput,
   StepTiming,
   VideoGenerationPrep,
+  VideoUnderstandingOutput,
+  MaterialUnderstandingOutput,
+  TransferPlanningOutput,
 } from "../providers/types";
 import {
   OrchestratorOutputSchema,
@@ -56,6 +64,30 @@ function timing(stepName: string, durationMs: number): StepTiming {
   return { stepName, durationMs };
 }
 
+type PipelineContext = {
+  input: OrchestratorInput;
+  videoUnderstanding?: VideoUnderstandingOutput;
+  structure?: ViralStructure;
+  materialUnderstanding?: MaterialUnderstandingOutput;
+  transferPlan?: TransferPlanningOutput;
+  knowledgeMatches: Awaited<ReturnType<typeof rankKnowledgeCases>>;
+};
+
+function contentTags(input: OrchestratorInput): string[] {
+  return [
+    input.sampleName,
+    input.brief.title,
+    input.brief.goal,
+    input.brief.keyMessage,
+    input.brief.sourceText ?? "",
+    ...input.materials.flatMap((material) => [
+      material.label,
+      material.description,
+      ...material.tags,
+    ]),
+  ].filter((item) => item.trim().length > 0);
+}
+
 // ── 安全执行步骤 ────────────────────────────────────────────────
 
 /**
@@ -98,6 +130,10 @@ export async function runOrchestrator(options: {
 }): Promise<OrchestratorOutput> {
   const { mimo, deepseek, input } = options;
   const timings: StepTiming[] = [];
+  const context: PipelineContext = {
+    input,
+    knowledgeMatches: [],
+  };
 
   // Step 1: Video Understanding (MiMo)
   const step1 = await safeStep("sampleVideoUnderstanding", () =>
@@ -118,6 +154,7 @@ export async function runOrchestrator(options: {
       timing: timings,
     } satisfies OrchestratorOutput;
   }
+  context.videoUnderstanding = step1.data;
 
   // Step 2: Structure Analysis (MiMo)
   const step2 = await safeStep("structureAnalysis", () =>
@@ -138,12 +175,20 @@ export async function runOrchestrator(options: {
       timing: timings,
     } satisfies OrchestratorOutput;
   }
+  context.structure = step2.data;
+  context.knowledgeMatches = rankKnowledgeCases(await loadKnowledgeCases(), {
+    templateId: input.templateId,
+    contentTags: contentTags(input),
+    goal: input.brief.goal,
+    materialTypes: [...new Set(input.materials.map((material) => material.type))],
+    limit: 3,
+  });
 
   // Step 3: Material Understanding (DeepSeek)
   const step3 = await safeStep("materialUnderstanding", () =>
     deepseek.understandMaterials({
       materials: input.materials,
-      structure: step2.data,
+      structure: context.structure!,
       brief: input.brief,
     }),
   );
@@ -158,15 +203,16 @@ export async function runOrchestrator(options: {
       timing: timings,
     } satisfies OrchestratorOutput;
   }
+  context.materialUnderstanding = step3.data;
 
   // Step 4: Transfer Planning (DeepSeek)
   const step4 = await safeStep("transferPlanning", () =>
     deepseek.planTransfer({
-      structure: step2.data,
+      structure: context.structure!,
       brief: input.brief,
-      materialUnderstanding: step3.data,
+      materialUnderstanding: context.materialUnderstanding!,
       options: input.options,
-      knowledgeMatches: [],
+      knowledgeMatches: context.knowledgeMatches,
     }),
   );
   timings.push(step4.timing);
@@ -181,11 +227,12 @@ export async function runOrchestrator(options: {
       timing: timings,
     } satisfies OrchestratorOutput;
   }
+  context.transferPlan = step4.data;
 
   // Step 5: Video Generation Prep (pure transform)
   const step5Start = Date.now();
   const videoGenerationPrep = buildVideoGenerationPrep(
-    step4.data.timeline,
+    context.transferPlan.timeline,
   );
   timings.push(timing("videoGenerationPrep", Date.now() - step5Start));
 
@@ -194,7 +241,7 @@ export async function runOrchestrator(options: {
     videoUnderstanding: step1.data,
     structure: step2.data,
     materialUnderstanding: step3.data,
-    transferPlan: step4.data,
+    transferPlan: context.transferPlan,
     videoGenerationPrep,
     timing: timings,
   });

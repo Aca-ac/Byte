@@ -3,26 +3,22 @@ import {
   ContentBriefSchema,
   ExecutablePlanSchema,
   MaterialDiagnosisSchema,
+  SceneGenerationPlanSchema,
   StoryboardDraftSchema,
   ViralStructureSchema,
   rankKnowledgeCases,
   type DiagnosisAction,
   type ExecutablePlan,
+  type ExpectedGenerationOutput,
+  type GenerationRoute,
   type MaterialAsset,
   type MaterialDiagnosis,
   type MaterialDiagnosisStatus,
+  type SceneGenerationPlan,
   type StoryboardDraft,
   type StoryboardSceneDraft,
 } from "@bod/shared";
 import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
-
-type LegacyExecutableRoute =
-  | "reuse"
-  | "crop"
-  | "packaging"
-  | "aigc"
-  | "dynamic-card"
-  | "compose";
 
 function idPart(value: string): string {
   return (
@@ -55,12 +51,12 @@ function contentTags(
   ].filter((item) => item.trim().length > 0);
 }
 
-function routeForStatus(status: MaterialDiagnosisStatus): LegacyExecutableRoute {
-  if (status === "covered") return "reuse";
-  if (status === "weak-match") return "crop";
-  if (status === "packaging") return "packaging";
-  if (status === "ai-assist" || status === "missing") return "aigc";
-  return "compose";
+function routeForStatus(status: MaterialDiagnosisStatus): GenerationRoute {
+  if (status === "covered") return "material-reuse";
+  if (status === "weak-match") return "crop-zoom";
+  if (status === "packaging") return "subtitle-packaging";
+  if (status === "ai-assist" || status === "missing") return "seedance-video";
+  return "remotion-composite";
 }
 
 function actionForStatus(status: MaterialDiagnosisStatus): DiagnosisAction[] {
@@ -72,16 +68,123 @@ function actionForStatus(status: MaterialDiagnosisStatus): DiagnosisAction[] {
   return ["upload", "aigc", "packaging"];
 }
 
-function labelForRoute(route: LegacyExecutableRoute): string {
-  const labels: Record<LegacyExecutableRoute, string> = {
-    reuse: "复用素材",
-    crop: "裁切放大",
-    packaging: "字幕包装",
-    aigc: "AI 生成镜头",
+function labelForRoute(route: GenerationRoute): string {
+  const labels: Record<GenerationRoute, string> = {
+    "material-reuse": "素材复用",
+    "crop-zoom": "裁切推近",
+    "subtitle-packaging": "字幕包装",
+    "seedance-video": "AI 视频生成",
     "dynamic-card": "动态卡片",
-    compose: "成片拼接",
+    "remotion-composite": "合成渲染",
+    "hyperframes-html": "文字动画",
+    hybrid: "混合生成",
   };
   return labels[route];
+}
+
+function expectedOutputForRoute(route: GenerationRoute): ExpectedGenerationOutput {
+  const outputs: Record<GenerationRoute, ExpectedGenerationOutput> = {
+    "material-reuse": "reused-asset",
+    "crop-zoom": "edited-clip",
+    "subtitle-packaging": "subtitle-track",
+    "dynamic-card": "motion-card",
+    "seedance-video": "generated-video",
+    "remotion-composite": "rendered-composite",
+    "hyperframes-html": "html-render",
+    hybrid: "hybrid-artifact",
+  };
+  return outputs[route];
+}
+
+function paramsForRoute(
+  route: GenerationRoute,
+  scene: { script: string; visualDirection: string; packaging: string[] },
+) {
+  if (route === "seedance-video") {
+    return {
+      prompt: `${scene.visualDirection}。字幕文案：${scene.script}`,
+    };
+  }
+  if (route === "crop-zoom") {
+    return {
+      crop: "center",
+      zoom: 1.15,
+      prompt: scene.visualDirection,
+    };
+  }
+  if (route === "subtitle-packaging") {
+    return {
+      subtitleStyle: scene.packaging.join("、") || "重点字幕",
+    };
+  }
+  if (route === "dynamic-card") {
+    return {
+      cardStyle: "key-message",
+      title: scene.script,
+    };
+  }
+  if (route === "hyperframes-html") {
+    return {
+      htmlTemplate: "text-card",
+      copy: scene.script,
+    };
+  }
+  if (route === "hybrid") {
+    return {
+      subRoutes: [
+        {
+          route: "remotion-composite",
+          reason: "主体画面用程序化合成兜底。",
+        },
+        {
+          route: "subtitle-packaging",
+          reason: "字幕层增强节奏和理解。",
+        },
+      ],
+    };
+  }
+  return {
+    composition: "TimelineComposition",
+  };
+}
+
+function gapHandledByForRoute(route: GenerationRoute) {
+  if (route === "seedance-video") return "aigc";
+  if (route === "subtitle-packaging" || route === "dynamic-card") return "packaging";
+  if (route === "crop-zoom" || route === "material-reuse") return "reuse";
+  return "packaging";
+}
+
+function buildSceneGenerationPlan(input: {
+  scene: {
+    id: string;
+    script: string;
+    visualDirection: string;
+    materialAssetIds: string[];
+    packaging: string[];
+  };
+  route: GenerationRoute;
+  reason: string;
+  knowledgeCaseIds?: string[];
+}): SceneGenerationPlan {
+  return SceneGenerationPlanSchema.parse({
+    sceneId: input.scene.id,
+    route: input.route,
+    reason: input.reason,
+    inputAssets: input.scene.materialAssetIds,
+    params: paramsForRoute(input.route, input.scene),
+    expectedOutput: expectedOutputForRoute(input.route),
+    fallbackRoute: "remotion-composite",
+    displayLabel: labelForRoute(input.route),
+    packagingAtoms: input.scene.packaging.map((label, index) => ({
+      id: `${input.scene.id}-packaging-${index + 1}`,
+      kind: label.includes("标题") ? "title-card" : "subtitle-style",
+      label,
+      description: `用于「${input.scene.script}」的${label}包装。`,
+      params: {},
+    })),
+    knowledgeCaseIds: input.knowledgeCaseIds ?? [],
+  });
 }
 
 export async function buildStoryboard(input: {
@@ -210,26 +313,20 @@ export function buildExecutablePlan(
       visualDirection: scene.visualDirection,
       sourceSlotIds: scene.sourceSlotIds,
       materialAssetIds: item?.materialAssetIds ?? [],
-      packaging: route === "packaging" ? ["标题卡", "字幕包装"] : ["标准包装"],
-      gapHandledBy:
-        route === "aigc"
-          ? "aigc"
-          : route === "packaging"
-            ? "packaging"
-            : route === "crop"
-              ? "reuse"
-              : "direct_asset",
+      packaging:
+        route === "subtitle-packaging" ? ["标题卡", "字幕包装"] : ["标准包装"],
+      gapHandledBy: gapHandledByForRoute(route),
     };
   });
   const generationRoutes = scenes.map((scene) => {
     const item = diagnosisByScene.get(scene.id.replace(/^scene-/, "draft-"));
     const route = routeForStatus(item?.status ?? "missing");
-    return {
-      sceneId: scene.id,
+    return buildSceneGenerationPlan({
+      scene,
       route,
-      label: labelForRoute(route),
       reason: item?.impact ?? "由分镜草案生成。",
-    };
+      knowledgeCaseIds: storyboard.knowledgeMatches.map((match) => match.caseId),
+    });
   });
 
   return ExecutablePlanSchema.parse({

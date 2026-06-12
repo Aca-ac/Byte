@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ContentBriefSchema,
+  DEFAULT_PROMPT_TEMPLATES,
   GeneratedTimelineSchema,
   GapReportSchema,
   MaterialAssetSchema,
@@ -22,6 +23,8 @@ import {
   buildMaterialUnderstandingPrompt,
   buildTransferPlanningPrompt,
   buildOpenAiAnalyzePrompt,
+  buildOpenAiGeneratePrompt,
+  buildOpenAiAdjustPrompt,
 } from "../src/prompts";
 import { createMockMiMoProvider } from "../src/providers/mockMimoProvider";
 import { createMockDeepSeekProvider } from "../src/providers/mockDeepseekProvider";
@@ -52,6 +55,72 @@ describe("Prompt Registry — system prompts", () => {
   it("OPENAI_COMPAT_SYSTEM_PROMPT is non-empty and mentions JSON", () => {
     expect(OPENAI_COMPAT_SYSTEM_PROMPT.length).toBeGreaterThan(10);
     expect(OPENAI_COMPAT_SYSTEM_PROMPT).toContain("JSON");
+  });
+});
+
+describe("Prompt Registry — PRO-02 structured Chinese prompts", () => {
+  it("uses structured Chinese sections for provider system prompts", () => {
+    for (const prompt of [MIMO_SYSTEM_PROMPT, DEEPSEEK_SYSTEM_PROMPT]) {
+      expect(prompt).toContain("【角色定义】");
+      expect(prompt).toContain("【任务说明】");
+      expect(prompt).toContain("【输出约束】");
+      expect(prompt).toContain("【注意事项】");
+      expect(prompt).toContain("JSON");
+    }
+  });
+
+  it("uses structured Chinese templates for MiMo and DeepSeek default prompt IDs", () => {
+    const requiredIds = [
+      "mimo-understand-video",
+      "mimo-analyze-structure",
+      "deepseek-understand-materials",
+      "deepseek-plan-transfer",
+      "creative-questions",
+      "storyboard",
+      "diagnosis",
+      "executable-plan",
+    ];
+
+    for (const id of requiredIds) {
+      const template = DEFAULT_PROMPT_TEMPLATES.find((item) => item.id === id);
+      expect(template).toBeDefined();
+      expect(template!.versions[0].userPromptTemplate).toContain("【输入数据】");
+      expect(template!.versions[0].userPromptTemplate).toContain("【输出约束】");
+      expect(template!.versions[0].userPromptTemplate).toContain("【注意事项】");
+    }
+  });
+
+  it("uses structured Chinese sections for legacy OpenAI-compatible builders", () => {
+    const prompts = [
+      buildOpenAiAnalyzePrompt(
+        "sample.mp4",
+        demoCases[0].structure.templateId,
+        20,
+      ),
+      buildOpenAiGeneratePrompt({
+        structure: demoCases[0].structure,
+        brief: demoCases[0].brief,
+        materials: demoCases[0].materials,
+        options: { pacing: "balanced", subtitleDensity: "medium" },
+      }),
+      buildOpenAiAdjustPrompt(
+        {
+          structure: demoCases[0].structure,
+          brief: demoCases[0].brief,
+          materials: demoCases[0].materials,
+          options: { pacing: "fast", subtitleDensity: "high" },
+        },
+        { hookStyle: "question-first" },
+      ),
+    ];
+
+    for (const prompt of prompts) {
+      expect(prompt).toContain("【角色定义】");
+      expect(prompt).toContain("【任务说明】");
+      expect(prompt).toContain("【输入数据】");
+      expect(prompt).toContain("【输出约束】");
+      expect(prompt).toContain("【注意事项】");
+    }
   });
 });
 
