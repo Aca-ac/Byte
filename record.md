@@ -1,5 +1,13 @@
 # Change Record
 
+## 2026-06-12 (issue #87 / PRO-01 — publishable workflow protocol)
+
+- Created the PRO issue set from `docs/updateplan.md`: #87 through #91. PRO-01 is ready for implementation; PRO-02 through PRO-05 are dependency-blocked.
+- Upgraded the shared generation workflow protocol with `GenerationRouteSchema`, `SceneGenerationPlanSchema`, `PackagingAtomSchema`, `VersionVariantSchema`, `JobStatusSchema`, `WorkflowArtifactSchema`, and `WorkflowJobSchema`.
+- Added workflow fixture coverage for all route types, no-asset routes, insufficient-material routes, Seedance-unconfigured fallback, artifact references, job status flow, packaging atoms, version variants, and invalid route/job examples.
+- Updated `docs/structure-protocol.md` with the new publishable workflow invariants and schema change log.
+- Breaking schema change: `GenerationRouteSchema` is now the route enum (`material-reuse`, `crop-zoom`, `subtitle-packaging`, `dynamic-card`, `seedance-video`, `remotion-composite`, `hyperframes-html`, `hybrid`) instead of the legacy executable-plan route object. `ExecutablePlanSchema.generationRoutes` temporarily accepts both legacy route objects and new `SceneGenerationPlanSchema` values so API/UI migration can land in dependent PRO issues.
+
 ## 2026-05-26
 
 - Initialized `pnpm` monorepo with `apps/web`, `apps/api`, and `packages/shared`.

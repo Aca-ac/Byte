@@ -3,6 +3,7 @@ import videoUnderstanding from "./video-understanding.json";
 import materialUnderstanding from "./material-understanding.json";
 import pipelineRun from "./pipeline-run.json";
 import videoGenerationJob from "./video-generation-job.json";
+import workflowProtocol from "./workflow-protocol.json";
 
 // ── Pipeline Fixtures ──────────────────────────────────────────
 // 完整的 AI 视频流水线 Fixture 数据，用于：
@@ -16,4 +17,5 @@ export const fixtures = {
   materialUnderstanding,
   pipelineRun,
   videoGenerationJob,
+  workflowProtocol,
 } as const;

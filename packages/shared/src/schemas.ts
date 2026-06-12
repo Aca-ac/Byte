@@ -285,7 +285,112 @@ export const MaterialDiagnosisSchema = z.object({
   items: z.array(MaterialDiagnosisItemSchema).min(1),
 });
 
-export const GenerationRouteSchema = z.object({
+export const GenerationRouteSchema = z.enum([
+  "material-reuse",
+  "crop-zoom",
+  "subtitle-packaging",
+  "dynamic-card",
+  "seedance-video",
+  "remotion-composite",
+  "hyperframes-html",
+  "hybrid",
+]);
+
+export const FallbackGenerationRouteSchema = z.enum([
+  "material-reuse",
+  "crop-zoom",
+  "subtitle-packaging",
+  "dynamic-card",
+  "remotion-composite",
+  "hyperframes-html",
+]);
+
+export const ExpectedGenerationOutputSchema = z.enum([
+  "reused-asset",
+  "edited-clip",
+  "subtitle-track",
+  "motion-card",
+  "generated-video",
+  "rendered-segment",
+  "rendered-composite",
+  "html-render",
+  "hybrid-artifact",
+]);
+
+export const PackagingAtomKindSchema = z.enum([
+  "subtitle-style",
+  "title-card",
+  "transition",
+  "cover-suggestion",
+  "sticker",
+  "decoration",
+]);
+
+export const PackagingAtomSchema = z.object({
+  id: z.string().min(1),
+  kind: PackagingAtomKindSchema,
+  label: z.string().min(1),
+  description: z.string().min(2),
+  params: z.record(z.string(), z.unknown()).default({}),
+});
+
+export const VersionVariantSchema = z.enum([
+  "balanced",
+  "high-click",
+  "high-convert",
+  "high-rhythm",
+  "high-quality",
+]);
+
+export const HybridSubRouteSchema = z.object({
+  route: FallbackGenerationRouteSchema,
+  reason: z.string().min(2),
+});
+
+export const SceneGenerationParamsSchema = z
+  .record(z.string(), z.unknown())
+  .superRefine((params, ctx) => {
+    const subRoutes = params.subRoutes;
+    if (subRoutes === undefined) return;
+
+    const result = z.array(HybridSubRouteSchema).min(1).safeParse(subRoutes);
+    if (!result.success) {
+      ctx.addIssue({
+        code: "custom",
+        message: "params.subRoutes must be valid fallback subroutes",
+        path: ["subRoutes"],
+      });
+    }
+  });
+
+export const SceneGenerationPlanSchema = z
+  .object({
+    sceneId: z.string().min(1),
+    route: GenerationRouteSchema,
+    reason: z.string().min(2),
+    inputAssets: z.array(z.string().min(1)),
+    params: SceneGenerationParamsSchema,
+    expectedOutput: ExpectedGenerationOutputSchema,
+    fallbackRoute: FallbackGenerationRouteSchema,
+    displayLabel: z.string().min(1),
+    packagingAtoms: z.array(PackagingAtomSchema).default([]),
+    knowledgeCaseIds: z.array(z.string().min(1)).default([]),
+  })
+  .superRefine((plan, ctx) => {
+    if (plan.route === "hybrid") {
+      const subRoutes = plan.params.subRoutes;
+      const result = z.array(HybridSubRouteSchema).min(1).safeParse(subRoutes);
+      if (!result.success) {
+        ctx.addIssue({
+          code: "custom",
+          message: "hybrid route requires params.subRoutes",
+          path: ["params", "subRoutes"],
+        });
+      }
+    }
+  });
+
+const LegacyGenerationRouteSchema = z.object({
   sceneId: z.string().min(1),
   route: z.enum([
     "reuse",
@@ -304,7 +409,9 @@ export const ExecutablePlanSchema = z.object({
   storyboardId: z.string().min(1),
   diagnosisId: z.string().min(1),
   timeline: GeneratedTimelineSchema,
-  generationRoutes: z.array(GenerationRouteSchema).min(1),
+  generationRoutes: z
+    .array(z.union([LegacyGenerationRouteSchema, SceneGenerationPlanSchema]))
+    .min(1),
   status: z.enum(["draft", "ready", "needs-regeneration"]),
 });
 
@@ -605,6 +712,85 @@ export const SeedanceTaskStatusSchema = z.object({
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
 });
+
+export const JobStatusStateSchema = z.enum([
+  "queued",
+  "rendering",
+  "succeeded",
+  "failed",
+  "fallback",
+]);
+
+export const JobStatusSchema = z
+  .object({
+    status: JobStatusStateSchema,
+    progress: z.number().int().min(0).max(100).default(0),
+    failureReason: z.string().min(1).optional(),
+    fallbackLabel: z.string().min(1).optional(),
+    updatedAt: z.string().min(1),
+  })
+  .superRefine((jobStatus, ctx) => {
+    if (
+      (jobStatus.status === "failed" || jobStatus.status === "fallback") &&
+      !jobStatus.failureReason
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "failed and fallback statuses require failureReason",
+        path: ["failureReason"],
+      });
+    }
+
+    if (jobStatus.status === "fallback" && !jobStatus.fallbackLabel) {
+      ctx.addIssue({
+        code: "custom",
+        message: "fallback status requires fallbackLabel",
+        path: ["fallbackLabel"],
+      });
+    }
+  });
+
+export const WorkflowArtifactSchema = z.object({
+  id: z.string().min(1),
+  type: z.enum(["preview", "download", "log", "metadata"]),
+  url: z.string().min(1),
+  label: z.string().min(1),
+  mimeType: z.string().min(1).optional(),
+});
+
+export const WorkflowJobSchema = z
+  .object({
+    jobId: z.string().min(1),
+    planId: z.string().min(1),
+    mode: z.enum(["full-video", "scene-regeneration"]),
+    targetSceneId: z.string().min(1).optional(),
+    status: JobStatusSchema,
+    versionVariant: VersionVariantSchema.default("balanced"),
+    scenePlans: z.array(SceneGenerationPlanSchema).min(1),
+    artifacts: z.array(WorkflowArtifactSchema).default([]),
+    createdAt: z.string().min(1),
+    updatedAt: z.string().min(1),
+  })
+  .superRefine((job, ctx) => {
+    if (job.mode !== "scene-regeneration") return;
+
+    if (!job.targetSceneId) {
+      ctx.addIssue({
+        code: "custom",
+        message: "scene-regeneration jobs require targetSceneId",
+        path: ["targetSceneId"],
+      });
+      return;
+    }
+
+    if (!job.scenePlans.some((scene) => scene.sceneId === job.targetSceneId)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "targetSceneId must reference one of scenePlans",
+        path: ["targetSceneId"],
+      });
+    }
+  });
 
 /** 视频生成 job 状态 */
 export const VideoJobStatusEnum = z.enum([
@@ -1105,6 +1291,10 @@ export type AiConfig = z.infer<typeof AiConfigSchema>;
 export type SeedanceGenerationInput = z.infer<typeof SeedanceGenerationInputSchema>;
 export type SeedanceTaskStatusEnum = z.infer<typeof SeedanceTaskStatusEnum>;
 export type SeedanceTaskStatus = z.infer<typeof SeedanceTaskStatusSchema>;
+export type JobStatusState = z.infer<typeof JobStatusStateSchema>;
+export type JobStatus = z.infer<typeof JobStatusSchema>;
+export type WorkflowArtifact = z.infer<typeof WorkflowArtifactSchema>;
+export type WorkflowJob = z.infer<typeof WorkflowJobSchema>;
 export type VideoJobStatusEnum = z.infer<typeof VideoJobStatusEnum>;
 export type VideoJob = z.infer<typeof VideoJobSchema>;
 export type VideoGenerateRequest = z.infer<typeof VideoGenerateRequestSchema>;
@@ -1118,6 +1308,14 @@ export type DiagnosisAction = z.infer<typeof DiagnosisActionSchema>;
 export type MaterialDiagnosisItem = z.infer<typeof MaterialDiagnosisItemSchema>;
 export type MaterialDiagnosis = z.infer<typeof MaterialDiagnosisSchema>;
 export type GenerationRoute = z.infer<typeof GenerationRouteSchema>;
+export type FallbackGenerationRoute = z.infer<typeof FallbackGenerationRouteSchema>;
+export type ExpectedGenerationOutput = z.infer<typeof ExpectedGenerationOutputSchema>;
+export type PackagingAtomKind = z.infer<typeof PackagingAtomKindSchema>;
+export type PackagingAtom = z.infer<typeof PackagingAtomSchema>;
+export type VersionVariant = z.infer<typeof VersionVariantSchema>;
+export type HybridSubRoute = z.infer<typeof HybridSubRouteSchema>;
+export type SceneGenerationParams = z.infer<typeof SceneGenerationParamsSchema>;
+export type SceneGenerationPlan = z.infer<typeof SceneGenerationPlanSchema>;
 export type ExecutablePlan = z.infer<typeof ExecutablePlanSchema>;
 export type StructureExperienceCase = z.infer<typeof StructureExperienceCaseSchema>;
 export type StructureExperienceQuery = z.infer<typeof StructureExperienceQuerySchema>;

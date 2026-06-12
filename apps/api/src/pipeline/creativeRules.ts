@@ -8,7 +8,6 @@ import {
   rankKnowledgeCases,
   type DiagnosisAction,
   type ExecutablePlan,
-  type GenerationRoute,
   type MaterialAsset,
   type MaterialDiagnosis,
   type MaterialDiagnosisStatus,
@@ -16,6 +15,14 @@ import {
   type StoryboardSceneDraft,
 } from "@bod/shared";
 import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
+
+type LegacyExecutableRoute =
+  | "reuse"
+  | "crop"
+  | "packaging"
+  | "aigc"
+  | "dynamic-card"
+  | "compose";
 
 function idPart(value: string): string {
   return (
@@ -48,7 +55,7 @@ function contentTags(
   ].filter((item) => item.trim().length > 0);
 }
 
-function routeForStatus(status: MaterialDiagnosisStatus): GenerationRoute["route"] {
+function routeForStatus(status: MaterialDiagnosisStatus): LegacyExecutableRoute {
   if (status === "covered") return "reuse";
   if (status === "weak-match") return "crop";
   if (status === "packaging") return "packaging";
@@ -65,8 +72,8 @@ function actionForStatus(status: MaterialDiagnosisStatus): DiagnosisAction[] {
   return ["upload", "aigc", "packaging"];
 }
 
-function labelForRoute(route: GenerationRoute["route"]): string {
-  const labels: Record<GenerationRoute["route"], string> = {
+function labelForRoute(route: LegacyExecutableRoute): string {
+  const labels: Record<LegacyExecutableRoute, string> = {
     reuse: "复用素材",
     crop: "裁切放大",
     packaging: "字幕包装",

@@ -18,9 +18,15 @@ import {
   StepTimingSchema,
   VideoGenerationPrepSchema,
   AiPipelineRunSchema,
+  GenerationRouteSchema,
+  JobStatusSchema,
+  PackagingAtomSchema,
+  SceneGenerationPlanSchema,
   SeedanceGenerationInputSchema,
   SeedanceTaskStatusSchema,
   VideoJobSchema,
+  VersionVariantSchema,
+  WorkflowJobSchema,
   demoCases,
   fixtures,
 } from "../src/index";
@@ -670,5 +676,280 @@ describe("Sprint 2 schemas — pipeline fixtures", () => {
     expect(job.status).toBe("succeeded");
     expect(job.resultUrl).toBeTruthy();
     expect(job.fallbackUsed).toBe(false);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// PRO-01 Shared Workflow Protocol — publishable generation plans
+// ═══════════════════════════════════════════════════════════════
+
+const routeValues = [
+  "material-reuse",
+  "crop-zoom",
+  "subtitle-packaging",
+  "dynamic-card",
+  "seedance-video",
+  "remotion-composite",
+  "hyperframes-html",
+  "hybrid",
+] as const;
+
+function workflowScenePlan(route: (typeof routeValues)[number]) {
+  return {
+    sceneId: `scene-${route}`,
+    route,
+    reason: `该片段适合使用 ${route} 路线，因为素材和表达目标匹配。`,
+    inputAssets:
+      route === "material-reuse" || route === "crop-zoom"
+        ? ["asset-product-demo"]
+        : [],
+    params: {
+      prompt: route === "seedance-video" ? "生成一个城市夜景开场镜头" : undefined,
+      subtitleStyle:
+        route === "subtitle-packaging" ? "强节奏大字幕" : undefined,
+      htmlTemplate: route === "hyperframes-html" ? "text-card" : undefined,
+      subRoutes:
+        route === "hybrid"
+          ? [
+              {
+                route: "remotion-composite",
+                reason: "主体信息用程序化合成兜底。",
+              },
+              {
+                route: "subtitle-packaging",
+                reason: "字幕层增强节奏。",
+              },
+            ]
+          : undefined,
+    },
+    expectedOutput:
+      route === "seedance-video" ? "generated-video" : "rendered-segment",
+    fallbackRoute: "remotion-composite",
+    displayLabel:
+      route === "material-reuse"
+        ? "素材复用"
+        : route === "hyperframes-html"
+          ? "文字动画"
+          : "可渲染方案",
+    packagingAtoms: [
+      {
+        id: `atom-${route}`,
+        kind: "subtitle-style",
+        label: "重点字幕",
+        description: "用高对比字幕突出关键句。",
+        params: { weight: "bold" },
+      },
+    ],
+    knowledgeCaseIds: ["case-local-life-03"],
+  };
+}
+
+describe("PRO-01 shared workflow protocol", () => {
+  it("GenerationRouteSchema accepts every publishable route and rejects legacy route names", () => {
+    for (const route of routeValues) {
+      expect(() => GenerationRouteSchema.parse(route)).not.toThrow();
+    }
+
+    for (const legacyRoute of ["reuse", "crop", "packaging", "aigc", "compose"]) {
+      expect(() => GenerationRouteSchema.parse(legacyRoute)).toThrow();
+    }
+  });
+
+  it("SceneGenerationPlanSchema requires route rationale, assets, params, expected output, fallback, and display label", () => {
+    const plan = SceneGenerationPlanSchema.parse(workflowScenePlan("seedance-video"));
+
+    expect(plan.route).toBe("seedance-video");
+    expect(plan.params.prompt).toContain("城市夜景");
+    expect(plan.fallbackRoute).toBe("remotion-composite");
+    expect(plan.displayLabel).toBe("可渲染方案");
+
+    const missingRequiredFields = {
+      sceneId: "scene-bad",
+      route: "seedance-video",
+      reason: "缺少必填路线字段",
+    };
+
+    expect(() => SceneGenerationPlanSchema.parse(missingRequiredFields)).toThrow();
+  });
+
+  it("SceneGenerationPlanSchema covers every route type including hybrid subroutes", () => {
+    for (const route of routeValues) {
+      expect(() => SceneGenerationPlanSchema.parse(workflowScenePlan(route))).not.toThrow();
+    }
+
+    const hybrid = SceneGenerationPlanSchema.parse(workflowScenePlan("hybrid"));
+    expect(hybrid.params.subRoutes).toHaveLength(2);
+  });
+
+  it("SceneGenerationPlanSchema rejects external-only fallback routes", () => {
+    expect(() =>
+      SceneGenerationPlanSchema.parse({
+        ...workflowScenePlan("material-reuse"),
+        fallbackRoute: "seedance-video",
+      }),
+    ).toThrow();
+  });
+
+  it("PackagingAtomSchema and VersionVariantSchema validate publishable plan metadata", () => {
+    expect(() =>
+      PackagingAtomSchema.parse({
+        id: "atom-cover-1",
+        kind: "cover-suggestion",
+        label: "封面建议",
+        description: "封面使用门头近景加一句痛点标题。",
+        params: { titlePlacement: "top" },
+      }),
+    ).not.toThrow();
+
+    for (const variant of [
+      "balanced",
+      "high-click",
+      "high-convert",
+      "high-rhythm",
+      "high-quality",
+    ]) {
+      expect(() => VersionVariantSchema.parse(variant)).not.toThrow();
+    }
+  });
+
+  it("JobStatusSchema validates queued/rendering/succeeded/failed/fallback status details", () => {
+    for (const status of ["queued", "rendering", "succeeded"]) {
+      expect(() =>
+        JobStatusSchema.parse({
+          status,
+          progress: status === "succeeded" ? 100 : 20,
+          updatedAt: "2026-06-12T10:00:00Z",
+        }),
+      ).not.toThrow();
+    }
+
+    expect(() =>
+      JobStatusSchema.parse({
+        status: "failed",
+        progress: 45,
+        failureReason: "Seedance 未配置，无法调用外部生成。",
+        updatedAt: "2026-06-12T10:00:00Z",
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      JobStatusSchema.parse({
+        status: "fallback",
+        progress: 100,
+        failureReason: "Seedance 未配置。",
+        fallbackLabel: "已改用 Remotion 合成",
+        updatedAt: "2026-06-12T10:00:00Z",
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      JobStatusSchema.parse({
+        status: "failed",
+        progress: 40,
+        updatedAt: "2026-06-12T10:00:00Z",
+      }),
+    ).toThrow();
+  });
+
+  it("WorkflowJobSchema supports full video jobs, single-scene redo, fallback, and artifact references", () => {
+    const fullJob = WorkflowJobSchema.parse({
+      jobId: "workflow-job-1",
+      planId: "plan-1",
+      mode: "full-video",
+      status: {
+        status: "fallback",
+        progress: 100,
+        failureReason: "Seedance 未配置。",
+        fallbackLabel: "已改用 Remotion 合成",
+        updatedAt: "2026-06-12T10:00:00Z",
+      },
+      versionVariant: "high-click",
+      scenePlans: [
+        workflowScenePlan("material-reuse"),
+        workflowScenePlan("hyperframes-html"),
+        workflowScenePlan("seedance-video"),
+      ],
+      artifacts: [
+        {
+          id: "artifact-preview",
+          type: "preview",
+          url: "/renders/workflow-job-1-preview.mp4",
+          label: "预览视频",
+        },
+        {
+          id: "artifact-download",
+          type: "download",
+          url: "/api/video/jobs/workflow-job-1/download",
+          label: "下载成片",
+        },
+      ],
+      createdAt: "2026-06-12T09:59:00Z",
+      updatedAt: "2026-06-12T10:00:00Z",
+    });
+
+    expect(fullJob.scenePlans).toHaveLength(3);
+    expect(fullJob.artifacts[0].type).toBe("preview");
+
+    expect(() =>
+      WorkflowJobSchema.parse({
+        ...fullJob,
+        mode: "scene-regeneration",
+        targetSceneId: "scene-hyperframes-html",
+        scenePlans: [workflowScenePlan("hyperframes-html")],
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      WorkflowJobSchema.parse({
+        ...fullJob,
+        mode: "scene-regeneration",
+        targetSceneId: "missing-scene",
+      }),
+    ).toThrow();
+  });
+
+  it("workflow protocol fixtures cover positive and negative route/job examples", () => {
+    const protocol = fixtures.workflowProtocol;
+    const fixtureRoutes = new Set(
+      protocol.scenePlans.map((plan) => plan.route),
+    );
+
+    for (const route of routeValues) {
+      expect(fixtureRoutes.has(route)).toBe(true);
+    }
+
+    for (const plan of protocol.scenePlans) {
+      expect(() => SceneGenerationPlanSchema.parse(plan)).not.toThrow();
+    }
+
+    expect(() =>
+      WorkflowJobSchema.parse(protocol.workflowJob),
+    ).not.toThrow();
+    expect(protocol.workflowJob.status.status).toBe("fallback");
+    expect(protocol.workflowJob.status.failureReason).toContain("Seedance 未配置");
+    expect(protocol.workflowJob.artifacts.map((artifact) => artifact.type)).toEqual([
+      "preview",
+      "download",
+    ]);
+
+    expect(() =>
+      SceneGenerationPlanSchema.parse(
+        protocol.invalidScenePlans.missingRequiredFields,
+      ),
+    ).toThrow();
+    expect(() =>
+      SceneGenerationPlanSchema.parse(protocol.invalidScenePlans.externalFallback),
+    ).toThrow();
+    expect(() =>
+      SceneGenerationPlanSchema.parse(
+        protocol.invalidScenePlans.hybridWithoutSubroutes,
+      ),
+    ).toThrow();
+    expect(() =>
+      JobStatusSchema.parse(protocol.invalidJobStatus),
+    ).toThrow();
+    expect(() =>
+      WorkflowJobSchema.parse(protocol.invalidWorkflowJob),
+    ).toThrow();
   });
 });

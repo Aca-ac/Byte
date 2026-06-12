@@ -1,0 +1,288 @@
+{
+  "scenePlans": [
+    {
+      "sceneId": "scene-material-reuse",
+      "route": "material-reuse",
+      "reason": "用户已经上传可直接使用的产品视频片段。",
+      "inputAssets": ["asset-product-video"],
+      "params": {
+        "reuseMode": "direct"
+      },
+      "expectedOutput": "reused-asset",
+      "fallbackRoute": "remotion-composite",
+      "displayLabel": "素材复用",
+      "packagingAtoms": [
+        {
+          "id": "atom-subtitle-direct",
+          "kind": "subtitle-style",
+          "label": "重点字幕",
+          "description": "用高对比字幕突出核心卖点。",
+          "params": {
+            "weight": "bold"
+          }
+        }
+      ],
+      "knowledgeCaseIds": ["case-product-01"]
+    },
+    {
+      "sceneId": "scene-crop-zoom",
+      "route": "crop-zoom",
+      "reason": "素材可用但主体较远，需要裁切和推近。",
+      "inputAssets": ["asset-wide-shot"],
+      "params": {
+        "crop": "center",
+        "zoom": 1.2
+      },
+      "expectedOutput": "edited-clip",
+      "fallbackRoute": "remotion-composite",
+      "displayLabel": "裁切推近",
+      "packagingAtoms": [],
+      "knowledgeCaseIds": ["case-local-life-03"]
+    },
+    {
+      "sceneId": "scene-subtitle-packaging",
+      "route": "subtitle-packaging",
+      "reason": "该段以文案信息为主，需要字幕节奏包装。",
+      "inputAssets": [],
+      "params": {
+        "subtitleStyle": "强节奏大字幕"
+      },
+      "expectedOutput": "subtitle-track",
+      "fallbackRoute": "remotion-composite",
+      "displayLabel": "字幕包装",
+      "packagingAtoms": [
+        {
+          "id": "atom-subtitle-pop",
+          "kind": "subtitle-style",
+          "label": "弹跳字幕",
+          "description": "关键字逐字弹出增强节奏。",
+          "params": {
+            "animation": "pop"
+          }
+        }
+      ],
+      "knowledgeCaseIds": []
+    },
+    {
+      "sceneId": "scene-dynamic-card",
+      "route": "dynamic-card",
+      "reason": "需要用动态卡片展示参数对比。",
+      "inputAssets": [],
+      "params": {
+        "cardStyle": "parameter-compare"
+      },
+      "expectedOutput": "motion-card",
+      "fallbackRoute": "remotion-composite",
+      "displayLabel": "动态卡片",
+      "packagingAtoms": [
+        {
+          "id": "atom-title-card",
+          "kind": "title-card",
+          "label": "对比标题卡",
+          "description": "用标题卡承载两个参数组。",
+          "params": {
+            "layout": "split"
+          }
+        }
+      ],
+      "knowledgeCaseIds": ["case-knowledge-02"]
+    },
+    {
+      "sceneId": "scene-seedance-video",
+      "route": "seedance-video",
+      "reason": "用户素材缺失，需要 AI 生成转场画面。",
+      "inputAssets": [],
+      "params": {
+        "prompt": "生成一个城市夜景快闪开场，镜头从霓虹灯牌推进。"
+      },
+      "expectedOutput": "generated-video",
+      "fallbackRoute": "remotion-composite",
+      "displayLabel": "AI 视频生成",
+      "packagingAtoms": [],
+      "knowledgeCaseIds": ["case-mixed-01"]
+    },
+    {
+      "sceneId": "scene-remotion-composite",
+      "route": "remotion-composite",
+      "reason": "需要稳定的程序化合成作为主渲染路线。",
+      "inputAssets": ["asset-background-image"],
+      "params": {
+        "composition": "TimelineComposition"
+      },
+      "expectedOutput": "rendered-composite",
+      "fallbackRoute": "remotion-composite",
+      "displayLabel": "合成渲染",
+      "packagingAtoms": [],
+      "knowledgeCaseIds": []
+    },
+    {
+      "sceneId": "scene-hyperframes-html",
+      "route": "hyperframes-html",
+      "reason": "该段是图文信息流，用 HTML 模板更适合快速生成。",
+      "inputAssets": [],
+      "params": {
+        "htmlTemplate": "text-card"
+      },
+      "expectedOutput": "html-render",
+      "fallbackRoute": "remotion-composite",
+      "displayLabel": "文字动画",
+      "packagingAtoms": [
+        {
+          "id": "atom-transition",
+          "kind": "transition",
+          "label": "卡片滑入",
+          "description": "图文卡片从右侧滑入。",
+          "params": {
+            "direction": "right"
+          }
+        }
+      ],
+      "knowledgeCaseIds": ["case-knowledge-01"]
+    },
+    {
+      "sceneId": "scene-hybrid",
+      "route": "hybrid",
+      "reason": "该分镜需要合成主体、字幕增强和图文卡片混合实现。",
+      "inputAssets": ["asset-product-video", "asset-logo"],
+      "params": {
+        "subRoutes": [
+          {
+            "route": "remotion-composite",
+            "reason": "主体镜头用程序化合成稳定兜底。"
+          },
+          {
+            "route": "subtitle-packaging",
+            "reason": "字幕层增强节奏。"
+          },
+          {
+            "route": "hyperframes-html",
+            "reason": "参数卡片用 HTML 模板快速生成。"
+          }
+        ]
+      },
+      "expectedOutput": "hybrid-artifact",
+      "fallbackRoute": "remotion-composite",
+      "displayLabel": "混合生成",
+      "packagingAtoms": [
+        {
+          "id": "atom-sticker",
+          "kind": "sticker",
+          "label": "卖点贴纸",
+          "description": "贴纸标注核心卖点。",
+          "params": {
+            "tone": "conversion"
+          }
+        }
+      ],
+      "knowledgeCaseIds": ["case-product-03"]
+    }
+  ],
+  "workflowJob": {
+    "jobId": "workflow-job-demo-001",
+    "planId": "plan-demo-001",
+    "mode": "full-video",
+    "status": {
+      "status": "fallback",
+      "progress": 100,
+      "failureReason": "Seedance 未配置，已跳过外部视频生成。",
+      "fallbackLabel": "已改用 Remotion 合成",
+      "updatedAt": "2026-06-12T10:00:00Z"
+    },
+    "versionVariant": "high-click",
+    "scenePlans": [
+      {
+        "sceneId": "scene-material-reuse",
+        "route": "material-reuse",
+        "reason": "用户已经上传可直接使用的产品视频片段。",
+        "inputAssets": ["asset-product-video"],
+        "params": {
+          "reuseMode": "direct"
+        },
+        "expectedOutput": "reused-asset",
+        "fallbackRoute": "remotion-composite",
+        "displayLabel": "素材复用",
+        "packagingAtoms": [
+          {
+            "id": "atom-subtitle-direct",
+            "kind": "subtitle-style",
+            "label": "重点字幕",
+            "description": "用高对比字幕突出核心卖点。",
+            "params": {
+              "weight": "bold"
+            }
+          }
+        ],
+        "knowledgeCaseIds": ["case-product-01"]
+      }
+    ],
+    "artifacts": [
+      {
+        "id": "artifact-preview",
+        "type": "preview",
+        "url": "/renders/workflow-job-demo-001-preview.mp4",
+        "label": "预览视频",
+        "mimeType": "video/mp4"
+      },
+      {
+        "id": "artifact-download",
+        "type": "download",
+        "url": "/api/video/jobs/workflow-job-demo-001/download",
+        "label": "下载成片",
+        "mimeType": "video/mp4"
+      }
+    ],
+    "createdAt": "2026-06-12T09:59:00Z",
+    "updatedAt": "2026-06-12T10:00:00Z"
+  },
+  "invalidScenePlans": {
+    "missingRequiredFields": {
+      "sceneId": "scene-invalid",
+      "route": "seedance-video",
+      "reason": "缺少必填字段"
+    },
+    "externalFallback": {
+      "sceneId": "scene-invalid-fallback",
+      "route": "material-reuse",
+      "reason": "fallback 不允许依赖外部视频生成。",
+      "inputAssets": ["asset-1"],
+      "params": {
+        "reuseMode": "direct"
+      },
+      "expectedOutput": "reused-asset",
+      "fallbackRoute": "seedance-video",
+      "displayLabel": "素材复用"
+    },
+    "hybridWithoutSubroutes": {
+      "sceneId": "scene-invalid-hybrid",
+      "route": "hybrid",
+      "reason": "hybrid 必须说明子路线。",
+      "inputAssets": [],
+      "params": {},
+      "expectedOutput": "hybrid-artifact",
+      "fallbackRoute": "remotion-composite",
+      "displayLabel": "混合生成"
+    }
+  },
+  "invalidJobStatus": {
+    "status": "fallback",
+    "progress": 100,
+    "failureReason": "缺少 fallbackLabel。",
+    "updatedAt": "2026-06-12T10:00:00Z"
+  },
+  "invalidWorkflowJob": {
+    "jobId": "workflow-job-invalid",
+    "planId": "plan-demo-001",
+    "mode": "scene-regeneration",
+    "targetSceneId": "scene-not-in-plan",
+    "status": {
+      "status": "queued",
+      "progress": 0,
+      "updatedAt": "2026-06-12T10:00:00Z"
+    },
+    "versionVariant": "balanced",
+    "scenePlans": [],
+    "artifacts": [],
+    "createdAt": "2026-06-12T09:59:00Z",
+    "updatedAt": "2026-06-12T10:00:00Z"
+  }
+}

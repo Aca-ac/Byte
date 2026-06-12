@@ -13,6 +13,12 @@ The protocol lives in `packages/shared/src/schemas.ts` and is the contract betwe
 - `TimelineScene`: a single scene in the timeline with start/duration, script, visual direction, material references, packaging tags, and optional gap strategy.
 - `VideoMetadata`: ffprobe-derived metadata (duration, resolution, FPS, codec, format).
 - `SceneBoundary`: detected shot boundary with scene index and time range.
+- `GenerationRoute`: publishable scene generation route enum: `material-reuse`, `crop-zoom`, `subtitle-packaging`, `dynamic-card`, `seedance-video`, `remotion-composite`, `hyperframes-html`, or `hybrid`.
+- `SceneGenerationPlan`: one scene's executable route decision, including rationale, input assets, route params, expected output, fallback route, user-facing label, optional packaging atoms, and cited knowledge cases.
+- `PackagingAtom`: reusable visual packaging atom for subtitles, title cards, transitions, cover suggestions, stickers, and decoration.
+- `VersionVariant`: generation variant label: `balanced`, `high-click`, `high-convert`, `high-rhythm`, or `high-quality`.
+- `JobStatus`: workflow status object for `queued`, `rendering`, `succeeded`, `failed`, or `fallback` states, with explicit failure/fallback metadata when needed.
+- `WorkflowJob`: full-video or single-scene generation job driven by `SceneGenerationPlan[]`, with preview/download/log/metadata artifact references.
 
 ## Invariants
 
@@ -21,6 +27,11 @@ The protocol lives in `packages/shared/src/schemas.ts` and is the contract betwe
 - A missing slot must include a strategy: `reorder`, `copywriting`, `packaging`, `aigc`, or `reuse`.
 - A direct material match must include `assetId`, `slotId`, `fitScore`, and rationale.
 - Timeline output is a plan, not a rendered video.
+- Every `SceneGenerationPlan` must include `reason`, `inputAssets`, `params`, `expectedOutput`, `fallbackRoute`, and `displayLabel`; raw model route text is not enough.
+- `fallbackRoute` cannot be `seedance-video`; fallback must be a route the system can represent without requiring an external video model call.
+- `hybrid` scene plans must include `params.subRoutes`, and every subroute must be a fallback-safe generation route.
+- `failed` and `fallback` job statuses must include `failureReason`; `fallback` must also include `fallbackLabel`.
+- `scene-regeneration` workflow jobs must include a `targetSceneId` that appears in `scenePlans`.
 
 ## Change Process
 
@@ -70,6 +81,21 @@ The backend must ensure:
 `POST /api/generate/adjust` returns the full `{ gapReport, timeline }` shape (same as `/api/generate`). The frontend only reads `timeline`; the extra `gapReport` is harmless. Do not remove `gapReport` from the adjust response without updating the frontend.
 
 ## Schema Change Log
+
+### Issue #87 / PRO-01: Publishable workflow protocol (2026-06-12)
+
+Added the shared protocol needed for publishable generation workflows:
+
+| Object | Contract |
+|--------|----------|
+| `GenerationRouteSchema` | Route enum for material reuse, crop/zoom, subtitle packaging, dynamic cards, Seedance video, Remotion composite, HyperFrames HTML, and hybrid generation. This is a breaking change from the old object-shaped route schema. |
+| `SceneGenerationPlanSchema` | Scene-level route plan with required rationale, input assets, params, expected output, fallback route, display label, packaging atoms, and knowledge-case references. |
+| `PackagingAtomSchema` | Typed visual packaging atoms for subtitles, title cards, transitions, cover suggestions, stickers, and decoration. |
+| `VersionVariantSchema` | Variant labels for balanced, high-click, high-convert, high-rhythm, and high-quality plans. |
+| `JobStatusSchema` | Workflow status object with honest failed/fallback metadata. |
+| `WorkflowJobSchema` | Full-video or scene-regeneration job containing scene plans and artifact references. |
+
+`ExecutablePlanSchema.generationRoutes` temporarily accepts both the legacy staged-creative route object and the new `SceneGenerationPlanSchema` so API/UI migration can happen in dependent PRO issues without breaking existing flows in this PR.
 
 ### PR #4: Enhanced Material Analysis (2026-05-31)
 
