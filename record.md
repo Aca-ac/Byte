@@ -402,3 +402,13 @@
 - Added regression coverage for workflow API client calls, full-video generation status, fallback/download visibility, failure messaging, route duration clamping, and manual plan route edits.
 - Browser QA note: the in-app Browser plugin rejected `http://localhost:5173` due to local network policy, so rendered-browser verification could not be completed in this environment.
 - Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.
+
+## 2026-06-12 (PRO-05 integration QA closeout)
+
+- Added `docs/pro-integration-qa.md` with the PRO-01 through PRO-05 merge baseline, smoke-flow evidence mapped to automated tests, provider-smoke boundary, browser-QA limitation, old issue migration recommendations, and remaining risks.
+- Refreshed `docs/demo-walkthrough.md` to use the current `/projects` workbench flow instead of the legacy `/parse` -> `/imitate` -> `/edit` demo route.
+- Updated capability/demo docs so they no longer say video output is entirely absent; the documented boundary is now demo workflow artifacts only, not production-grade autonomous video rendering.
+- Verified local provider smoke prerequisites without printing secrets: MiMo, DeepSeek, Seedance, OpenAI-compatible API keys, and `PUBLIC_BASE_URL` were not present, so real-provider smoke was not run from this checkout.
+- Browser QA remained blocked by the in-app Browser policy for `http://localhost:5173`; no alternate browser workaround was attempted.
+- Stabilized admin connection tests by resetting runtime config before offline connection-shape checks, preventing prior dummy API-key tests from triggering real network probes.
+- Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.

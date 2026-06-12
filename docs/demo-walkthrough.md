@@ -1,68 +1,68 @@
-# Sprint 1 Demo Walkthrough
+# PRO Demo Walkthrough
 
-This route is for the desktop web demo. Per the latest human instruction on 2026-06-03, mobile layout is not part of this final QA pass.
+This walkthrough is for the current project workbench routes. The legacy `/parse`, `/imitate`, and `/edit` routes remain for compatibility, but the demo path should use `/projects`.
 
 ## Core Message
 
-ByteDance OneDragon generates an editable creation plan: script, storyboard beats, timeline, packaging suggestions, material gaps, and explainable structure mapping. It does not generate a final video file in the P0 demo.
+ByteDance OneDragon is an H5 AI creation workbench for short-video structure transfer. The product extracts an inspectable reference structure, adapts it to a new brief and materials, diagnoses gaps, creates an executable storyboard/timeline plan, and can start a workflow generation job with honest fallback status.
 
-If the real API or streaming endpoint is unavailable during the demo, the frontend falls back to non-streaming generation and then to bundled demo data. The walkthrough can still show the complete parse, imitate, and edit loop.
+Do not present the current output as production-grade autonomous video creation. When the workflow job returns a preview/download artifact, describe it as the implemented demo generation/fallback artifact driven by the timeline protocol.
 
-## 3-5 Minute Route
+## 5 Minute Route
 
-### 0:00-0:30 - Open the workbench
+### 0:00-0:40 - Project Library
 
-- Open `http://localhost:5173/`.
-- Show the three-step desktop workflow: Parse, Imitate, Edit.
-- Say: "This is an H5 creation workbench for transferring short-video structure into a new content plan."
-- Boundary line: "The output is a creation plan, not a rendered final video."
+- Open `http://localhost:5173/projects`.
+- Enter a demo username if the identity gate is shown.
+- Create or open a project.
+- Say: "This is a workbench for transferring a proven short-video structure into a new creation plan."
 
-### 0:30-1:20 - Parse page
+### 0:40-1:30 - Upload And Reference Analysis
 
-- Stay on Parse.
-- Click one template, for example `知识科普 / 职场技能`, to show template switching.
-- Point to the sample overview, structure slots, rhythm curve, and explainability notes.
-- Say: "We are extracting reusable structure: hook, setup, proof, CTA, pacing, and packaging tags."
-- If asked about raw video understanding, say: "FFmpeg can provide structural signals such as metadata, scene boundaries, audio silence, shot classification, highlight scores, and segment recommendations. We do not claim full semantic understanding of the video."
+- Upload a reference video on `/projects/:id/upload`.
+- Wait for the animated processing state.
+- Move to `/projects/:id/analyze`.
+- Show the sample summary, structure slots, rhythm/packaging evidence, and analysis source state.
+- Boundary line: "When real video understanding is configured, the route can pass video-understanding output into text deep analysis. Without provider config, local demo and tests use validated mock/fallback paths."
 
-### 1:20-2:20 - Imitate page
+### 1:30-2:30 - Brief, Materials, And Questions
 
-- Click `下一步` to enter Imitate.
-- Edit the creative brief textarea or keep the demo brief.
-- Select a generation version, such as `高节奏版`.
-- Click `生成智能时间线`.
-- Show the status reaching `时间线已准备就绪`.
-- Point to the gap panel, mapping panel, and material pool.
-- Say: "The system maps the sample structure into a new plan, reports missing material, and explains which scenes are direct matches versus copywriting or packaging fills."
-- Fallback line: "If streaming fails, the frontend tries the normal generate endpoint, then uses demo data so the walkthrough still completes."
+- Continue to `/projects/:id/brief`.
+- Enter or edit the new content brief and upload available materials.
+- Continue into the plan step.
+- If the AI question modal appears, answer one question or skip it; show that the brief updates and planning regenerates without leaving the workbench.
 
-### 2:20-4:10 - Edit page
+### 2:30-3:40 - Storyboard, Diagnosis, And Executable Plan
 
-- Click `下一步` to enter Edit.
-- Show the timeline, packaging summary, validation notes, scene list, and inspector.
-- Select a scene from the scene list or timeline.
-- Edit Subtitle, Voiceover, and Visual fields.
-- Click `保存这段` and show the saved state.
-- Click `重做这一段` and confirm the rest of the scene list remains intact.
-- Say: "The editor lets us tune the plan scene by scene. It updates script and visual direction without changing the shared schema."
+- Use `/projects/:id/diagnosis` to show material coverage and missing-scene diagnosis.
+- Use `/projects/:id/plan` to show the executable scene plan.
+- Point out user-facing route labels such as "reuse material", "crop/zoom", "dynamic card", "AI-generated shot", or "composite video". Do not mention internal schema names in the demo narration.
+- Open the evidence/experience area only when explaining why the plan chose a route.
+- Change one scene route in the plan editor and save it. Explain that local edits affect the selected scene instead of resetting the whole plan.
 
-### 4:10-5:00 - Reviewer close
+### 3:40-4:40 - Generation Status
 
-- Toggle light/dark theme to show desktop visual readiness.
-- Toggle Chinese/English to show bilingual demo labels.
-- Close with: "Remotion is a P1 reserved interface. P0 stops at an inspectable, editable creation plan with structure mapping and material gap reasoning."
+- Continue to `/projects/:id/generate`.
+- Start generation.
+- Show the waiting state, final status, and preview/download entry if the workflow returns one.
+- If the workflow falls back, say: "The system is showing the fallback path honestly instead of pretending the external video model succeeded."
+- If it fails, show the visible failure reason and return path.
+
+### 4:40-5:00 - Close
+
+- Summarize the inspectable artifacts: structure analysis, storyboard, gap diagnosis, executable plan, route decisions, generation status, and editable scene-level redo.
+- Close with: "The value is the transparent structure-transfer workflow and controllable generation plan; external provider and renderer quality are bounded by the configured runtime."
 
 ## Do Not Claim
 
-- Final rendered video or completed MP4 export.
-- Full semantic understanding of the source video.
-- RAG or citation-backed retrieval.
-- Multi-agent automatic collaboration.
+- Full semantic understanding of arbitrary raw video unless the configured provider run proves it for that case.
+- RAG or vector retrieval. The current knowledge layer is deterministic matching over curated cases.
+- Multi-agent orchestration.
+- Production-grade video rendering quality or durable job persistence.
 - Automatic web material collection.
-- Completed P0 Remotion export.
+- Competition scoring language inside the product UI.
 
 ## QA Notes
 
-- Desktop routes checked: `/parse`, `/imitate`, `/edit`.
-- Desktop interactions checked: template switch, brief input, version switch, generate, scene selection, scene save, redo one scene, theme toggle, language toggle.
-- Schema impact: none.
+- Current workbench routes: `/projects`, `/projects/:id/upload`, `/projects/:id/analyze`, `/projects/:id/brief`, `/projects/:id/diagnosis`, `/projects/:id/plan`, `/projects/:id/generate`, and `/projects/:id/editor`.
+- Browser QA may be blocked in environments where the in-app Browser policy rejects localhost. In that case, use the automated coverage listed in `docs/pro-integration-qa.md` and call out the browser limitation explicitly.

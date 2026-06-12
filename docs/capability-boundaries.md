@@ -69,7 +69,7 @@
 | 语义内容理解 | 未实现 | 不理解画面内容含义（如识别物体、人脸、场景类型）。FFmpeg 仅提供结构特征分析，不含 CV/CLIP 推理 |
 | RAG（检索增强生成） | 未实现 | 无向量数据库、无文档检索管线 |
 | 多 Agent 编排 | 未实现 | 无多角色 Agent 协作，只有单 provider 调用 |
-| 渲染视频输出 | 未实现 | system prompt 明确声明 "Do not claim rendered video output"。`packages/renderer` 接口已预留（P1，待 #8 决定） |
+| 生产级视频输出 | 部分实现 / 受限 | 已实现 workflow job、Remotion fallback、预览/下载 artifact 与安全 render URL；不声称生产级自动成片质量、持久化队列或外部视频模型一定成功 |
 | 实时协作 | 未实现 | 单用户工作流，无多人编辑能力 |
 | 自动素材采集 | 未实现 | 素材由用户提供，不自动抓取网络资源 |
 

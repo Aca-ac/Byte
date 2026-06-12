@@ -205,7 +205,7 @@ Coverage: 2/4 slots directly covered (50%)
 ## What This Demo Does NOT Claim
 
 - No real video semantic understanding (we work with metadata/structure features, not raw video content comprehension)
-- No rendered video output (we produce a plan, not a final video file)
+- No production-grade autonomous video output; workflow preview/download artifacts are demo/fallback outputs driven by the timeline protocol
 - No RAG or multi-agent orchestration
 - Material matching is tag-based, not ML-based
 - Gap strategies are rule-based, not learned

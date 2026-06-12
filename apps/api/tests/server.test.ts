@@ -1080,6 +1080,7 @@ describe("HTTP API", () => {
     });
 
     it("POST /api/admin/config/test-connection returns result for unknown provider with empty key", async () => {
+      resetRuntimeConfig();
       const res = await app.inject({
         method: "POST",
         url: "/api/admin/config/test-connection",
@@ -1098,6 +1099,7 @@ describe("HTTP API", () => {
     });
 
     it("POST /api/admin/config/test-connection with provider=all tests all three", async () => {
+      resetRuntimeConfig();
       const res = await app.inject({
         method: "POST",
         url: "/api/admin/config/test-connection",
@@ -1129,6 +1131,7 @@ describe("HTTP API", () => {
     });
 
     it("POST /api/admin/config/test-connection defaults to all when no body", async () => {
+      resetRuntimeConfig();
       const res = await app.inject({
         method: "POST",
         url: "/api/admin/config/test-connection",
