@@ -16,8 +16,12 @@ import type {
 
 vi.mock("@bod/renderer", () => ({
   renderTimeline: vi.fn(async (input) => {
+    const { mkdir, writeFile } = await import("node:fs/promises");
+    const { dirname } = await import("node:path");
     input.onProgress?.(25);
     input.onProgress?.(100);
+    await mkdir(dirname(input.outputPath), { recursive: true });
+    await writeFile(input.outputPath, "mock mp4");
     return {
       outputPath: input.outputPath,
       durationSeconds: input.timeline.totalDurationSeconds,
@@ -286,7 +290,7 @@ describe("Video workflow jobs", () => {
     expect(job.status.failureReason).toContain("requires at least one input asset");
   });
 
-  it("keeps preview and download artifact URLs tied to the workflow job filename", async () => {
+  it("keeps preview and download artifact URLs tied to the persistent workflow job filename", async () => {
     const renderer = await import("@bod/renderer");
     const renderTimeline = renderer.renderTimeline as ReturnType<typeof vi.fn>;
     renderTimeline.mockImplementationOnce(
@@ -295,7 +299,11 @@ describe("Video workflow jobs", () => {
         timeline: { totalDurationSeconds: number };
         onProgress?: (percent: number) => void;
       }) => {
+        const { mkdir, writeFile } = await import("node:fs/promises");
+        const { dirname } = await import("node:path");
         input.onProgress?.(100);
+        await mkdir(dirname(input.outputPath), { recursive: true });
+        await writeFile(input.outputPath, "mock mp4");
         return {
           outputPath: "../unsafe-name.mp4",
           durationSeconds: input.timeline.totalDurationSeconds,
@@ -316,10 +324,29 @@ describe("Video workflow jobs", () => {
       .map((artifact) => artifact.url);
 
     expect(mediaArtifactUrls).toEqual([
-      `/api/renders/${job.jobId}.mp4`,
-      `/api/renders/${job.jobId}.mp4`,
+      `/api/generated-videos/${job.jobId}.mp4`,
+      `/api/generated-videos/${job.jobId}.mp4`,
     ]);
     expect(mediaArtifactUrls.join(" ")).not.toContain("unsafe-name");
+  });
+
+  it("serves persisted workflow videos after the job record is reloaded", async () => {
+    const create = await app.inject({
+      method: "POST",
+      url: "/api/video/workflows",
+      payload: workflowPayload(),
+    });
+    const job = WorkflowJobSchema.parse(create.json());
+    resetVideoJobStore();
+
+    const download = await app.inject({
+      method: "GET",
+      url: `/api/generated-videos/${job.jobId}.mp4`,
+    });
+
+    expect(download.statusCode).toBe(200);
+    expect(download.headers["content-type"]).toContain("video/mp4");
+    expect(download.body).toContain("mock mp4");
   });
 
   it("streams stored workflow job events as SSE data frames", async () => {

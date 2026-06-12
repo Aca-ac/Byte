@@ -1,13 +1,15 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowRight, Target, Users, Flag, Sparkles, FileText,
-  Film, Image, Type, AlertTriangle,
+  Film, Image, Type, AlertTriangle, Music2,
 } from "lucide-react";
 import { useTranslation } from "../contexts/I18nContext";
 import { useWorkspace } from "../contexts/WorkspaceContext";
 import { useProject } from "../contexts/ProjectContext";
 import { MaterialPool } from "../components/MaterialPool";
+import { completeBrief } from "../api/client";
+import { cleanDisplayText, type ContentBrief } from "@bod/shared";
 
 interface MaterialRecommendation {
   purpose: string;
@@ -20,6 +22,8 @@ export function BriefPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { id: projectId } = useParams<{ id: string }>();
+  const [isCompletingBrief, setIsCompletingBrief] = useState(false);
+  const [completionError, setCompletionError] = useState<string | null>(null);
   const {
     brief, updateBrief, displayStructure, displayMaterials,
     handleMaterialUpload, materialsState,
@@ -36,11 +40,11 @@ export function BriefPage() {
       const needs = slot.requiredAssetTypes;
       const hasMatch = needs.some((t) => materialTypes.includes(t));
       const iconMap: Record<string, typeof Film> = {
-        video: Film, image: Image, text: Type, audio: Film,
+        video: Film, image: Image, text: Type, audio: Music2,
       };
       return {
-        purpose: slot.role,
-        suggestion: slot.visualNeed,
+        purpose: cleanDisplayText(slot.role, { fallback: "素材片段" }),
+        suggestion: cleanDisplayText(slot.visualNeed, { fallback: slot.beat }),
         icon: iconMap[needs[0]] ?? Film,
         covered: hasMatch,
       };
@@ -52,6 +56,31 @@ export function BriefPage() {
     updateProject(projectId, { brief, materials: displayMaterials });
     updateProjectStatus(projectId, "brief");
     navigate(`/projects/${projectId}/plan`);
+  }
+
+  async function handleCompleteBrief() {
+    setIsCompletingBrief(true);
+    setCompletionError(null);
+    try {
+      const result = await completeBrief({
+        structure: displayStructure,
+        brief,
+        materials: displayMaterials,
+      });
+      const patch: Partial<ContentBrief> = {};
+      for (const field of ["audience", "goal", "keyMessage", "sourceText"] as const) {
+        if (!brief[field].trim() && result.brief[field].trim()) {
+          patch[field] = result.brief[field];
+        }
+      }
+      if (Object.keys(patch).length > 0) {
+        updateBrief(patch);
+      }
+    } catch (error) {
+      setCompletionError(error instanceof Error ? error.message : "AI 补全失败");
+    } finally {
+      setIsCompletingBrief(false);
+    }
   }
 
   return (
@@ -74,6 +103,16 @@ export function BriefPage() {
                 <span className="panel-kicker">{t("brief.form.kicker")}</span>
                 <h2>{t("brief.form.title")}</h2>
               </div>
+              <button
+                type="button"
+                className="btn-secondary btn--sm"
+                onClick={handleCompleteBrief}
+                disabled={isCompletingBrief || !brief.title.trim()}
+                data-testid="brief-ai-complete"
+              >
+                <Sparkles size={13} />
+                {isCompletingBrief ? "补全中" : "AI 补全"}
+              </button>
             </div>
             <div className="brief-body">
               <div className="brief-field">
@@ -126,6 +165,11 @@ export function BriefPage() {
                   onChange={(e) => updateBrief({ sourceText: e.target.value })}
                   placeholder={t("brief.field.cta.placeholder")} />
               </div>
+              {completionError && (
+                <p className="form-error" role="alert">
+                  {completionError}
+                </p>
+              )}
             </div>
           </section>
 

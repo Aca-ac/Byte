@@ -2,7 +2,10 @@ import type {
   ViralStructure,
   GeneratedTimeline,
   TimelineScene,
+  MaterialAsset,
+  MaterialDiagnosis,
 } from "@bod/shared";
+import { cleanDisplayText, dedupeDisplayTexts } from "@bod/shared";
 
 // ── Analysis View Model ───────────────────────────────────────
 
@@ -62,24 +65,25 @@ const ASSET_TYPE_LABELS: Record<string, string> = {
 };
 
 function compact(value: string, maxLength: number): string {
-  const normalized = value.replace(/\s+/g, " ").trim();
+  const normalized = cleanDisplayText(value);
   if (normalized.length <= maxLength) return normalized;
   return `${normalized.slice(0, maxLength - 1)}…`;
 }
 
 function slotTransferHint(slot: ViralStructure["slots"][number]): string {
+  const role = cleanDisplayText(slot.role, { fallback: "片段" });
   const packaging =
     slot.packaging.length > 0
-      ? `，包装上保留 ${slot.packaging.slice(0, 2).join("、")}`
+      ? `，包装上保留 ${dedupeDisplayTexts(slot.packaging).slice(0, 2).join("、")}`
       : "";
-  return `保留「${slot.role}」的结构功能：${compact(slot.beat, 42)}；新素材需覆盖 ${compact(slot.visualNeed, 34)}${packaging}。`;
+  return `保留「${role}」的结构功能：${compact(slot.beat, 42)}；新素材需覆盖 ${compact(slot.visualNeed, 34)}${packaging}。`;
 }
 
 function requiredMaterialLine(slot: ViralStructure["slots"][number]): string {
   const types = slot.requiredAssetTypes
     .map((type) => ASSET_TYPE_LABELS[type] ?? type)
     .join(" / ");
-  return `${slot.role}：需要 ${types}，画面重点是 ${compact(slot.visualNeed, 34)}`;
+  return `${cleanDisplayText(slot.role, { fallback: "片段" })}：需要 ${types}，画面重点是 ${compact(slot.visualNeed, 34)}`;
 }
 
 export function mapViralStructureToAnalysisViewModel(
@@ -91,7 +95,7 @@ export function mapViralStructureToAnalysisViewModel(
     .map((note, i) => ({
       icon: ["zap", "target", "type", "trending-up", "flag"][i % 5],
       title: `要点 ${i + 1}`,
-      description: note,
+      description: cleanDisplayText(note, { fallback: `要点 ${i + 1}` }),
     }));
 
   // Reusable slots
@@ -99,12 +103,12 @@ export function mapViralStructureToAnalysisViewModel(
     id: slot.id,
     index: i + 1,
     phase: PHASE_LABELS[slot.phase] ?? slot.phase,
-    role: slot.role,
-    beat: slot.beat,
+    role: cleanDisplayText(slot.role, { fallback: `${PHASE_LABELS[slot.phase] ?? slot.phase}` }),
+    beat: cleanDisplayText(slot.beat, { fallback: slot.role }),
     targetDuration: slot.targetDurationSeconds,
-    visualNeed: slot.visualNeed,
-    packaging: slot.packaging,
-    originalPurpose: slot.beat,
+    visualNeed: cleanDisplayText(slot.visualNeed, { fallback: slot.beat }),
+    packaging: dedupeDisplayTexts(slot.packaging),
+    originalPurpose: cleanDisplayText(slot.beat, { fallback: slot.role }),
     transferHint: slotTransferHint(slot),
   }));
 
@@ -112,16 +116,16 @@ export function mapViralStructureToAnalysisViewModel(
   const rhythmInsight: RhythmInsight = {
     averageShotSeconds: structure.pacing.averageShotSeconds,
     subtitleDensity: structure.style.subtitleDensity,
-    toneKeywords: structure.style.toneKeywords,
-    packagingElements: [
-      ...new Set(structure.slots.flatMap((s) => s.packaging)),
-    ],
+    toneKeywords: dedupeDisplayTexts(structure.style.toneKeywords),
+    packagingElements: dedupeDisplayTexts(
+      structure.slots.flatMap((s) => s.packaging),
+    ),
   };
 
   // Migration suggestion
   const primaryRoles = structure.slots
     .slice(0, 3)
-    .map((slot) => `「${slot.role}」`)
+    .map((slot) => `「${cleanDisplayText(slot.role, { fallback: "片段" })}」`)
     .join("、");
   const primaryNeeds = structure.slots
     .slice(0, 3)
@@ -134,7 +138,7 @@ export function mapViralStructureToAnalysisViewModel(
       .filter((s) => s.confidence < 0.72 || s.requiredAssetTypes.includes("text"))
       .map((s) => {
         const packaging = s.packaging.slice(0, 2).join("、") || "字幕包装";
-        return `若缺少「${s.role}」素材，优先用 ${packaging} 补足 ${compact(s.visualNeed, 30)}`;
+        return `若缺少「${cleanDisplayText(s.role, { fallback: "片段" })}」素材，优先用 ${cleanDisplayText(packaging)} 补足 ${compact(s.visualNeed, 30)}`;
       }),
   };
 
@@ -152,6 +156,7 @@ export interface DiagnosisItem {
   status: DiagnosisStatus;
   impact: string;
   suggestions: string[];
+  materialLabels: string[];
 }
 
 export interface MaterialDiagnosisViewModel {
@@ -217,6 +222,7 @@ export function mapGapReportToMaterialDiagnosisViewModel(
       status,
       impact,
       suggestions,
+      materialLabels: [],
     };
   });
 
@@ -230,6 +236,71 @@ export function mapGapReportToMaterialDiagnosisViewModel(
       totalCount > 0 ? Math.round((coveredCount / totalCount) * 100) : 100,
     coveredCount,
     totalCount,
+  };
+}
+
+function normalizeDiagnosisStatus(
+  status: MaterialDiagnosis["items"][number]["status"],
+): DiagnosisStatus {
+  if (status === "covered") return "covered";
+  if (status === "weak-match") return "weak";
+  if (status === "packaging") return "packaging";
+  if (status === "ai-assist") return "ai-assist";
+  return "missing";
+}
+
+function actionLabel(action: MaterialDiagnosis["items"][number]["recommendedActions"][number]): string {
+  const labels = {
+    upload: "补充上传素材",
+    aigc: "使用 AI 生成镜头",
+    packaging: "用字幕/标题包装补足",
+    reorder: "调整素材顺序",
+    reuse: "复用当前素材",
+    copywriting: "补充文案卡",
+    ignore: "暂时忽略",
+  } satisfies Record<
+    MaterialDiagnosis["items"][number]["recommendedActions"][number],
+    string
+  >;
+  return labels[action];
+}
+
+function sameSceneId(left: string, right: string): boolean {
+  if (left === right) return true;
+  return left.replace(/^draft-/, "") === right.replace(/^draft-/, "");
+}
+
+export function mapMaterialDiagnosisToViewModel(
+  diagnosis: MaterialDiagnosis,
+  timeline: GeneratedTimeline,
+  materials: MaterialAsset[],
+): MaterialDiagnosisViewModel {
+  const materialById = new Map(materials.map((asset) => [asset.id, asset]));
+  const items: DiagnosisItem[] = diagnosis.items.map((item) => {
+    const scene =
+      timeline.scenes.find((candidate) => sameSceneId(candidate.id, item.sceneId)) ??
+      timeline.scenes.find((candidate) =>
+        candidate.sourceSlotIds.some((slotId) => sameSceneId(slotId, item.sceneId)),
+      );
+    return {
+      sceneId: item.sceneId,
+      sceneTitle: scene?.title ?? item.sceneId,
+      scenePurpose: scene?.script ?? scene?.title ?? item.sceneId,
+      status: normalizeDiagnosisStatus(item.status),
+      impact: cleanDisplayText(item.impact, { fallback: "素材诊断已完成。" }),
+      suggestions: item.recommendedActions.map(actionLabel),
+      materialLabels: item.materialAssetIds
+        .map((assetId) => materialById.get(assetId)?.label)
+        .filter((label): label is string => Boolean(label))
+        .map((label) => cleanDisplayText(label)),
+    };
+  });
+  const coveredCount = items.filter((item) => item.status === "covered").length;
+  return {
+    items,
+    coveragePercent: Math.round(diagnosis.coverageScore * 100),
+    coveredCount,
+    totalCount: items.length,
   };
 }
 
@@ -281,14 +352,16 @@ export function mapTimelineToCreationPlanViewModel(
       id: scene.id,
       index: i + 1,
       timeRange: `${formatTime(start)} - ${formatTime(accumulated)}`,
-      purpose: scene.title,
-      visualDescription: scene.visualDirection,
-      subtitle: scene.script,
+      purpose: cleanDisplayText(scene.title, { fallback: `片段 ${i + 1}` }),
+      visualDescription: cleanDisplayText(scene.visualDirection, {
+        fallback: scene.title,
+      }),
+      subtitle: cleanDisplayText(scene.script, { fallback: scene.title }),
       material: scene.materialAssetIds.length > 0 ? "已分配素材" : "待补充",
       packagingStyle: scene.packaging.join(", ") || "标准",
       generationRoute,
       referenceSource: slot
-        ? `参考原视频的${slot.role}结构`
+        ? `参考原视频的${cleanDisplayText(slot.role, { fallback: "片段" })}结构`
         : "自定义片段",
     };
   });

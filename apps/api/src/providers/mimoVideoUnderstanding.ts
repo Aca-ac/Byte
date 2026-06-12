@@ -1,4 +1,5 @@
 import type { VideoUnderstandingInput } from "./types";
+import { cleanDisplayText, dedupeDisplayTexts } from "@bod/shared";
 import {
   isMiMoPlaceholderSummary,
   minString,
@@ -33,8 +34,8 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function pickString(...values: unknown[]): string | undefined {
   for (const value of values) {
-    if (typeof value === "string" && value.trim().length > 0) {
-      return value.trim();
+    if (typeof value === "string" && cleanDisplayText(value).length > 0) {
+      return cleanDisplayText(value);
     }
   }
   return undefined;
@@ -47,9 +48,9 @@ function positiveNumber(value: unknown): number | undefined {
 
 function stringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return value
+  return dedupeDisplayTexts(value
     .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
-    .map((item) => item.trim());
+    .map((item) => item.trim()));
 }
 
 function normalizeShotType(value: unknown): string {

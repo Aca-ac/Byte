@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import {
   findStructureExperienceCases,
+  cleanDisplayText,
   type CreativeQuestion,
   type CreativeAnswer,
   type ContentBrief,
@@ -338,7 +339,9 @@ export function PlanPage() {
               {displayStructure.slots.map((slot, i) => (
                 <div className="plan-structure-item" key={slot.id}>
                   <span className="plan-structure-index">{String(i + 1).padStart(2, "0")}</span>
-                  <span className="plan-structure-role">{slot.role}</span>
+                  <span className="plan-structure-role">
+                    {cleanDisplayText(slot.role, { fallback: "片段" })}
+                  </span>
                 </div>
               ))}
             </div>

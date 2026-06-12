@@ -1,6 +1,7 @@
 import { AbsoluteFill, Sequence } from "remotion";
 import type { GeneratedTimeline } from "@bod/shared";
 import { renderScene } from "./scenes";
+import { readableTextStyle } from "./textStyles";
 
 export const TIMELINE_COMPOSITION_ID = "TimelineComposition";
 
@@ -11,7 +12,9 @@ interface Props {
 
 export function TimelineComposition({ timeline, fps }: Props) {
   return (
-    <AbsoluteFill style={{ backgroundColor: "#0a0a0a" }}>
+    <AbsoluteFill
+      style={readableTextStyle({ backgroundColor: "#0a0a0a" })}
+    >
       {timeline.scenes.map((scene) => {
         const startFrame = Math.round(scene.startSeconds * fps);
         const durationFrames = Math.max(

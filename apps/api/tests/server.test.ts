@@ -384,6 +384,31 @@ describe("HTTP API", () => {
     expect(data.sizeBytes).toBeGreaterThan(0);
   });
 
+  it("POST /api/upload accepts audio files and returns audio material metadata", async () => {
+    const boundary = "----audioboundary";
+    const parts = [
+      `--${boundary}`,
+      `Content-Disposition: form-data; name="file"; filename="campus-ambience.mp3"`,
+      "Content-Type: audio/mpeg",
+      "",
+      "fake-audio-bytes",
+      `--${boundary}--`,
+    ];
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/upload",
+      headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+      payload: parts.join("\r\n") + "\r\n",
+    });
+
+    expect(res.statusCode).toBe(200);
+    const data = res.json();
+    expect(data.type).toBe("audio");
+    expect(data.label).toBe("campus-ambience.mp3");
+    expect(data.mimeType).toBe("audio/mpeg");
+    expect(data.tags).toEqual(expect.arrayContaining(["audio", "mp3"]));
+  });
+
   // ---- upload/batch -------------------------------------------------------
 
   it("POST /api/upload/batch accepts two valid files", async () => {

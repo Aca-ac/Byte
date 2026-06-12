@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Boxes, Plus, Film, Image, FileText, Upload, CheckCircle2, Loader2, AlertTriangle, Clock } from "lucide-react";
+import { Boxes, Plus, Film, Image, FileText, Upload, CheckCircle2, Loader2, AlertTriangle, Clock, Music2 } from "lucide-react";
 import type { MaterialAsset, AnalysisStatus } from "@bod/shared";
 import { useTranslation } from "../contexts/I18nContext";
 import type { UploadAssetResponse } from "../api/client";
@@ -25,7 +25,8 @@ function MaterialCard({ asset }: { asset: MaterialAsset }) {
   const { t } = useTranslation();
   const isVideo = asset.type === "video";
   const isImage = asset.type === "image";
-  const Icon = isVideo ? Film : isImage ? Image : FileText;
+  const isAudio = asset.type === "audio";
+  const Icon = isVideo ? Film : isImage ? Image : isAudio ? Music2 : FileText;
 
   // Get extended fields if available (from UploadAssetResponse)
   const extended = asset as Partial<UploadAssetResponse>;
@@ -123,7 +124,7 @@ export function MaterialPool({ materials, constraints, onMaterialUpload, uploadE
           ref={inputRef}
           type="file"
           multiple
-          accept="video/*,image/*,text/plain"
+          accept="video/*,image/*,audio/*,text/plain"
           className="hidden-input"
           onChange={handleChange}
         />

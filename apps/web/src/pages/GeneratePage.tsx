@@ -5,18 +5,23 @@ import {
   Download, ArrowRight, RefreshCw, ArrowLeft, Film,
 } from "lucide-react";
 import type {
+  ExecutablePlan,
   ExpectedGenerationOutput,
   FallbackGenerationRoute,
   GenerationRoute,
   JobStatusState,
+  MaterialDiagnosis,
   MaterialAsset,
+  ProjectVersion,
   ProjectVideoJobSummary,
   SceneGenerationPlan,
+  StoryboardDraft,
   TimelineScene,
   VideoJobStatusEnum,
   WorkflowArtifact,
   WorkflowJob,
 } from "@bod/shared";
+import { SceneGenerationPlanSchema } from "@bod/shared";
 import { createWorkflowJob } from "../api/client";
 import { useTranslation } from "../contexts/I18nContext";
 import { useWorkspace } from "../contexts/WorkspaceContext";
@@ -122,6 +127,8 @@ function buildScenePlan(
       : "按创作方案使用默认成片拼接路线",
     inputAssets: scene.materialAssetIds,
     params: {
+      title: scene.title,
+      script: scene.script,
       prompt: buildPrompt(scene),
       durationSeconds: clampSceneDuration(scene.durationSeconds),
       visualDirection: scene.visualDirection,
@@ -133,6 +140,67 @@ function buildScenePlan(
     displayLabel: ROUTE_LABELS[route],
     packagingAtoms: [],
     knowledgeCaseIds: [],
+  };
+}
+
+function normalizeExecutableScenePlan(
+  route: ExecutablePlan["generationRoutes"][number],
+  timeline: TimelineScene[],
+): SceneGenerationPlan | null {
+  const parsed = SceneGenerationPlanSchema.safeParse(route);
+  if (!parsed.success) return null;
+  const scene = timeline.find((item) => item.id === parsed.data.sceneId);
+  const durationSeconds =
+    typeof parsed.data.params.durationSeconds === "number"
+      ? clampSceneDuration(parsed.data.params.durationSeconds)
+      : scene
+        ? clampSceneDuration(scene.durationSeconds)
+        : 4;
+  return {
+    ...parsed.data,
+    params: {
+      ...parsed.data.params,
+      durationSeconds,
+      title:
+        typeof parsed.data.params.title === "string"
+          ? parsed.data.params.title
+          : scene?.title,
+      script:
+        typeof parsed.data.params.script === "string"
+          ? parsed.data.params.script
+          : scene?.script,
+      visualDirection:
+        typeof parsed.data.params.visualDirection === "string"
+          ? parsed.data.params.visualDirection
+          : scene?.visualDirection,
+    },
+  };
+}
+
+function resolveWorkflowScenePlans(input: {
+  executablePlan: ExecutablePlan | null;
+  activeTimeline: { id: string; scenes: TimelineScene[] };
+  displayMaterials: MaterialAsset[];
+}): { planId: string; scenePlans: SceneGenerationPlan[] } {
+  const executableRoutes =
+    input.executablePlan?.generationRoutes
+      .map((route) =>
+        normalizeExecutableScenePlan(route, input.executablePlan?.timeline.scenes ?? input.activeTimeline.scenes),
+      )
+      .filter((route): route is SceneGenerationPlan => route !== null) ?? [];
+
+  if (input.executablePlan && executableRoutes.length > 0) {
+    return {
+      planId: input.executablePlan.id,
+      scenePlans: executableRoutes,
+    };
+  }
+
+  return {
+    planId: input.activeTimeline.id,
+    scenePlans: input.activeTimeline.scenes.map((scene) =>
+      buildScenePlan(scene, input.displayMaterials),
+    ),
   };
 }
 
@@ -161,6 +229,36 @@ function buildWorkflowSummary(job: WorkflowJob): ProjectVideoJobSummary {
   };
 }
 
+function mergeVideoJobs(
+  summary: ProjectVideoJobSummary,
+  existing: ProjectVideoJobSummary[],
+): ProjectVideoJobSummary[] {
+  return [
+    summary,
+    ...existing.filter((job) => job.jobId !== summary.jobId),
+  ];
+}
+
+function buildProjectVersion(input: {
+  summary: ProjectVideoJobSummary;
+  existingVersions: ProjectVersion[];
+  storyboard: StoryboardDraft | null;
+  diagnosis: MaterialDiagnosis | null;
+  executablePlan: ExecutablePlan | null;
+}): ProjectVersion {
+  const label = `视频版本 ${input.existingVersions.length + 1}`;
+  return {
+    id: `version-${input.summary.jobId}`,
+    label,
+    storyboard: input.storyboard,
+    diagnosis: input.diagnosis,
+    executablePlan: input.executablePlan,
+    videoJobs: [input.summary],
+    createdAt: input.summary.createdAt,
+    updatedAt: input.summary.updatedAt,
+  };
+}
+
 export function GeneratePage() {
   const { t } = useTranslation();
   const sanitizeProviderDisplayText = useCallback(
@@ -174,7 +272,13 @@ export function GeneratePage() {
   );
   const navigate = useNavigate();
   const { id: projectId } = useParams<{ id: string }>();
-  const { activeTimeline, displayMaterials } = useWorkspace();
+  const {
+    activeTimeline,
+    displayMaterials,
+    executablePlan,
+    storyboardDraft,
+    materialDiagnosis,
+  } = useWorkspace();
   const {
     setActiveProjectId,
     updateProject,
@@ -201,6 +305,15 @@ export function GeneratePage() {
     () => videoJobs.filter((job) => isDownloadableStatus(job.status)),
     [videoJobs],
   );
+  const workflowPlan = useMemo(
+    () =>
+      resolveWorkflowScenePlans({
+        executablePlan,
+        activeTimeline,
+        displayMaterials,
+      }),
+    [activeTimeline, displayMaterials, executablePlan],
+  );
 
   const handleStartGenerate = useCallback(async () => {
     if (!projectId) return;
@@ -218,19 +331,29 @@ export function GeneratePage() {
       }
 
       const job = await createWorkflowJob({
-        planId: activeTimeline.id,
+        planId: workflowPlan.planId,
         mode: "full-video",
-        scenePlans: activeTimeline.scenes.map((scene) =>
-          buildScenePlan(scene, displayMaterials),
-        ),
+        scenePlans: workflowPlan.scenePlans,
         versionVariant: "balanced",
       });
       setProgress(job.status.progress);
 
       const summary = buildWorkflowSummary(job);
-      finalJobs = [summary];
+      const existingJobs = activeProject?.videoJobs ?? videoJobs;
+      const existingVersions = activeProject?.versions ?? [];
+      finalJobs = mergeVideoJobs(summary, existingJobs);
+      const versions = [
+        buildProjectVersion({
+          summary,
+          existingVersions,
+          storyboard: storyboardDraft,
+          diagnosis: materialDiagnosis,
+          executablePlan,
+        }),
+        ...existingVersions.filter((version) => version.id !== `version-${summary.jobId}`),
+      ];
       setVideoJobs(finalJobs);
-      updateProject(projectId, { videoJobs: finalJobs });
+      updateProject(projectId, { videoJobs: finalJobs, versions });
 
       if (job.status.status === "failed") {
         throw new Error(job.status.failureReason ?? t("generate.error.unknown"));
@@ -252,13 +375,19 @@ export function GeneratePage() {
       updateProjectStatus(projectId, "failed");
     }
   }, [
+    activeProject?.versions,
+    activeProject?.videoJobs,
     activeTimeline.scenes,
-    displayMaterials,
+    executablePlan,
+    materialDiagnosis,
     projectId,
     sanitizeProviderDisplayText,
+    storyboardDraft,
     t,
     updateProject,
     updateProjectStatus,
+    videoJobs,
+    workflowPlan,
   ]);
 
   const handleRetry = useCallback(() => {
@@ -291,6 +420,14 @@ export function GeneratePage() {
                 <span className="generate-summary-label">{t("generate.summary.duration")}</span>
                 <span className="generate-summary-value">{activeTimeline.totalDurationSeconds}s</span>
               </div>
+            </div>
+
+            <div className="generate-route-summary" data-testid="generate-route-summary">
+              {workflowPlan.scenePlans.map((plan) => (
+                <span key={plan.sceneId} className="generate-route-chip">
+                  {plan.displayLabel}
+                </span>
+              ))}
             </div>
 
             <button

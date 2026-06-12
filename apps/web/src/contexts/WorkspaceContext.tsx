@@ -27,6 +27,7 @@ import {
   generateTimeline,
   generateTimelineStream,
   regenerateCreativeScene,
+  runCreativePipeline,
   uploadFile,
   uploadFiles,
   type Adjustments,
@@ -277,6 +278,26 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       materials: displayMaterials,
       options,
     };
+
+    try {
+      setStatusKey("status.generating.scene");
+      const pipeline = await runCreativePipeline({
+        structure: generateInput.structure,
+        brief: generateInput.brief,
+        materials: generateInput.materials,
+      });
+      setStoryboardDraft(pipeline.storyboard);
+      setMaterialDiagnosis(pipeline.diagnosis);
+      setExecutablePlan(pipeline.executablePlan);
+      setGeneratedTimeline(pipeline.executablePlan.timeline);
+      setUsedDemoFallback(false);
+      setStatusKey("status.timeline.ready");
+      return;
+    } catch {
+      setStoryboardDraft(null);
+      setMaterialDiagnosis(null);
+      setExecutablePlan(null);
+    }
 
     try {
       setStatusKey("status.generating.scene");

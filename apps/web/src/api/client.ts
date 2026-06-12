@@ -205,6 +205,40 @@ export async function fetchCreativeQuestions(input: {
   return parseProjectResponse<CreativeQuestionSet>(response);
 }
 
+export async function completeBrief(input: {
+  structure: ViralStructure;
+  brief: Partial<ContentBrief>;
+  materials: MaterialAsset[];
+}): Promise<{ brief: ContentBrief; assumptions: string[] }> {
+  const response = await fetch("/api/creative/brief-completion", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return parseProjectResponse<{ brief: ContentBrief; assumptions: string[] }>(response);
+}
+
+export async function runCreativePipeline(input: {
+  structure: ViralStructure;
+  brief: ContentBrief;
+  materials: MaterialAsset[];
+}): Promise<{
+  storyboard: StoryboardDraft;
+  diagnosis: MaterialDiagnosis;
+  executablePlan: ExecutablePlan;
+}> {
+  const response = await fetch("/api/creative/pipeline", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return parseProjectResponse<{
+    storyboard: StoryboardDraft;
+    diagnosis: MaterialDiagnosis;
+    executablePlan: ExecutablePlan;
+  }>(response);
+}
+
 export async function createStoryboardDraft(input: {
   structure: ViralStructure;
   brief: ContentBrief;

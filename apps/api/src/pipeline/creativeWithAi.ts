@@ -87,13 +87,21 @@ function expectedOutput(route: GenerationRoute): ExpectedGenerationOutput {
 }
 
 function routeParams(route: GenerationRoute, scene: GeneratedTimeline["scenes"][number]) {
+  const base = {
+    title: scene.title,
+    script: scene.script,
+    durationSeconds: scene.durationSeconds,
+    visualDirection: scene.visualDirection,
+  };
   if (route === "seedance-video") {
     return {
+      ...base,
       prompt: `${scene.visualDirection}。字幕文案：${scene.script}`,
     };
   }
   if (route === "crop-zoom") {
     return {
+      ...base,
       crop: "center",
       zoom: 1.15,
       prompt: scene.visualDirection,
@@ -101,16 +109,19 @@ function routeParams(route: GenerationRoute, scene: GeneratedTimeline["scenes"][
   }
   if (route === "subtitle-packaging") {
     return {
+      ...base,
       subtitleStyle: scene.packaging.join("、") || "重点字幕",
     };
   }
   if (route === "hyperframes-html") {
     return {
+      ...base,
       htmlTemplate: "text-card",
       copy: scene.script,
     };
   }
   return {
+    ...base,
     composition: "TimelineComposition",
   };
 }

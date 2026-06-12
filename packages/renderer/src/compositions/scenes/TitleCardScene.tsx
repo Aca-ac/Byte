@@ -1,5 +1,6 @@
 import { AbsoluteFill, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { TimelineScene } from "@bod/shared";
+import { readableTextStyle } from "../textStyles";
 
 interface Props {
   scene: TimelineScene;
@@ -18,6 +19,7 @@ export function TitleCardScene({ scene }: Props) {
   return (
     <AbsoluteFill
       style={{
+        fontFamily: readableTextStyle().fontFamily,
         justifyContent: "center",
         alignItems: "center",
         padding: 100,
@@ -26,25 +28,25 @@ export function TitleCardScene({ scene }: Props) {
       }}
     >
       <h1
-        style={{
+        style={readableTextStyle({
           fontSize: 64,
           fontWeight: 800,
           color: "#e94560",
           textAlign: "center",
           marginBottom: 32,
           transform: `scale(${0.9 + scale * 0.1})`,
-        }}
+        })}
       >
         {scene.title}
       </h1>
       <p
-        style={{
+        style={readableTextStyle({
           fontSize: 34,
           color: "#a8a8b3",
           textAlign: "center",
           lineHeight: 1.6,
           maxWidth: 850,
-        }}
+        })}
       >
         {scene.script}
       </p>

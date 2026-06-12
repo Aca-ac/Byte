@@ -1,5 +1,17 @@
 # Change Record
 
+## 2026-06-12 (issue #98 — workbench quality repair and persistent video versions)
+
+- Added shared display-text sanitization and wired it through MiMo video-understanding normalization, fallback structure generation, analysis/brief/plan mappers, and project-facing UI so raw Markdown headings like `### 视频内容详细分析` no longer leak into reusable fragments, rhythm notes, migration suggestions, or material recommendations.
+- Added AI brief completion via `/api/creative/brief-completion` and a Brief page `AI 补全` action that fills only missing audience/goal/sourceText/keyMessage fields without overwriting user-entered title or core message.
+- Added audio material support end to end: upload MIME allowlist, material picker `audio/*`, and audio card icon display.
+- Added `/api/creative/pipeline` and updated web generation to prefer the unified storyboard/diagnosis/executable-plan pipeline before legacy fallbacks, reducing repeated independent mock-like planning.
+- Updated Diagnosis page to render persisted `MaterialDiagnosis` impacts, recommended actions, and matched asset names instead of deriving every diagnostic card from timeline gap flags.
+- Updated Generate page to submit `executablePlan.generationRoutes` when available, display route chips before generation, and append generated job summaries plus `ProjectVersion` entries so multiple downloadable versions survive refresh.
+- Added persistent workflow video storage under `GENERATED_VIDEO_DIR` or `data/generated-videos`, exposed via `/api/generated-videos/:filename`, while keeping legacy `/api/renders` available for temporary renders.
+- Improved workflow timeline rendering inputs by passing explicit title/script/visualDirection/duration into scene plans and using those fields before raw prompts in the renderer timeline.
+- Added CJK-capable Remotion font support with bundled `@fontsource/noto-sans-sc` and shared renderer text styles to reduce Chinese glyph boxes in generated videos.
+
 ## 2026-06-12 (issue #87 / PRO-01 — publishable workflow protocol)
 
 - Created the PRO issue set from `docs/updateplan.md`: #87 through #91. PRO-01 is ready for implementation; PRO-02 through PRO-05 are dependency-blocked.

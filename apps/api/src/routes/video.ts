@@ -31,6 +31,11 @@ import {
   updateWorkflowJob,
   syncSeedanceStatus,
 } from "../services/videoJobStore";
+import {
+  generatedVideoDir,
+  isGeneratedVideoFilename,
+  persistGeneratedVideo,
+} from "../services/generatedVideoStore";
 import { resolveAbsoluteMediaUrl } from "../utils/mediaUrl";
 
 // ── Video Generation Routes ──────────────────────────────────────
@@ -149,9 +154,23 @@ function numericParam(
 
 function scenePlanPrompt(plan: SceneGenerationPlan): string {
   return (
-    stringParam(plan.params, "prompt") ??
     stringParam(plan.params, "copy") ??
+    stringParam(plan.params, "script") ??
+    stringParam(plan.params, "prompt") ??
     stringParam(plan.params, "title") ??
+    plan.reason
+  );
+}
+
+function scenePlanTitle(plan: SceneGenerationPlan): string {
+  return stringParam(plan.params, "title") ?? plan.displayLabel;
+}
+
+function scenePlanScript(plan: SceneGenerationPlan): string {
+  return (
+    stringParam(plan.params, "script") ??
+    stringParam(plan.params, "copy") ??
+    stringParam(plan.params, "prompt") ??
     plan.reason
   );
 }
@@ -174,8 +193,8 @@ function buildWorkflowTimeline(input: {
       id: plan.sceneId,
       startSeconds: cursor,
       durationSeconds: duration,
-      title: plan.displayLabel,
-      script: scenePlanPrompt(plan),
+      title: scenePlanTitle(plan),
+      script: scenePlanScript(plan),
       visualDirection:
         stringParam(plan.params, "visualDirection") ?? scenePlanPrompt(plan),
       sourceSlotIds: [plan.sceneId],
@@ -231,7 +250,8 @@ async function renderWorkflowWithRemotion(input: {
   });
 
   remotionProgress.set(input.jobId, 100);
-  return result.outputPath;
+  void result;
+  return outputPath;
 }
 
 // ── 安全 Seedance 调用 ───────────────────────────────────────────
@@ -385,8 +405,11 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
         planId: input.planId,
         scenePlans: selectedScenePlans,
       });
-      void outputPath;
-      const artifactUrl = `/api/renders/${job.jobId}.mp4`;
+      const persisted = await persistGeneratedVideo({
+        jobId: job.jobId,
+        sourcePath: outputPath,
+      });
+      const artifactUrl = persisted.url;
       const artifacts: WorkflowArtifact[] = [
         {
           id: `${job.jobId}-preview`,
@@ -477,6 +500,41 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
       reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
     }
     reply.raw.end();
+  });
+
+  app.get("/api/generated-videos/:filename", async (request, reply) => {
+    const { filename } = request.params as { filename: string };
+
+    if (!isGeneratedVideoFilename(filename)) {
+      return reply.status(400).send({
+        error: "Invalid generated video filename",
+        code: "BAD_REQUEST",
+      });
+    }
+
+    const filepath = join(generatedVideoDir(), filename);
+
+    try {
+      const fileStat = await stat(filepath);
+      if (!fileStat.isFile()) {
+        return reply.status(404).send({
+          error: "Generated video not found",
+          code: "NOT_FOUND",
+        });
+      }
+
+      reply.type("video/mp4");
+      reply.header("cache-control", "public, max-age=31536000, immutable");
+      return reply.send(createReadStream(filepath));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        return reply.status(404).send({
+          error: "Generated video not found",
+          code: "NOT_FOUND",
+        });
+      }
+      throw err;
+    }
   });
 
   // ── POST /api/video/generate ───────────────────────────────────

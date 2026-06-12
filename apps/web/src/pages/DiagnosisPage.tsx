@@ -10,6 +10,7 @@ import { useWorkspace } from "../contexts/WorkspaceContext";
 import { useProject } from "../contexts/ProjectContext";
 import {
   mapGapReportToMaterialDiagnosisViewModel,
+  mapMaterialDiagnosisToViewModel,
   type DiagnosisStatus,
 } from "../utils/mappers";
 
@@ -28,7 +29,7 @@ export function DiagnosisPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { id: projectId } = useParams<{ id: string }>();
-  const { activeTimeline } = useWorkspace();
+  const { activeTimeline, materialDiagnosis, displayMaterials } = useWorkspace();
   const { setActiveProjectId, updateProject, updateProjectStatus } = useProject();
   const [showContent, setShowContent] = useState(false);
 
@@ -42,8 +43,15 @@ export function DiagnosisPage() {
   }, [projectId, setActiveProjectId]);
 
   const diagnosis = useMemo(
-    () => mapGapReportToMaterialDiagnosisViewModel(activeTimeline),
-    [activeTimeline],
+    () =>
+      materialDiagnosis
+        ? mapMaterialDiagnosisToViewModel(
+            materialDiagnosis,
+            activeTimeline,
+            displayMaterials,
+          )
+        : mapGapReportToMaterialDiagnosisViewModel(activeTimeline),
+    [activeTimeline, displayMaterials, materialDiagnosis],
   );
 
   function handleProceed() {
@@ -121,6 +129,16 @@ export function DiagnosisPage() {
 
               <p className="diagnosis-card-purpose">{item.scenePurpose}</p>
               <p className="diagnosis-card-impact">{item.impact}</p>
+
+              {item.materialLabels.length > 0 && (
+                <div className="diagnosis-card-materials">
+                  {item.materialLabels.map((label) => (
+                    <span key={label} className="diagnosis-card-material">
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               {item.suggestions.length > 0 && (
                 <div className="diagnosis-card-suggestions">

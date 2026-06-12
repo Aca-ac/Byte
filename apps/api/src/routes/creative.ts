@@ -8,8 +8,13 @@ import {
   MaterialDiagnosisSchema,
   StoryboardDraftSchema,
   ViralStructureSchema,
+  cleanDisplayText,
+  type ContentBrief,
+  type MaterialAsset,
+  type ViralStructure,
 } from "@bod/shared";
 import {
+  buildCreativePipelineWithOptionalAi,
   buildDiagnosisWithOptionalAi,
   buildExecutablePlanWithOptionalAi,
   buildStoryboardWithOptionalAi,
@@ -35,6 +40,91 @@ function readMaterials(input: unknown) {
   return Array.isArray(input)
     ? input.map((item) => MaterialAssetSchema.parse(item))
     : [];
+}
+
+function textOrEmpty(value: unknown): string {
+  return typeof value === "string" ? cleanDisplayText(value) : "";
+}
+
+function buildSourceText(input: {
+  structure: ViralStructure;
+  materials: MaterialAsset[];
+  title: string;
+  keyMessage: string;
+}): string {
+  const slotHints = input.structure.slots
+    .slice(0, 4)
+    .map((slot) => cleanDisplayText(slot.role))
+    .filter(Boolean);
+  const materialHints = input.materials
+    .slice(0, 4)
+    .flatMap((material) => [material.label, ...material.tags])
+    .map((item) => cleanDisplayText(item))
+    .filter(Boolean);
+  const hints = [...slotHints, ...materialHints];
+  if (hints.length > 0) return hints.join("、");
+  return `${input.title}、${input.keyMessage}`;
+}
+
+function completeBrief(input: {
+  structure: ViralStructure;
+  brief: Partial<ContentBrief> & Record<string, unknown>;
+  materials: MaterialAsset[];
+}) {
+  const title =
+    textOrEmpty(input.brief.title) ||
+    cleanDisplayText(input.structure.title, { fallback: "未命名创作主题" });
+  const keyMessage =
+    textOrEmpty(input.brief.keyMessage) ||
+    `围绕「${title}」提炼一个能被短视频观众快速理解的核心记忆点。`;
+  const titleContext = `${title} ${keyMessage}`;
+  const isCampus = /校园|大学|学生|夜市|操场/.test(titleContext);
+  const isLocalLife = input.structure.templateId === "local-life-record";
+
+  const audience =
+    textOrEmpty(input.brief.audience) ||
+    (isCampus
+      ? "喜欢校园生活记录和城市散步的大学生"
+      : isLocalLife
+        ? "关注附近生活方式和真实探店体验的本地用户"
+        : "对该主题已有兴趣、愿意停留了解细节的目标用户");
+  const goal =
+    textOrEmpty(input.brief.goal) ||
+    (isCampus
+      ? "让观众产生想去逛一次、约朋友一起慢下来的兴趣"
+      : `让观众对「${title}」产生兴趣并愿意继续了解`);
+  const sourceText =
+    textOrEmpty(input.brief.sourceText) ||
+    buildSourceText({
+      structure: input.structure,
+      materials: input.materials,
+      title,
+      keyMessage,
+    });
+
+  const completed = ContentBriefSchema.parse({
+    id:
+      textOrEmpty(input.brief.id) ||
+      `brief-${input.structure.templateId}-${Date.now()}`,
+    templateId: input.brief.templateId ?? input.structure.templateId,
+    title,
+    audience,
+    goal,
+    keyMessage,
+    sourceText,
+    constraints: Array.isArray(input.brief.constraints)
+      ? input.brief.constraints.map((item) => cleanDisplayText(String(item))).filter(Boolean)
+      : [],
+  });
+
+  const assumptions = [
+    "根据创作主题、参考结构槽位和已上传素材补全空白字段。",
+    isCampus
+      ? "主题包含校园/夜市语义，默认面向校园生活记录受众。"
+      : "未识别到更细分受众时，默认面向对主题已有兴趣的短视频观众。",
+  ];
+
+  return { brief: completed, assumptions };
 }
 
 export async function creativeRoutes(app: FastifyInstance) {
@@ -89,6 +179,50 @@ export async function creativeRoutes(app: FastifyInstance) {
           ? ["信息已足够，可直接进入分镜草案。"]
           : [],
       });
+    },
+  );
+
+  app.post(
+    "/api/creative/brief-completion",
+    { schema: { body: genericBodySchema } },
+    async (request, reply) => {
+      try {
+        const body = request.body as {
+          structure: unknown;
+          brief?: Record<string, unknown>;
+          materials?: unknown[];
+        };
+        return completeBrief({
+          structure: ViralStructureSchema.parse(body.structure),
+          brief: body.brief ?? {},
+          materials: readMaterials(body.materials),
+        });
+      } catch (error) {
+        if (error instanceof ZodError) return reply.status(400).send(formatZodError(error));
+        throw error;
+      }
+    },
+  );
+
+  app.post(
+    "/api/creative/pipeline",
+    { schema: { body: genericBodySchema } },
+    async (request, reply) => {
+      try {
+        const body = request.body as {
+          structure: unknown;
+          brief: unknown;
+          materials?: unknown[];
+        };
+        return await buildCreativePipelineWithOptionalAi({
+          structure: ViralStructureSchema.parse(body.structure),
+          brief: ContentBriefSchema.parse(body.brief),
+          materials: readMaterials(body.materials),
+        });
+      } catch (error) {
+        if (error instanceof ZodError) return reply.status(400).send(formatZodError(error));
+        throw error;
+      }
     },
   );
 

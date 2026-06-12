@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ContentBriefSchema,
   CreativeQuestionSetSchema,
   ExecutablePlanSchema,
   MaterialDiagnosisSchema,
@@ -57,6 +58,55 @@ describe("Creative staged API", () => {
     });
     expect(complete.statusCode).toBe(200);
     expect(CreativeQuestionSetSchema.parse(complete.json()).questions).toHaveLength(0);
+  });
+
+  it("completes missing brief fields from a topic without overwriting user input", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/creative/brief-completion",
+      payload: {
+        structure: demo.structure,
+        brief: {
+          ...demo.brief,
+          title: "把校园夜市拍出家乡烟火气",
+          audience: "",
+          goal: "",
+          keyMessage: "夜市最动人的不是摊位多，而是放学后一起慢下来。",
+          sourceText: "",
+        },
+        materials: [],
+      },
+    });
+
+    expect(res.statusCode).toBe(200);
+    const completed = ContentBriefSchema.parse(res.json().brief);
+    expect(completed.title).toBe("把校园夜市拍出家乡烟火气");
+    expect(completed.keyMessage).toBe(
+      "夜市最动人的不是摊位多，而是放学后一起慢下来。",
+    );
+    expect(completed.audience).toContain("校园");
+    expect(completed.goal.length).toBeGreaterThan(2);
+    expect(completed.sourceText.length).toBeGreaterThan(2);
+    expect(res.json().assumptions.length).toBeGreaterThan(0);
+  });
+
+  it("runs the unified creative pipeline and returns storyboard, diagnosis, and executable plan together", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/creative/pipeline",
+      payload: basePayload(),
+    });
+
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    const storyboard = StoryboardDraftSchema.parse(body.storyboard);
+    const diagnosis = MaterialDiagnosisSchema.parse(body.diagnosis);
+    const plan = ExecutablePlanSchema.parse(body.executablePlan);
+
+    expect(diagnosis.storyboardId).toBe(storyboard.id);
+    expect(plan.storyboardId).toBe(storyboard.id);
+    expect(plan.diagnosisId).toBe(diagnosis.id);
+    expect(plan.timeline.scenes).toHaveLength(storyboard.scenes.length);
   });
 
   it("creates a storyboard draft with knowledge case references", async () => {

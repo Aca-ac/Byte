@@ -110,4 +110,63 @@ describe("buildViralStructureFromVideoUnderstanding", () => {
     expect(structure.style.toneKeywords.join("、")).toContain("湖边蓝调");
     expect(structure.explainabilityNotes.join("\n")).not.toContain("模板迁移");
   });
+
+  it("does not leak raw markdown analysis text into fallback structure fields", () => {
+    const vu = VideoUnderstandingOutputSchema.parse({
+      id: "vu-markdown",
+      sampleName: "markdown.mp4",
+      analyzedAt: "2026-06-12T00:00:00.000Z",
+      durationSeconds: 22,
+      scenes: [
+        {
+          sceneIndex: 0,
+          startTimeSeconds: 0,
+          endTimeSeconds: 22,
+          description:
+            "### 视频内容详细分析 ##### 一、画面主体与场景变化 1. **开场微观场景（00:00-00:05）**：画面初始聚焦校园夜市摊位灯光。",
+          objects: ["### 视频内容详细分析 ##### 校园夜市", "摊位灯光"],
+          actions: ["**推近摊位**", "展示烟火气"],
+          onScreenText: ["### 视频内容详细分析 ##### 开场字幕提示"],
+          shotType: "medium",
+        },
+      ],
+      overallSummary:
+        "### 视频内容详细分析 ##### 校园夜市短视频，围绕摊位灯光、学生人群和烟火气展开。",
+      styleNotes: ["### 视频内容详细分析", "平衡节奏"],
+      detectedStructure: {
+        estimatedPhases: ["hook", "setup", "development", "proof", "cta"],
+        rhythmPattern: "balanced",
+        dominantShotTypes: ["medium"],
+      },
+      processingNotes: ["test"],
+    });
+
+    const structure = buildViralStructureFromVideoUnderstanding({
+      videoUnderstanding: vu,
+      templateId: "local-life-record",
+      sampleName: "markdown.mp4",
+      durationSeconds: 22,
+    });
+
+    const visibleText = [
+      structure.sampleSummary,
+      structure.title,
+      ...structure.slots.flatMap((slot) => [
+        slot.role,
+        slot.beat,
+        slot.visualNeed,
+        ...slot.packaging,
+      ]),
+      ...structure.style.toneKeywords,
+      ...structure.style.packagingTags,
+    ].join("\n");
+
+    expect(visibleText).not.toContain("###");
+    expect(visibleText).not.toContain("#####");
+    expect(visibleText).not.toContain("视频内容详细分析");
+    expect(visibleText).toContain("校园夜市");
+    expect(new Set(structure.slots.map((slot) => slot.role)).size).toBe(
+      structure.slots.length,
+    );
+  });
 });

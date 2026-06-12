@@ -1,4 +1,9 @@
-import { ViralStructureSchema, demoCases } from "@bod/shared";
+import {
+  ViralStructureSchema,
+  cleanDisplayText,
+  dedupeDisplayTexts,
+  demoCases,
+} from "@bod/shared";
 import type { ViralStructure } from "@bod/shared";
 import type { StructureAnalysisInput } from "./types";
 
@@ -63,13 +68,10 @@ export function buildViralStructureFromVideoUnderstanding(
   const rhythmCurve = buildRhythmCurve(vu, effectiveDuration);
   const packagingTags = [...new Set(generatedSlots.flatMap((slot) => slot.packaging))];
 
-  const sampleSummary =
-    vu.overallSummary.length >= 8
-      ? vu.overallSummary
-      : `${vu.overallSummary}`.padEnd(8, ".");
+  const sampleSummary = compactText(vu.overallSummary, 120);
 
   const enrichedNotes = [
-    `视频理解摘要: ${vu.overallSummary}`,
+    `视频理解摘要: ${sampleSummary}`,
     `检测到的节奏模式: ${vu.detectedStructure.rhythmPattern}`,
     `结构槽位按 ${vu.scenes.length} 个视频解析场景生成：${generatedSlots.map((slot) => slot.role).join("、")}`,
     `风格依据：${deriveToneKeywords(vu).join("、")}`,
@@ -137,7 +139,9 @@ function fallbackPhase(index: number, total: number): Phase {
 }
 
 function compactText(value: string, maxLength: number): string {
-  const normalized = value.replace(/\s+/g, " ").trim();
+  const normalized = cleanDisplayText(value, {
+    fallback: "视频片段",
+  });
   if (normalized.length <= maxLength) return normalized || "视频片段";
   return `${normalized.slice(0, maxLength - 1)}…`;
 }
@@ -149,7 +153,7 @@ function sceneKeywords(scene?: VideoScene): string[] {
     ...scene.onScreenText,
     ...scene.actions,
   ]
-    .map((item) => item.trim())
+    .map((item) => cleanDisplayText(item))
     .filter(Boolean)
     .filter((item, index, arr) => arr.indexOf(item) === index);
 }
@@ -316,20 +320,17 @@ function buildRhythmCurve(
 
 function deriveToneKeywords(vu: StructureAnalysisInput["videoUnderstanding"]): string[] {
   const styleKeywords = vu.styleNotes
-    .flatMap((note) => note.split(/[、,，;；]/))
-    .map((item) => item.trim())
+    .flatMap((note) => cleanDisplayText(note).split(/[、,，;；]/))
+    .map((item) => cleanDisplayText(item))
     .filter(Boolean);
   const shotKeywords = vu.detectedStructure.dominantShotTypes.map(shotTypeLabel);
   const fallbackKeywords = sceneKeywords(vu.scenes[0]).slice(0, 2);
-  const keywords = [
+  const keywords = dedupeDisplayTexts([
     ...styleKeywords,
     rhythmLabel(vu.detectedStructure.rhythmPattern),
     ...shotKeywords,
     ...fallbackKeywords,
-  ]
-    .filter(Boolean)
-    .filter((item, index, arr) => arr.indexOf(item) === index)
-    .slice(0, 6);
+  ]).slice(0, 6);
   return keywords.length > 0 ? keywords : ["真实记录"];
 }
 
