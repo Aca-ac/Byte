@@ -1,4 +1,9 @@
 import { randomUUID } from "node:crypto";
+import {
+  WorkflowJobSchema,
+  type JobStatus,
+  type WorkflowJob,
+} from "@bod/shared";
 import type {
   VideoJob,
   VideoJobStatusResponse,
@@ -21,6 +26,16 @@ import { VideoJobStatusResponseSchema } from "../providers/types";
 // ── Store ────────────────────────────────────────────────────────
 
 const jobStore = new Map<string, VideoJob>();
+const workflowJobStore = new Map<string, WorkflowJob>();
+const workflowEventStore = new Map<string, WorkflowJobEvent[]>();
+
+export type WorkflowJobEvent = {
+  jobId: string;
+  status: JobStatus["status"];
+  progress: number;
+  message: string;
+  createdAt: string;
+};
 
 // ── 清理 ─────────────────────────────────────────────────────────
 
@@ -32,6 +47,13 @@ function cleanupStale() {
     const createdAt = new Date(job.createdAt).getTime();
     if (now - createdAt > STALE_MS) {
       jobStore.delete(id);
+    }
+  }
+  for (const [id, job] of workflowJobStore) {
+    const createdAt = new Date(job.createdAt).getTime();
+    if (now - createdAt > STALE_MS) {
+      workflowJobStore.delete(id);
+      workflowEventStore.delete(id);
     }
   }
 }
@@ -56,9 +78,49 @@ export function createVideoJob(input: SeedanceGenerationInput): VideoJob {
   return job;
 }
 
+export function createWorkflowJob(input: {
+  planId: string;
+  mode: WorkflowJob["mode"];
+  targetSceneId?: string;
+  scenePlans: WorkflowJob["scenePlans"];
+  versionVariant?: WorkflowJob["versionVariant"];
+}): WorkflowJob {
+  cleanupStale();
+
+  const now = new Date().toISOString();
+  const job = WorkflowJobSchema.parse({
+    jobId: `job-${randomUUID()}`,
+    planId: input.planId,
+    mode: input.mode,
+    targetSceneId: input.targetSceneId,
+    status: {
+      status: "queued",
+      progress: 0,
+      updatedAt: now,
+    },
+    versionVariant: input.versionVariant ?? "balanced",
+    scenePlans: input.scenePlans,
+    artifacts: [],
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  workflowJobStore.set(job.jobId, job);
+  appendWorkflowJobEvent(job.jobId, {
+    status: "queued",
+    progress: 0,
+    message: "Workflow job queued",
+  });
+  return job;
+}
+
 /** 根据 jobId 查询 job */
 export function getVideoJob(jobId: string): VideoJob | undefined {
   return jobStore.get(jobId);
+}
+
+export function getWorkflowJob(jobId: string): WorkflowJob | undefined {
+  return workflowJobStore.get(jobId);
 }
 
 /** 更新 job 状态 */
@@ -71,6 +133,43 @@ export function updateVideoJob(
 
   Object.assign(job, updates, { updatedAt: new Date().toISOString() });
   return job;
+}
+
+export function updateWorkflowJob(
+  jobId: string,
+  updates: Partial<
+    Pick<WorkflowJob, "status" | "artifacts" | "updatedAt">
+  >,
+): WorkflowJob | undefined {
+  const current = workflowJobStore.get(jobId);
+  if (!current) return undefined;
+
+  const next = WorkflowJobSchema.parse({
+    ...current,
+    ...updates,
+    updatedAt: updates.updatedAt ?? new Date().toISOString(),
+  });
+  workflowJobStore.set(jobId, next);
+  return next;
+}
+
+export function appendWorkflowJobEvent(
+  jobId: string,
+  event: Omit<WorkflowJobEvent, "jobId" | "createdAt">,
+): WorkflowJobEvent {
+  const next = {
+    jobId,
+    createdAt: new Date().toISOString(),
+    ...event,
+  };
+  const events = workflowEventStore.get(jobId) ?? [];
+  events.push(next);
+  workflowEventStore.set(jobId, events);
+  return next;
+}
+
+export function listWorkflowJobEvents(jobId: string): WorkflowJobEvent[] {
+  return workflowEventStore.get(jobId) ?? [];
 }
 
 /** 删除 job */
@@ -157,4 +256,6 @@ export function syncSeedanceStatus(
 /** 清空所有 job（仅用于测试） */
 export function resetVideoJobStore(): void {
   jobStore.clear();
+  workflowJobStore.clear();
+  workflowEventStore.clear();
 }

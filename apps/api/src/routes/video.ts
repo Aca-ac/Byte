@@ -2,7 +2,16 @@ import { createReadStream } from "node:fs";
 import { mkdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
-import { GeneratedTimelineSchema } from "@bod/shared";
+import { z } from "zod";
+import {
+  GeneratedTimelineSchema,
+  SceneGenerationPlanSchema,
+  VersionVariantSchema,
+  WorkflowJobSchema,
+  type GenerationRoute,
+  type SceneGenerationPlan,
+  type WorkflowArtifact,
+} from "@bod/shared";
 import { renderTimeline } from "@bod/renderer";
 import type { SeedanceProvider } from "../providers/types";
 import {
@@ -12,9 +21,14 @@ import {
 } from "../providers/types";
 import {
   createVideoJob,
+  createWorkflowJob,
   getVideoJob,
+  getWorkflowJob,
+  appendWorkflowJobEvent,
+  listWorkflowJobEvents,
   listVideoJobs,
   updateVideoJob,
+  updateWorkflowJob,
   syncSeedanceStatus,
 } from "../services/videoJobStore";
 import { resolveAbsoluteMediaUrl } from "../utils/mediaUrl";
@@ -36,6 +50,22 @@ const RENDER_FILENAME_RE = /^job-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}
 
 // Remotion 渲染进度（内存存储，仅用于非 Seedance 任务）
 const remotionProgress = new Map<string, number>();
+
+const WorkflowGenerateRequestSchema = z.object({
+  planId: z.string().min(1),
+  mode: z.enum(["full-video", "scene-regeneration"]).default("full-video"),
+  targetSceneId: z.string().min(1).optional(),
+  scenePlans: z.array(SceneGenerationPlanSchema).min(1),
+  versionVariant: VersionVariantSchema.default("balanced"),
+});
+
+function zodErrorResponse(message: string, path: string[]) {
+  return {
+    error: "Request validation failed",
+    code: "ZOD_VALIDATION_ERROR",
+    details: [{ path: path.join("."), message }],
+  };
+}
 
 // ── Remotion fallback ────────────────────────────────────────────
 
@@ -91,6 +121,119 @@ async function renderWithRemotion(
   return result.outputPath;
 }
 
+function routeGapHandledBy(route: GenerationRoute) {
+  if (route === "material-reuse" || route === "crop-zoom") return "reuse";
+  if (route === "seedance-video") return "aigc";
+  return "packaging";
+}
+
+function stringParam(
+  params: Record<string, unknown>,
+  key: string,
+): string | undefined {
+  const value = params[key];
+  return typeof value === "string" && value.trim().length > 0
+    ? value
+    : undefined;
+}
+
+function numericParam(
+  params: Record<string, unknown>,
+  key: string,
+): number | undefined {
+  const value = params[key];
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : undefined;
+}
+
+function scenePlanPrompt(plan: SceneGenerationPlan): string {
+  return (
+    stringParam(plan.params, "prompt") ??
+    stringParam(plan.params, "copy") ??
+    stringParam(plan.params, "title") ??
+    plan.reason
+  );
+}
+
+function scenePlanDuration(plan: SceneGenerationPlan): number {
+  return Math.max(
+    4,
+    Math.min(12, numericParam(plan.params, "durationSeconds") ?? 4),
+  );
+}
+
+function buildWorkflowTimeline(input: {
+  planId: string;
+  scenePlans: SceneGenerationPlan[];
+}) {
+  let cursor = 0;
+  const scenes = input.scenePlans.map((plan) => {
+    const duration = scenePlanDuration(plan);
+    const scene = {
+      id: plan.sceneId,
+      startSeconds: cursor,
+      durationSeconds: duration,
+      title: plan.displayLabel,
+      script: scenePlanPrompt(plan),
+      visualDirection:
+        stringParam(plan.params, "visualDirection") ?? scenePlanPrompt(plan),
+      sourceSlotIds: [plan.sceneId],
+      materialAssetIds: plan.inputAssets,
+      packaging:
+        plan.packagingAtoms.length > 0
+          ? plan.packagingAtoms.map((atom) => atom.label)
+          : [plan.displayLabel],
+      gapHandledBy: routeGapHandledBy(plan.route),
+    };
+    cursor += duration;
+    return scene;
+  });
+
+  return GeneratedTimelineSchema.parse({
+    id: `workflow-${input.planId}`,
+    title: `Workflow render ${input.planId}`,
+    totalDurationSeconds: cursor,
+    scenes,
+    packagingSummary: input.scenePlans.map((plan) => plan.displayLabel),
+    validationNotes: [
+      "Rendered from SceneGenerationPlan workflow routes.",
+      "HyperFrames routes use the reserved interface and Remotion fallback renderer until the full HTML renderer is enabled.",
+    ],
+  });
+}
+
+async function renderWorkflowWithRemotion(input: {
+  jobId: string;
+  planId: string;
+  scenePlans: SceneGenerationPlan[];
+}): Promise<string> {
+  await mkdir(RENDER_DIR, { recursive: true });
+
+  const timeline = buildWorkflowTimeline({
+    planId: input.planId,
+    scenePlans: input.scenePlans,
+  });
+  const outputPath = join(RENDER_DIR, `${input.jobId}.mp4`);
+
+  const result = await renderTimeline({
+    timeline,
+    outputPath,
+    fps: 24,
+    onProgress: (percent: number) => {
+      remotionProgress.set(input.jobId, percent);
+      appendWorkflowJobEvent(input.jobId, {
+        status: "rendering",
+        progress: Math.max(1, Math.min(99, percent)),
+        message: "Rendering workflow with Remotion",
+      });
+    },
+  });
+
+  remotionProgress.set(input.jobId, 100);
+  return result.outputPath;
+}
+
 // ── 安全 Seedance 调用 ───────────────────────────────────────────
 
 /**
@@ -106,7 +249,10 @@ async function safeSeedanceCreate(
     ratio: string;
     imageUrl?: string;
   },
-): Promise<{ taskId: string; initialStatus: string } | null> {
+): Promise<
+  | { ok: true; taskId: string; initialStatus: string }
+  | { ok: false; failureReason: string }
+> {
   try {
     const result = await seedance.createTask({
       sceneId: input.sceneId,
@@ -115,12 +261,22 @@ async function safeSeedanceCreate(
       ratio: input.ratio,
       imageUrl: input.imageUrl,
     });
-    return { taskId: result.taskId, initialStatus: result.status };
+    return { ok: true, taskId: result.taskId, initialStatus: result.status };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.warn(`Seedance createTask failed, falling back to Remotion: ${message}`);
-    return null;
+    return {
+      ok: false,
+      failureReason: seedanceFallbackReason(message),
+    };
   }
+}
+
+function seedanceFallbackReason(message: string): string {
+  if (/SEEDANCE_API_KEY|ARK API Key|api key|required|configured|config/i.test(message)) {
+    return "AI video generation is not configured; rendered Remotion fallback";
+  }
+  return "AI video generation unavailable; rendered Remotion fallback";
 }
 
 // ── 路由注册 ─────────────────────────────────────────────────────
@@ -137,6 +293,191 @@ function getSeedanceProvider(options: VideoRoutesOptions): SeedanceProvider {
 }
 
 export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOptions) {
+
+  app.post("/api/video/workflows", async (request, reply) => {
+    const parsed = WorkflowGenerateRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: "Request validation failed",
+        code: "ZOD_VALIDATION_ERROR",
+        details: parsed.error.issues.map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+    }
+
+    const input = parsed.data;
+    const selectedScenePlans =
+      input.mode === "scene-regeneration"
+        ? input.scenePlans.filter((plan) => plan.sceneId === input.targetSceneId)
+        : input.scenePlans;
+
+    if (input.mode === "scene-regeneration" && selectedScenePlans.length === 0) {
+      return reply.status(400).send(
+        zodErrorResponse(
+          "targetSceneId must reference one of scenePlans",
+          ["targetSceneId"],
+        ),
+      );
+    }
+
+    const job = createWorkflowJob({
+      planId: input.planId,
+      mode: input.mode,
+      targetSceneId: input.targetSceneId,
+      scenePlans: selectedScenePlans,
+      versionVariant: input.versionVariant,
+    });
+
+    const fallbackReasons: string[] = [];
+    const metadataArtifacts: WorkflowArtifact[] = [];
+
+    updateWorkflowJob(job.jobId, {
+      status: {
+        status: "rendering",
+        progress: 5,
+        updatedAt: new Date().toISOString(),
+      },
+    });
+    appendWorkflowJobEvent(job.jobId, {
+      status: "rendering",
+      progress: 5,
+      message: "Workflow rendering started",
+    });
+
+    for (const plan of selectedScenePlans) {
+      if (
+        (plan.route === "material-reuse" || plan.route === "crop-zoom") &&
+        plan.inputAssets.length === 0
+      ) {
+        fallbackReasons.push(
+          `${plan.displayLabel} requires at least one input asset`,
+        );
+      }
+
+      if (plan.route === "seedance-video") {
+        const seedanceResult = await safeSeedanceCreate(getSeedanceProvider(options), {
+          sceneId: plan.sceneId,
+          prompt: scenePlanPrompt(plan),
+          durationSeconds: scenePlanDuration(plan),
+          ratio: "16:9",
+        });
+        if (!seedanceResult.ok) {
+          fallbackReasons.push(seedanceResult.failureReason);
+        }
+      }
+
+      if (plan.route === "hyperframes-html") {
+        metadataArtifacts.push({
+          id: `${job.jobId}-${plan.sceneId}-hyperframes`,
+          type: "metadata",
+          url: `/api/video/workflows/${job.jobId}`,
+          label: "HyperFrames interface reserved",
+          mimeType: "application/json",
+        });
+      }
+    }
+
+    try {
+      const outputPath = await renderWorkflowWithRemotion({
+        jobId: job.jobId,
+        planId: input.planId,
+        scenePlans: selectedScenePlans,
+      });
+      void outputPath;
+      const artifactUrl = `/api/renders/${job.jobId}.mp4`;
+      const artifacts: WorkflowArtifact[] = [
+        {
+          id: `${job.jobId}-preview`,
+          type: "preview",
+          url: artifactUrl,
+          label: "Preview MP4",
+          mimeType: "video/mp4",
+        },
+        {
+          id: `${job.jobId}-download`,
+          type: "download",
+          url: artifactUrl,
+          label: "Download MP4",
+          mimeType: "video/mp4",
+        },
+        ...metadataArtifacts,
+      ];
+      const status =
+        fallbackReasons.length > 0
+          ? {
+              status: "fallback" as const,
+              progress: 100,
+              failureReason: fallbackReasons.join("; "),
+              fallbackLabel: "Remotion fallback",
+              updatedAt: new Date().toISOString(),
+            }
+          : {
+              status: "succeeded" as const,
+              progress: 100,
+              updatedAt: new Date().toISOString(),
+            };
+      const updated = updateWorkflowJob(job.jobId, { status, artifacts });
+      appendWorkflowJobEvent(job.jobId, {
+        status: status.status,
+        progress: 100,
+        message:
+          status.status === "fallback"
+            ? status.failureReason
+            : "Workflow render succeeded",
+      });
+      return WorkflowJobSchema.parse(updated);
+    } catch (error) {
+      const status = {
+        status: "failed" as const,
+        progress: 0,
+        failureReason:
+          error instanceof Error ? error.message : "Workflow render failed",
+        updatedAt: new Date().toISOString(),
+      };
+      const updated = updateWorkflowJob(job.jobId, { status });
+      appendWorkflowJobEvent(job.jobId, {
+        status: "failed",
+        progress: 0,
+        message: status.failureReason,
+      });
+      return WorkflowJobSchema.parse(updated);
+    }
+  });
+
+  app.get("/api/video/workflows/:id", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const job = getWorkflowJob(id);
+    if (!job) {
+      return reply.status(404).send({
+        error: `Workflow job ${id} not found`,
+        code: "NOT_FOUND",
+      });
+    }
+    return WorkflowJobSchema.parse(job);
+  });
+
+  app.get("/api/video/workflows/:id/events", async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const job = getWorkflowJob(id);
+    if (!job) {
+      return reply.status(404).send({
+        error: `Workflow job ${id} not found`,
+        code: "NOT_FOUND",
+      });
+    }
+
+    reply.raw.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+    });
+    for (const event of listWorkflowJobEvents(id)) {
+      reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
+    }
+    reply.raw.end();
+  });
 
   // ── POST /api/video/generate ───────────────────────────────────
 
@@ -172,7 +513,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
       imageUrl: imageUrl?.startsWith("http") ? imageUrl : undefined,
     });
 
-    if (seedanceResult) {
+    if (seedanceResult.ok) {
       // Seedance 任务创建成功，记录 taskId 并使用 API 返回的实际状态
       const initialStatus = seedanceResult.initialStatus === "failed"
         ? "failed" as const

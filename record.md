@@ -383,3 +383,12 @@
 - Made AI planning fallbacks visible in storyboard assumptions, diagnosis impact, and executable-plan validation notes while sanitizing provider names from user-visible fallback text.
 - Added API/provider tests for prompt grounding, knowledge injection, route selection, context reuse, fallback visibility, and curated knowledge-case category coverage.
 - Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.
+
+## 2026-06-12 (PRO-03 video workflow jobs and rendering fallback)
+
+- Added workflow-level video jobs driven by `SceneGenerationPlan`, with full-video generation, single-scene regeneration, workflow status storage, and replayable SSE event frames.
+- Routed publishable scene plans through material reuse, crop/zoom, Seedance attempts, Remotion fallback, and HyperFrames metadata placeholders without pretending unavailable services succeeded.
+- Returned preview/download artifact URLs from the workflow job filename only, preserving the existing safe `/api/renders/job-<uuid>.mp4` download boundary.
+- Reserved a renderer-side HyperFrames interface via `createHyperFramesRenderPlan` while keeping Remotion as the honest fallback renderer until HTML rendering is implemented.
+- Added API/renderer tests for missing or insufficient assets, unconfigured AI video generation, Seedance failure fallback, Remotion success, invalid scene regeneration, single-scene redo, safe artifact URLs, SSE progress events, and the HyperFrames reserved interface.
+- Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.
