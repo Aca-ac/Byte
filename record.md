@@ -392,3 +392,13 @@
 - Reserved a renderer-side HyperFrames interface via `createHyperFramesRenderPlan` while keeping Remotion as the honest fallback renderer until HTML rendering is implemented.
 - Added API/renderer tests for missing or insufficient assets, unconfigured AI video generation, Seedance failure fallback, Remotion success, invalid scene regeneration, single-scene redo, safe artifact URLs, SSE progress events, and the HyperFrames reserved interface.
 - Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.
+
+## 2026-06-12 (PRO-04 workbench UI and workflow generation)
+
+- Wired the web generation page to the workflow video-job API so full timelines submit `SceneGenerationPlan` batches and surface workflow preview/download artifacts.
+- Mapped internal generation routes to user-facing Chinese labels and kept failed/fallback states honest without showing provider or schema names.
+- Added route-aware scene-plan creation in the UI, including duration clamping and fallback route hints for unsupported AI video paths.
+- Added manual scene route editing on the plan page, allowing local route changes without regenerating the whole plan.
+- Added regression coverage for workflow API client calls, full-video generation status, fallback/download visibility, failure messaging, route duration clamping, and manual plan route edits.
+- Browser QA note: the in-app Browser plugin rejected `http://localhost:5173` due to local network policy, so rendered-browser verification could not be completed in this environment.
+- Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.

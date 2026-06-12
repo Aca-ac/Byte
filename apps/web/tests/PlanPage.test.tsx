@@ -204,4 +204,23 @@ describe("PlanPage structure experience references", () => {
       });
     });
   });
+
+  it("allows manual route edits on the selected scene without exposing schema names", async () => {
+    const user = userEvent.setup();
+    renderPlanPage();
+
+    const routeSelect = await screen.findByTestId("plan-route-select");
+    expect(routeSelect).not.toHaveTextContent(/SceneGenerationPlan|seedance|remotion/i);
+
+    await user.selectOptions(routeSelect, "aigc");
+    await user.click(screen.getByTestId("plan-save-scene"));
+
+    expect(mocks.updateScene).toHaveBeenCalledWith(
+      "scene-1",
+      expect.objectContaining({
+        gapHandledBy: "aigc",
+      }),
+    );
+    expect(mocks.regenerateScene).not.toHaveBeenCalled();
+  });
 });

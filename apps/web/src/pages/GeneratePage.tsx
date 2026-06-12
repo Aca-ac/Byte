@@ -5,39 +5,27 @@ import {
   Download, ArrowRight, RefreshCw, ArrowLeft, Film,
 } from "lucide-react";
 import type {
+  ExpectedGenerationOutput,
+  FallbackGenerationRoute,
+  GenerationRoute,
+  JobStatusState,
   MaterialAsset,
   ProjectVideoJobSummary,
+  SceneGenerationPlan,
   TimelineScene,
-  VideoJobStatusResponse,
   VideoJobStatusEnum,
+  WorkflowArtifact,
+  WorkflowJob,
 } from "@bod/shared";
-import {
-  createVideoJob,
-  fetchVideoJob,
-  videoJobDownloadUrl,
-} from "../api/client";
+import { createWorkflowJob } from "../api/client";
 import { useTranslation } from "../contexts/I18nContext";
 import { useWorkspace } from "../contexts/WorkspaceContext";
 import { useProject } from "../contexts/ProjectContext";
 
 type GenerationStatus = "idle" | "generating" | "done" | "failed";
 
-const TERMINAL_STATUSES: VideoJobStatusEnum[] = [
-  "succeeded",
-  "failed",
-  "fallback",
-];
-
-function isTerminalStatus(status: VideoJobStatusEnum): boolean {
-  return TERMINAL_STATUSES.includes(status);
-}
-
 function isDownloadableStatus(status: VideoJobStatusEnum): boolean {
   return status === "succeeded" || status === "fallback";
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function resolveSceneImageUrl(
@@ -70,16 +58,104 @@ function buildPrompt(scene: TimelineScene): string {
     .join("\n");
 }
 
-function buildJobSummary(
-  job: VideoJobStatusResponse,
-  downloadUrl?: string,
-): ProjectVideoJobSummary {
+const ROUTE_LABELS: Record<GenerationRoute, string> = {
+  "material-reuse": "复用素材",
+  "crop-zoom": "裁切/放大",
+  "subtitle-packaging": "字幕包装",
+  "dynamic-card": "动态卡片",
+  "seedance-video": "AI 生成镜头",
+  "remotion-composite": "成片拼接",
+  "hyperframes-html": "图文动效",
+  hybrid: "混合路线",
+};
+
+const ROUTE_OUTPUTS: Record<GenerationRoute, ExpectedGenerationOutput> = {
+  "material-reuse": "reused-asset",
+  "crop-zoom": "edited-clip",
+  "subtitle-packaging": "subtitle-track",
+  "dynamic-card": "motion-card",
+  "seedance-video": "generated-video",
+  "remotion-composite": "rendered-composite",
+  "hyperframes-html": "html-render",
+  hybrid: "hybrid-artifact",
+};
+
+function clampSceneDuration(seconds: number): number {
+  return Math.min(12, Math.max(4, Math.round(seconds)));
+}
+
+function routeFromScene(scene: TimelineScene): GenerationRoute {
+  switch (scene.gapHandledBy) {
+    case "direct_asset":
+    case "reuse":
+      return "material-reuse";
+    case "reorder":
+      return "crop-zoom";
+    case "packaging":
+      return "subtitle-packaging";
+    case "copywriting":
+      return "dynamic-card";
+    case "aigc":
+      return "seedance-video";
+    default:
+      return "remotion-composite";
+  }
+}
+
+function fallbackRouteFor(route: GenerationRoute): FallbackGenerationRoute {
+  return route === "seedance-video" || route === "hybrid"
+    ? "remotion-composite"
+    : route;
+}
+
+function buildScenePlan(
+  scene: TimelineScene,
+  materials: MaterialAsset[],
+): SceneGenerationPlan {
+  const route = routeFromScene(scene);
+  const imageUrl = resolveSceneImageUrl(scene, materials);
+  return {
+    sceneId: scene.id,
+    route,
+    reason: scene.gapHandledBy
+      ? `根据当前素材状态选择「${ROUTE_LABELS[route]}」`
+      : "按创作方案使用默认成片拼接路线",
+    inputAssets: scene.materialAssetIds,
+    params: {
+      prompt: buildPrompt(scene),
+      durationSeconds: clampSceneDuration(scene.durationSeconds),
+      visualDirection: scene.visualDirection,
+      packaging: scene.packaging,
+      ...(imageUrl ? { imageUrl } : {}),
+    },
+    expectedOutput: ROUTE_OUTPUTS[route],
+    fallbackRoute: fallbackRouteFor(route),
+    displayLabel: ROUTE_LABELS[route],
+    packagingAtoms: [],
+    knowledgeCaseIds: [],
+  };
+}
+
+function workflowStatusToProjectStatus(status: JobStatusState): VideoJobStatusEnum {
+  if (status === "rendering") return "running";
+  return status;
+}
+
+function artifactUrl(
+  artifacts: WorkflowArtifact[],
+  type: WorkflowArtifact["type"],
+): string | undefined {
+  return artifacts.find((artifact) => artifact.type === type)?.url;
+}
+
+function buildWorkflowSummary(job: WorkflowJob): ProjectVideoJobSummary {
+  const status = workflowStatusToProjectStatus(job.status.status);
   return {
     jobId: job.jobId,
-    status: job.status,
-    previewUrl: job.resultUrl,
-    downloadUrl,
-    fallbackUsed: job.fallbackUsed,
+    status,
+    previewUrl: artifactUrl(job.artifacts, "preview"),
+    downloadUrl: artifactUrl(job.artifacts, "download"),
+    fallbackUsed: job.status.status === "fallback",
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   };
@@ -126,19 +202,6 @@ export function GeneratePage() {
     [videoJobs],
   );
 
-  async function pollJob(jobId: string): Promise<VideoJobStatusResponse> {
-    let current = await fetchVideoJob(jobId);
-    setProgress(current.progress ?? 0);
-
-    while (!isTerminalStatus(current.status)) {
-      await delay(2_000);
-      current = await fetchVideoJob(jobId);
-      setProgress(current.progress ?? 0);
-    }
-
-    return current;
-  }
-
   const handleStartGenerate = useCallback(async () => {
     if (!projectId) return;
 
@@ -154,45 +217,23 @@ export function GeneratePage() {
         throw new Error(t("generate.error.noScenes"));
       }
 
-      const createdJobs: ProjectVideoJobSummary[] = [];
-      for (const scene of activeTimeline.scenes) {
-        const imageUrl = resolveSceneImageUrl(scene, displayMaterials);
-        const created = await createVideoJob({
-          sceneId: scene.id,
-          prompt: buildPrompt(scene),
-          durationSeconds: Math.min(
-            12,
-            Math.max(4, Math.round(scene.durationSeconds)),
-          ),
-          ratio: "16:9",
-          ...(imageUrl ? { imageUrl } : {}),
-        });
-        createdJobs.push({
-          jobId: created.jobId,
-          status: created.status,
-          createdAt: created.createdAt,
-          updatedAt: created.createdAt,
-        });
-        setVideoJobs([...createdJobs]);
-      }
+      const job = await createWorkflowJob({
+        planId: activeTimeline.id,
+        mode: "full-video",
+        scenePlans: activeTimeline.scenes.map((scene) =>
+          buildScenePlan(scene, displayMaterials),
+        ),
+        versionVariant: "balanced",
+      });
+      setProgress(job.status.progress);
 
-      const completedJobs: ProjectVideoJobSummary[] = [];
-      for (const created of createdJobs) {
-        const completed = await pollJob(created.jobId);
-        const downloadUrl = isDownloadableStatus(completed.status)
-          ? videoJobDownloadUrl(completed.jobId)
-          : undefined;
-        completedJobs.push(buildJobSummary(completed, downloadUrl));
-        setVideoJobs([...completedJobs]);
-      }
-
-      finalJobs = completedJobs;
+      const summary = buildWorkflowSummary(job);
+      finalJobs = [summary];
+      setVideoJobs(finalJobs);
       updateProject(projectId, { videoJobs: finalJobs });
 
-      const failedJob = finalJobs.find((job) => job.status === "failed");
-      if (failedJob) {
-        const failedStatus = await fetchVideoJob(failedJob.jobId);
-        throw new Error(failedStatus.error ?? t("generate.error.unknown"));
+      if (job.status.status === "failed") {
+        throw new Error(job.status.failureReason ?? t("generate.error.unknown"));
       }
 
       setProgress(100);
@@ -340,7 +381,7 @@ export function GeneratePage() {
                 <a
                   key={job.jobId}
                   className="btn-secondary"
-                  href={job.downloadUrl ?? videoJobDownloadUrl(job.jobId)}
+                  href={job.downloadUrl ?? job.previewUrl ?? "#"}
                   download
                 >
                   <Download size={14} />

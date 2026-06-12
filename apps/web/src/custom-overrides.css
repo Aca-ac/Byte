@@ -1034,6 +1034,16 @@ body.modal-open .page-canvas { overflow: hidden !important; }
   outline: none; border-color: var(--accent-color);
   box-shadow: 0 0 0 3px var(--accent-gradient-soft);
 }
+.plan-route-select {
+  width: 100%; box-sizing: border-box;
+  padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
+  background: var(--bg-surface); color: var(--text-primary); font-size: 13px; font-weight: 700;
+  font-family: inherit; cursor: pointer;
+}
+.plan-route-select:focus {
+  outline: none; border-color: var(--accent-color);
+  box-shadow: 0 0 0 3px var(--accent-gradient-soft);
+}
 .voice-tone-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .voice-tone-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
 .segmented--sm { padding: 3px; }

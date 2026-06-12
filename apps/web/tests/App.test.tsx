@@ -53,6 +53,8 @@ vi.mock("../src/api/client", () => ({
   createVideoJob: vi.fn(),
   fetchVideoJob: vi.fn(),
   videoJobDownloadUrl: vi.fn((jobId: string) => `/api/video/jobs/${jobId}/download`),
+  createWorkflowJob: vi.fn(),
+  fetchWorkflowJob: vi.fn(),
 }));
 
 import {

@@ -2,29 +2,25 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import type { GeneratedTimeline, VideoJobStatusResponse } from "@bod/shared";
+import type { GeneratedTimeline, WorkflowJob } from "@bod/shared";
 import { I18nProvider } from "../src/contexts/I18nContext";
 import { GeneratePage } from "../src/pages/GeneratePage";
 
 const mocks = vi.hoisted(() => ({
-  createVideoJob: vi.fn(),
-  fetchVideoJob: vi.fn(),
-  videoJobDownloadUrl: vi.fn((jobId: string) => `/api/video/jobs/${jobId}/download`),
+  createWorkflowJob: vi.fn(),
   setActiveProjectId: vi.fn(),
   updateProjectStatus: vi.fn(),
   updateProject: vi.fn(),
 }));
 
 vi.mock("../src/api/client", () => ({
-  createVideoJob: mocks.createVideoJob,
-  fetchVideoJob: mocks.fetchVideoJob,
-  videoJobDownloadUrl: mocks.videoJobDownloadUrl,
+  createWorkflowJob: mocks.createWorkflowJob,
 }));
 
 const activeTimeline: GeneratedTimeline = {
   id: "timeline-1",
   title: "Test Timeline",
-  totalDurationSeconds: 5,
+  totalDurationSeconds: 8,
   scenes: [
     {
       id: "scene-1",
@@ -38,6 +34,18 @@ const activeTimeline: GeneratedTimeline = {
       packaging: ["large subtitle"],
       gapHandledBy: "aigc",
     },
+    {
+      id: "scene-2",
+      startSeconds: 5,
+      durationSeconds: 3,
+      title: "Proof card",
+      script: "One clean proof point.",
+      visualDirection: "Simple text card.",
+      sourceSlotIds: ["slot-2"],
+      materialAssetIds: [],
+      packaging: ["text card"],
+      gapHandledBy: "copywriting",
+    },
   ],
   packagingSummary: ["large subtitle"],
   validationNotes: [],
@@ -48,6 +56,7 @@ vi.mock("../src/contexts/WorkspaceContext", () => ({
     status: "ready",
     activeTimeline,
     displayMaterials: [],
+    executablePlan: null,
   }),
 }));
 
@@ -78,30 +87,43 @@ function renderGeneratePage() {
   );
 }
 
-function jobStatus(
-  overrides: Partial<VideoJobStatusResponse>,
-): VideoJobStatusResponse {
+function workflowJob(overrides: Partial<WorkflowJob> = {}): WorkflowJob {
   return {
-    jobId: "job-1",
-    status: "succeeded",
-    input: {
-      sceneId: "scene-1",
-      prompt: "prompt",
-      durationSeconds: 5,
-      ratio: "16:9",
+    jobId: "job-workflow-1",
+    planId: "timeline-1",
+    mode: "full-video",
+    status: {
+      status: "succeeded",
+      progress: 100,
+      updatedAt: "2026-06-09T00:01:00.000Z",
     },
+    versionVariant: "balanced",
+    scenePlans: [],
+    artifacts: [
+      {
+        id: "job-workflow-1-preview",
+        type: "preview",
+        url: "/api/renders/job-workflow-1.mp4",
+        label: "Preview MP4",
+        mimeType: "video/mp4",
+      },
+      {
+        id: "job-workflow-1-download",
+        type: "download",
+        url: "/api/renders/job-workflow-1.mp4",
+        label: "Download MP4",
+        mimeType: "video/mp4",
+      },
+    ],
     createdAt: "2026-06-09T00:00:00.000Z",
     updatedAt: "2026-06-09T00:01:00.000Z",
-    progress: 100,
-    resultUrl: "https://example.com/video.mp4",
-    fallbackUsed: false,
     ...overrides,
   };
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  activeTimeline.totalDurationSeconds = 5;
+  activeTimeline.totalDurationSeconds = 8;
   activeTimeline.scenes = [
     {
       id: "scene-1",
@@ -115,17 +137,24 @@ beforeEach(() => {
       packaging: ["large subtitle"],
       gapHandledBy: "aigc",
     },
+    {
+      id: "scene-2",
+      startSeconds: 5,
+      durationSeconds: 3,
+      title: "Proof card",
+      script: "One clean proof point.",
+      visualDirection: "Simple text card.",
+      sourceSlotIds: ["slot-2"],
+      materialAssetIds: [],
+      packaging: ["text card"],
+      gapHandledBy: "copywriting",
+    },
   ];
 });
 
-describe("GeneratePage video jobs", () => {
-  it("creates a video job, polls status, and exposes a download link", async () => {
-    mocks.createVideoJob.mockResolvedValue({
-      jobId: "job-1",
-      status: "queued",
-      createdAt: "2026-06-09T00:00:00.000Z",
-    });
-    mocks.fetchVideoJob.mockResolvedValue(jobStatus({}));
+describe("GeneratePage workflow video jobs", () => {
+  it("creates one workflow job from the full timeline and exposes workflow artifacts", async () => {
+    mocks.createWorkflowJob.mockResolvedValue(workflowJob());
 
     const user = userEvent.setup();
     renderGeneratePage();
@@ -133,17 +162,29 @@ describe("GeneratePage video jobs", () => {
     await user.click(screen.getByTestId("generate-start"));
 
     await waitFor(() => {
-      expect(mocks.createVideoJob).toHaveBeenCalledWith(
+      expect(mocks.createWorkflowJob).toHaveBeenCalledWith(
         expect.objectContaining({
-          sceneId: "scene-1",
-          durationSeconds: 5,
-          ratio: "16:9",
-          prompt: expect.stringContaining("Show the storefront"),
+          planId: "timeline-1",
+          mode: "full-video",
+          scenePlans: [
+            expect.objectContaining({
+              sceneId: "scene-1",
+              route: "seedance-video",
+              params: expect.objectContaining({
+                durationSeconds: 5,
+                prompt: expect.stringContaining("Show the storefront"),
+              }),
+            }),
+            expect.objectContaining({
+              sceneId: "scene-2",
+              route: "dynamic-card",
+              params: expect.objectContaining({
+                durationSeconds: 4,
+              }),
+            }),
+          ],
         }),
       );
-    });
-    await waitFor(() => {
-      expect(mocks.fetchVideoJob).toHaveBeenCalledWith("job-1");
     });
     await waitFor(() => {
       expect(screen.getByTestId("generate-success")).toBeInTheDocument();
@@ -151,16 +192,17 @@ describe("GeneratePage video jobs", () => {
 
     expect(screen.getByRole("link", { name: /下载视频/ })).toHaveAttribute(
       "href",
-      "/api/video/jobs/job-1/download",
+      "/api/renders/job-workflow-1.mp4",
     );
     expect(mocks.updateProject).toHaveBeenCalledWith(
       "project-1",
       expect.objectContaining({
         videoJobs: [
           expect.objectContaining({
-            jobId: "job-1",
+            jobId: "job-workflow-1",
             status: "succeeded",
-            downloadUrl: "/api/video/jobs/job-1/download",
+            previewUrl: "/api/renders/job-workflow-1.mp4",
+            downloadUrl: "/api/renders/job-workflow-1.mp4",
           }),
         ],
       }),
@@ -171,18 +213,16 @@ describe("GeneratePage video jobs", () => {
     );
   });
 
-  it("shows failed status when the video job fails", async () => {
-    mocks.createVideoJob.mockResolvedValue({
-      jobId: "job-1",
-      status: "queued",
-      createdAt: "2026-06-09T00:00:00.000Z",
-    });
-    mocks.fetchVideoJob.mockResolvedValue(
-      jobStatus({
-        status: "failed",
-        progress: 0,
-        resultUrl: undefined,
-        error: "Seedance task failed",
+  it("shows failed status when the workflow job fails", async () => {
+    mocks.createWorkflowJob.mockResolvedValue(
+      workflowJob({
+        status: {
+          status: "failed",
+          progress: 0,
+          failureReason: "Seedance task failed",
+          updatedAt: "2026-06-09T00:01:00.000Z",
+        },
+        artifacts: [],
       }),
     );
 
@@ -203,15 +243,18 @@ describe("GeneratePage video jobs", () => {
     );
   });
 
-  it("clamps short scenes to Seedance minimum duration", async () => {
-    activeTimeline.scenes[0].durationSeconds = 2;
-    activeTimeline.totalDurationSeconds = 2;
-    mocks.createVideoJob.mockResolvedValue({
-      jobId: "job-1",
-      status: "queued",
-      createdAt: "2026-06-09T00:00:00.000Z",
-    });
-    mocks.fetchVideoJob.mockResolvedValue(jobStatus({}));
+  it("marks workflow fallback as visible but still downloadable", async () => {
+    mocks.createWorkflowJob.mockResolvedValue(
+      workflowJob({
+        status: {
+          status: "fallback",
+          progress: 100,
+          fallbackLabel: "Remotion fallback",
+          failureReason: "AI video generation is not configured",
+          updatedAt: "2026-06-09T00:01:00.000Z",
+        },
+      }),
+    );
 
     const user = userEvent.setup();
     renderGeneratePage();
@@ -219,21 +262,43 @@ describe("GeneratePage video jobs", () => {
     await user.click(screen.getByTestId("generate-start"));
 
     await waitFor(() => {
-      expect(mocks.createVideoJob).toHaveBeenCalledWith(
-        expect.objectContaining({ durationSeconds: 4 }),
+      expect(screen.getByTestId("generate-success")).toBeInTheDocument();
+    });
+    expect(screen.getByText(/本地备用方案/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /下载视频/ })).toHaveAttribute(
+      "href",
+      "/api/renders/job-workflow-1.mp4",
+    );
+  });
+
+  it("clamps short scenes to the workflow route minimum duration", async () => {
+    activeTimeline.scenes[0].durationSeconds = 2;
+    activeTimeline.totalDurationSeconds = 2;
+    mocks.createWorkflowJob.mockResolvedValue(workflowJob());
+
+    const user = userEvent.setup();
+    renderGeneratePage();
+
+    await user.click(screen.getByTestId("generate-start"));
+
+    await waitFor(() => {
+      expect(mocks.createWorkflowJob).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scenePlans: expect.arrayContaining([
+            expect.objectContaining({
+              sceneId: "scene-1",
+              params: expect.objectContaining({ durationSeconds: 4 }),
+            }),
+          ]),
+        }),
       );
     });
   });
 
-  it("clamps long scenes to Seedance maximum duration", async () => {
+  it("clamps long scenes to the workflow route maximum duration", async () => {
     activeTimeline.scenes[0].durationSeconds = 20;
     activeTimeline.totalDurationSeconds = 20;
-    mocks.createVideoJob.mockResolvedValue({
-      jobId: "job-1",
-      status: "queued",
-      createdAt: "2026-06-09T00:00:00.000Z",
-    });
-    mocks.fetchVideoJob.mockResolvedValue(jobStatus({}));
+    mocks.createWorkflowJob.mockResolvedValue(workflowJob());
 
     const user = userEvent.setup();
     renderGeneratePage();
@@ -241,8 +306,15 @@ describe("GeneratePage video jobs", () => {
     await user.click(screen.getByTestId("generate-start"));
 
     await waitFor(() => {
-      expect(mocks.createVideoJob).toHaveBeenCalledWith(
-        expect.objectContaining({ durationSeconds: 12 }),
+      expect(mocks.createWorkflowJob).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scenePlans: expect.arrayContaining([
+            expect.objectContaining({
+              sceneId: "scene-1",
+              params: expect.objectContaining({ durationSeconds: 12 }),
+            }),
+          ]),
+        }),
       );
     });
   });

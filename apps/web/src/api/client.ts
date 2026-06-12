@@ -8,12 +8,15 @@ import type {
   MaterialDiagnosis,
   ProjectRecord,
   PromptTemplate,
+  SceneGenerationPlan,
   StoryboardDraft,
   TemplateId,
   VideoGenerateRequest,
   VideoGenerateResponse,
   VideoJobStatusResponse,
+  VersionVariant,
   ViralStructure,
+  WorkflowJob,
 } from "@bod/shared";
 
 // ---- web-local upload response types (not in shared schema) ----
@@ -358,6 +361,32 @@ export async function fetchVideoJob(
 
 export function videoJobDownloadUrl(jobId: string): string {
   return `/api/video/jobs/${encodeURIComponent(jobId)}/download`;
+}
+
+export interface WorkflowGenerateRequest {
+  planId: string;
+  mode: "full-video" | "scene-regeneration";
+  targetSceneId?: string;
+  scenePlans: SceneGenerationPlan[];
+  versionVariant?: VersionVariant;
+}
+
+export async function createWorkflowJob(
+  input: WorkflowGenerateRequest,
+): Promise<WorkflowJob> {
+  const response = await fetch("/api/video/workflows", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return parseProjectResponse<WorkflowJob>(response);
+}
+
+export async function fetchWorkflowJob(jobId: string): Promise<WorkflowJob> {
+  const response = await fetch(
+    `/api/video/workflows/${encodeURIComponent(jobId)}`,
+  );
+  return parseProjectResponse<WorkflowJob>(response);
 }
 
 // ---- Project library API ----

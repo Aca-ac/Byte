@@ -9,6 +9,7 @@ import {
   type CreativeQuestion,
   type CreativeAnswer,
   type ContentBrief,
+  type TimelineScene,
 } from "@bod/shared";
 import { useTranslation } from "../contexts/I18nContext";
 import { useWorkspace } from "../contexts/WorkspaceContext";
@@ -121,6 +122,21 @@ function buildBriefPatchFromAnswers(
   return patch;
 }
 
+type EditableSceneRoute = NonNullable<TimelineScene["gapHandledBy"]>;
+
+const PLAN_ROUTE_OPTIONS: { value: EditableSceneRoute; label: string }[] = [
+  { value: "direct_asset", label: "复用素材" },
+  { value: "reuse", label: "素材复用" },
+  { value: "reorder", label: "裁切/放大" },
+  { value: "packaging", label: "字幕包装" },
+  { value: "copywriting", label: "动态卡片" },
+  { value: "aigc", label: "AI 生成镜头" },
+];
+
+function editableRouteFromScene(scene: TimelineScene | null): EditableSceneRoute {
+  return scene?.gapHandledBy ?? "direct_asset";
+}
+
 export function PlanPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -211,6 +227,8 @@ export function PlanPage() {
   const [editSubtitle, setEditSubtitle] = useState("");
   const [editVisual, setEditVisual] = useState("");
   const [editPurpose, setEditPurpose] = useState("");
+  const [editRoute, setEditRoute] =
+    useState<EditableSceneRoute>("direct_asset");
   const [justSaved, setJustSaved] = useState(false);
   const [mappingOpen, setMappingOpen] = useState(false);
 
@@ -219,6 +237,7 @@ export function PlanPage() {
       setEditSubtitle(selectedScene.script);
       setEditVisual(selectedScene.visualDirection);
       setEditPurpose(selectedScene.title);
+      setEditRoute(editableRouteFromScene(selectedScene));
       setJustSaved(false);
     }
   }, [selectedScene?.id]);
@@ -229,6 +248,7 @@ export function PlanPage() {
         script: editSubtitle,
         visualDirection: editVisual,
         title: editPurpose,
+        gapHandledBy: editRoute,
       });
       setJustSaved(true);
       setTimeout(() => setJustSaved(false), 2000);
@@ -470,9 +490,25 @@ export function PlanPage() {
                 </div>
 
                 <div className="inspector-block">
-                  <span className="inspector-block-title">
+                  <label className="inspector-block-title" htmlFor="plan-route">
                     {t("plan.inspector.route")}
-                  </span>
+                  </label>
+                  <select
+                    id="plan-route"
+                    className="plan-route-select"
+                    data-testid="plan-route-select"
+                    value={editRoute}
+                    onChange={(e) => {
+                      setEditRoute(e.target.value as EditableSceneRoute);
+                      setJustSaved(false);
+                    }}
+                  >
+                    {PLAN_ROUTE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
                   <span className="plan-route-badge">
                     <Sparkles size={12} />
                     {plan.scenes.find((s) => s.id === selectedScene.id)?.generationRoute ?? "-"}
@@ -511,6 +547,7 @@ export function PlanPage() {
                     type="button"
                     className="btn-primary scene-save"
                     onClick={handleSave}
+                    data-testid="plan-save-scene"
                   >
                     {justSaved ? <Check size={14} /> : null}
                     {justSaved ? t("edit.scene.saved") : t("edit.scene.save")}
