@@ -1,11 +1,15 @@
+import { createHash, randomUUID } from "node:crypto";
 import {
+  CreativeRunSchema,
   ExecutablePlanSchema,
   GenerationOptionsSchema,
   MaterialDiagnosisSchema,
   SceneGenerationPlanSchema,
   StoryboardDraftSchema,
   rankKnowledgeCases,
+  type AiPipelineRun,
   type ContentBrief,
+  type CreativeRun,
   type ExpectedGenerationOutput,
   type ExecutablePlan,
   type GapReport,
@@ -252,6 +256,287 @@ async function planWithDeepSeek(input: {
   return { transfer, matches, materialUnderstanding };
 }
 
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableStringify(item)).join(",")}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, entryValue]) => `${JSON.stringify(key)}:${stableStringify(entryValue)}`);
+  return `{${entries.join(",")}}`;
+}
+
+function inputHash(input: unknown): string {
+  return createHash("sha256").update(stableStringify(input)).digest("hex").slice(0, 16);
+}
+
+function createRunId(): string {
+  return `creative-run-${Date.now()}-${randomUUID().slice(0, 8)}`;
+}
+
+function createStage(input: {
+  runId: string;
+  stage: AiPipelineRun["stage"];
+  status: AiPipelineRun["status"];
+  provider: string;
+  input: unknown;
+  output?: unknown;
+  error?: string;
+  fallbackReason?: string;
+  fallbackUsed?: boolean;
+  progress?: number;
+}): AiPipelineRun {
+  const timestamp = new Date().toISOString();
+  return {
+    id: `${input.runId}-${input.stage}`,
+    stage: input.stage,
+    status: input.status,
+    provider: input.provider,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    startedAt: timestamp,
+    completedAt: ["succeeded", "failed", "fallback", "skipped"].includes(input.status)
+      ? timestamp
+      : undefined,
+    progress:
+      input.progress ??
+      (input.status === "succeeded" || input.status === "fallback" ? 100 : 0),
+    inputHash: inputHash(input.input),
+    output: input.output,
+    error: input.error,
+    fallbackUsed: input.fallbackUsed ?? input.status === "fallback",
+    fallbackReason: input.fallbackReason,
+  };
+}
+
+function baseStages(input: {
+  runId: string;
+  structure: ViralStructure;
+  brief: ContentBrief;
+  materials: MaterialAsset[];
+}): AiPipelineRun[] {
+  return [
+    createStage({
+      runId: input.runId,
+      stage: "reference-analysis",
+      status: "succeeded",
+      provider: input.structure.analysisSource ?? "imported",
+      input: {
+        structureId: input.structure.id,
+        sourceVideoName: input.structure.sourceVideoName,
+      },
+      output: {
+        structureId: input.structure.id,
+        analysisSource: input.structure.analysisSource ?? "imported",
+        slotCount: input.structure.slots.length,
+      },
+    }),
+    createStage({
+      runId: input.runId,
+      stage: "brief-completion",
+      status: "succeeded",
+      provider: "user-input",
+      input: {
+        briefId: input.brief.id,
+        materialCount: input.materials.length,
+      },
+      output: {
+        briefId: input.brief.id,
+        title: input.brief.title,
+      },
+    }),
+  ];
+}
+
+function buildCreativeRun(input: {
+  runId: string;
+  status: CreativeRun["status"];
+  stages: AiPipelineRun[];
+  storyboard: StoryboardDraft;
+  diagnosis: MaterialDiagnosis;
+  executablePlan: ExecutablePlan;
+  fallbackReason?: string;
+}): CreativeRun {
+  const createdAt = input.stages[0]?.createdAt ?? new Date().toISOString();
+  const updatedAt = input.stages[input.stages.length - 1]?.updatedAt ?? createdAt;
+  return CreativeRunSchema.parse({
+    id: input.runId,
+    status: input.status,
+    createdAt,
+    updatedAt,
+    stages: input.stages,
+    storyboard: input.storyboard,
+    diagnosis: input.diagnosis,
+    executablePlan: input.executablePlan,
+    fallbackUsed:
+      input.status === "fallback" ||
+      input.stages.some((stage) => stage.fallbackUsed),
+    fallbackReason: input.fallbackReason,
+  });
+}
+
+function successStages(input: {
+  runId: string;
+  structure: ViralStructure;
+  brief: ContentBrief;
+  materials: MaterialAsset[];
+  context: Awaited<ReturnType<typeof planWithDeepSeek>>;
+  storyboard: StoryboardDraft;
+  diagnosis: MaterialDiagnosis;
+  executablePlan: ExecutablePlan;
+}): AiPipelineRun[] {
+  return [
+    ...baseStages(input),
+    createStage({
+      runId: input.runId,
+      stage: "material-understanding",
+      status: "succeeded",
+      provider: "deepseek",
+      input: {
+        materialIds: input.materials.map((material) => material.id),
+        structureId: input.structure.id,
+        briefId: input.brief.id,
+      },
+      output: {
+        id: input.context.materialUnderstanding.id,
+        coverageScore: input.context.materialUnderstanding.coverageScore,
+        gapCount: input.context.materialUnderstanding.materialGaps.length,
+      },
+    }),
+    createStage({
+      runId: input.runId,
+      stage: "transfer-planning",
+      status: "succeeded",
+      provider: "deepseek",
+      input: {
+        materialUnderstandingId: input.context.materialUnderstanding.id,
+        knowledgeCaseIds: input.context.matches.map((match) => match.case.id),
+      },
+      output: {
+        gapReportId: input.context.transfer.gapReport.id,
+        timelineId: input.context.transfer.timeline.id,
+        sceneCount: input.context.transfer.timeline.scenes.length,
+      },
+    }),
+    createStage({
+      runId: input.runId,
+      stage: "storyboard",
+      status: "succeeded",
+      provider: "deepseek",
+      input: { timelineId: input.context.transfer.timeline.id },
+      output: {
+        storyboardId: input.storyboard.id,
+        sceneCount: input.storyboard.scenes.length,
+      },
+    }),
+    createStage({
+      runId: input.runId,
+      stage: "asset-diagnosis",
+      status: "succeeded",
+      provider: "deepseek",
+      input: {
+        storyboardId: input.storyboard.id,
+        gapReportId: input.context.transfer.gapReport.id,
+      },
+      output: {
+        diagnosisId: input.diagnosis.id,
+        coverageScore: input.diagnosis.coverageScore,
+      },
+    }),
+    createStage({
+      runId: input.runId,
+      stage: "executable-plan",
+      status: "succeeded",
+      provider: "deepseek",
+      input: {
+        storyboardId: input.storyboard.id,
+        diagnosisId: input.diagnosis.id,
+      },
+      output: {
+        planId: input.executablePlan.id,
+        routeCount: input.executablePlan.generationRoutes.length,
+      },
+    }),
+  ];
+}
+
+function fallbackStages(input: {
+  runId: string;
+  structure: ViralStructure;
+  brief: ContentBrief;
+  materials: MaterialAsset[];
+  storyboard: StoryboardDraft;
+  diagnosis: MaterialDiagnosis;
+  executablePlan: ExecutablePlan;
+  reason: string;
+}): AiPipelineRun[] {
+  const base = baseStages(input);
+  const fallbackInput = {
+    structureId: input.structure.id,
+    briefId: input.brief.id,
+    materialIds: input.materials.map((material) => material.id),
+  };
+  return [
+    ...base,
+    createStage({
+      runId: input.runId,
+      stage: "material-understanding",
+      status: "fallback",
+      provider: "deterministic",
+      input: fallbackInput,
+      output: { materialCount: input.materials.length },
+      fallbackReason: input.reason,
+      error: input.reason,
+    }),
+    createStage({
+      runId: input.runId,
+      stage: "transfer-planning",
+      status: "fallback",
+      provider: "deterministic",
+      input: fallbackInput,
+      output: { timelineId: input.executablePlan.timeline.id },
+      fallbackReason: input.reason,
+      error: input.reason,
+    }),
+    createStage({
+      runId: input.runId,
+      stage: "storyboard",
+      status: "fallback",
+      provider: "deterministic",
+      input: fallbackInput,
+      output: { storyboardId: input.storyboard.id },
+      fallbackReason: input.reason,
+      error: input.reason,
+    }),
+    createStage({
+      runId: input.runId,
+      stage: "asset-diagnosis",
+      status: "fallback",
+      provider: "deterministic",
+      input: { storyboardId: input.storyboard.id },
+      output: { diagnosisId: input.diagnosis.id },
+      fallbackReason: input.reason,
+      error: input.reason,
+    }),
+    createStage({
+      runId: input.runId,
+      stage: "executable-plan",
+      status: "fallback",
+      provider: "deterministic",
+      input: {
+        storyboardId: input.storyboard.id,
+        diagnosisId: input.diagnosis.id,
+      },
+      output: { planId: input.executablePlan.id },
+      fallbackReason: input.reason,
+      error: input.reason,
+    }),
+  ];
+}
+
 function transferToExecutablePlan(
   storyboard: StoryboardDraft,
   diagnosis: MaterialDiagnosis,
@@ -355,7 +640,9 @@ export async function buildCreativePipelineWithOptionalAi(input: {
   storyboard: StoryboardDraft;
   diagnosis: MaterialDiagnosis;
   executablePlan: ExecutablePlan;
+  run: CreativeRun;
 }> {
+  const runId = createRunId();
   if (isDeepSeekConfigured()) {
     try {
       const context = await planWithDeepSeek(input);
@@ -369,14 +656,30 @@ export async function buildCreativePipelineWithOptionalAi(input: {
         storyboard,
         context.transfer.gapReport,
       );
+      const executablePlan = transferToExecutablePlan(
+        storyboard,
+        diagnosis,
+        context.transfer,
+      );
       return {
         storyboard,
         diagnosis,
-        executablePlan: transferToExecutablePlan(
+        executablePlan,
+        run: buildCreativeRun({
+          runId,
+          status: "succeeded",
+          stages: successStages({
+            runId,
+            ...input,
+            context,
+            storyboard,
+            diagnosis,
+            executablePlan,
+          }),
           storyboard,
           diagnosis,
-          context.transfer,
-        ),
+          executablePlan,
+        }),
       };
     } catch (error) {
       const reason = messageFromError(error);
@@ -385,23 +688,58 @@ export async function buildCreativePipelineWithOptionalAi(input: {
         reason,
       );
       const diagnosis = buildDiagnosis(storyboard, input.materials);
+      const executablePlan = withFallbackValidationNote(
+        buildExecutablePlan(storyboard, diagnosis),
+        reason,
+      );
       return {
         storyboard,
         diagnosis,
-        executablePlan: withFallbackValidationNote(
-          buildExecutablePlan(storyboard, diagnosis),
-          reason,
-        ),
+        executablePlan,
+        run: buildCreativeRun({
+          runId,
+          status: "fallback",
+          stages: fallbackStages({
+            runId,
+            ...input,
+            storyboard,
+            diagnosis,
+            executablePlan,
+            reason,
+          }),
+          storyboard,
+          diagnosis,
+          executablePlan,
+          fallbackReason: reason,
+        }),
       };
     }
   }
 
+  const reason = "AI planning service is not configured; deterministic planner used.";
   const storyboard = await buildStoryboard(input);
   const diagnosis = buildDiagnosis(storyboard, input.materials);
+  const executablePlan = buildExecutablePlan(storyboard, diagnosis);
   return {
     storyboard,
     diagnosis,
-    executablePlan: buildExecutablePlan(storyboard, diagnosis),
+    executablePlan,
+    run: buildCreativeRun({
+      runId,
+      status: "fallback",
+      stages: fallbackStages({
+        runId,
+        ...input,
+        storyboard,
+        diagnosis,
+        executablePlan,
+        reason,
+      }),
+      storyboard,
+      diagnosis,
+      executablePlan,
+      fallbackReason: reason,
+    }),
   };
 }
 

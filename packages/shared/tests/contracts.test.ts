@@ -8,6 +8,7 @@ import {
   VideoSceneDescriptionSchema,
   MaterialUnderstandingOutputSchema,
   MaterialUnderstandingItemSchema,
+  MaterialDiagnosisSchema,
   PipelineStageSchema,
   PipelineRunStatusSchema,
   ShotTypeSchema,
@@ -18,12 +19,15 @@ import {
   StepTimingSchema,
   VideoGenerationPrepSchema,
   AiPipelineRunSchema,
+  CreativeRunSchema,
+  ExecutablePlanSchema,
   GenerationRouteSchema,
   JobStatusSchema,
   PackagingAtomSchema,
   SceneGenerationPlanSchema,
   SeedanceGenerationInputSchema,
   SeedanceTaskStatusSchema,
+  StoryboardDraftSchema,
   VideoJobSchema,
   VersionVariantSchema,
   WorkflowJobSchema,
@@ -121,8 +125,15 @@ describe("Sprint 2 schemas — pipeline enums", () => {
     const stages = [
       "sample-video-understanding",
       "structure-analysis",
+      "reference-analysis",
+      "brief-completion",
       "material-understanding",
       "transfer-planning",
+      "storyboard",
+      "asset-diagnosis",
+      "executable-plan",
+      "video-task",
+      "preview-render",
       "video-generation",
     ];
     for (const stage of stages) {
@@ -137,7 +148,7 @@ describe("Sprint 2 schemas — pipeline enums", () => {
   });
 
   it("PipelineRunStatusSchema accepts all 4 status values", () => {
-    for (const status of ["queued", "running", "succeeded", "failed"]) {
+    for (const status of ["queued", "running", "succeeded", "failed", "fallback", "skipped"]) {
       expect(() => PipelineRunStatusSchema.parse(status)).not.toThrow();
     }
   });
@@ -423,9 +434,14 @@ describe("Sprint 2 schemas — AiPipelineRun", () => {
       id: "run-001",
       stage: "transfer-planning",
       status: "succeeded",
+      provider: "deepseek",
       createdAt: "2026-06-07T10:00:00Z",
       updatedAt: "2026-06-07T10:00:05Z",
+      startedAt: "2026-06-07T10:00:00Z",
+      completedAt: "2026-06-07T10:00:05Z",
+      inputHash: "hash-transfer-001",
       progress: 100,
+      fallbackUsed: false,
     };
     expect(() => AiPipelineRunSchema.parse(run)).not.toThrow();
   });
@@ -435,6 +451,7 @@ describe("Sprint 2 schemas — AiPipelineRun", () => {
       id: "run-002",
       stage: "material-understanding",
       status: "failed",
+      provider: "deepseek",
       createdAt: "2026-06-07T10:00:00Z",
       updatedAt: "2026-06-07T10:00:03Z",
       error: "DeepSeek API rate limited (429)",
@@ -447,10 +464,28 @@ describe("Sprint 2 schemas — AiPipelineRun", () => {
       id: "run-003",
       stage: "video-generation",
       status: "queued",
+      provider: "seedance",
       createdAt: "2026-06-07T10:00:00Z",
       updatedAt: "2026-06-07T10:00:00Z",
     };
     expect(() => AiPipelineRunSchema.parse(run)).not.toThrow();
+  });
+
+  it("accepts explicit fallback stage metadata", () => {
+    const run = AiPipelineRunSchema.parse({
+      id: "run-006",
+      stage: "asset-diagnosis",
+      status: "fallback",
+      provider: "deterministic",
+      createdAt: "2026-06-07T10:00:00Z",
+      updatedAt: "2026-06-07T10:00:01Z",
+      inputHash: "hash-diagnosis-001",
+      fallbackUsed: true,
+      fallbackReason: "AI planning service unavailable",
+    });
+
+    expect(run.fallbackUsed).toBe(true);
+    expect(run.fallbackReason).toContain("unavailable");
   });
 
   it("rejects pipeline run with invalid stage", () => {
@@ -473,6 +508,99 @@ describe("Sprint 2 schemas — AiPipelineRun", () => {
       updatedAt: "2026-06-07T10:00:01Z",
     };
     expect(() => AiPipelineRunSchema.parse(run)).toThrow();
+  });
+
+  it("validates a creative run with stage provenance and artifacts", () => {
+    const demo = demoCases[0];
+    const storyboard = StoryboardDraftSchema.parse({
+      id: "storyboard-contract-001",
+      title: "Contract storyboard",
+      totalDurationSeconds: Math.min(30, Math.max(15, demo.timeline.totalDurationSeconds)),
+      scenes: demo.timeline.scenes.slice(0, 5).map((scene) => ({
+        id: `draft-${scene.id}`,
+        purpose: scene.title,
+        startSeconds: scene.startSeconds,
+        durationSeconds: scene.durationSeconds,
+        visualDirection: scene.visualDirection,
+        subtitleDraft: scene.script,
+        requiredAssetTypes: ["image"],
+        referenceSource: "Reference structure",
+        sourceSlotIds: scene.sourceSlotIds,
+        knowledgeCaseIds: [],
+      })),
+      knowledgeMatches: [],
+      assumptions: [],
+    });
+    const diagnosis = MaterialDiagnosisSchema.parse({
+      id: "diagnosis-contract-001",
+      storyboardId: storyboard.id,
+      coverageScore: 0.5,
+      items: storyboard.scenes.map((scene) => ({
+        sceneId: scene.id,
+        status: "missing",
+        impact: "Material coverage needs AI assistance.",
+        recommendedActions: ["aigc"],
+        materialAssetIds: [],
+      })),
+    });
+    const executablePlan = ExecutablePlanSchema.parse({
+      id: "plan-contract-001",
+      storyboardId: storyboard.id,
+      diagnosisId: diagnosis.id,
+      timeline: demo.timeline,
+      generationRoutes: demo.timeline.scenes.map((scene) => ({
+        sceneId: scene.id,
+        route: "remotion-composite",
+        reason: "Use renderable fallback route for contract validation.",
+        inputAssets: scene.materialAssetIds,
+        params: {},
+        expectedOutput: "rendered-composite",
+        fallbackRoute: "remotion-composite",
+        displayLabel: "Renderable preview",
+        packagingAtoms: [],
+        knowledgeCaseIds: [],
+      })),
+      status: "ready",
+    });
+    const run = CreativeRunSchema.parse({
+      id: "creative-run-001",
+      status: "fallback",
+      createdAt: "2026-06-07T10:00:00Z",
+      updatedAt: "2026-06-07T10:00:10Z",
+      fallbackUsed: true,
+      fallbackReason: "AI planning service unavailable",
+      stages: [
+        {
+          id: "creative-run-001-reference",
+          stage: "reference-analysis",
+          status: "succeeded",
+          provider: "imported",
+          createdAt: "2026-06-07T10:00:00Z",
+          updatedAt: "2026-06-07T10:00:01Z",
+          inputHash: "hash-reference",
+        },
+        {
+          id: "creative-run-001-diagnosis",
+          stage: "asset-diagnosis",
+          status: "fallback",
+          provider: "deterministic",
+          createdAt: "2026-06-07T10:00:05Z",
+          updatedAt: "2026-06-07T10:00:06Z",
+          inputHash: "hash-diagnosis",
+          fallbackUsed: true,
+          fallbackReason: "AI planning service unavailable",
+        },
+      ],
+      storyboard,
+      diagnosis,
+      executablePlan,
+    });
+
+    expect(run.stages.map((stage) => stage.stage)).toEqual([
+      "reference-analysis",
+      "asset-diagnosis",
+    ]);
+    expect(run.fallbackUsed).toBe(true);
   });
 });
 

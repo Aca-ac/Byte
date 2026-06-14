@@ -13,7 +13,10 @@ interface Props {
 export function TimelineComposition({ timeline, fps }: Props) {
   return (
     <AbsoluteFill
-      style={readableTextStyle({ backgroundColor: "#0a0a0a" })}
+      style={readableTextStyle({
+        background:
+          "linear-gradient(180deg, #f8fafc 0%, #dbeafe 52%, #eef2ff 100%)",
+      })}
     >
       {timeline.scenes.map((scene) => {
         const startFrame = Math.round(scene.startSeconds * fps);

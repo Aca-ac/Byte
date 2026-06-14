@@ -215,6 +215,34 @@ describe("Video workflow jobs", () => {
     }
   });
 
+  it("keeps Seedance task success separate from the Remotion preview artifact", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/video/workflows",
+      payload: workflowPayload({
+        scenePlans: [scenePlan("seedance-video", { sceneId: "scene-ai" })],
+      }),
+    });
+
+    expect(res.statusCode).toBe(200);
+    const job = WorkflowJobSchema.parse(res.json());
+    expect(job.status.status).toBe("fallback");
+    expect(job.status.failureReason).toContain("clip stitching is not enabled");
+    expect(job.status.fallbackLabel).toBe("Remotion preview fallback");
+    expect(job.artifacts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "metadata",
+          label: expect.stringContaining("Seedance task"),
+        }),
+        expect.objectContaining({
+          type: "preview",
+          label: expect.stringContaining("preview"),
+        }),
+      ]),
+    );
+  });
+
   it("records unconfigured AI video generation as fallback with a Remotion label", async () => {
     const unconfiguredSeedance: SeedanceProvider = {
       name: "unconfigured-seedance",

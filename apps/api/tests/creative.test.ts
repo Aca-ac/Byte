@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ContentBriefSchema,
+  CreativeRunSchema,
   CreativeQuestionSetSchema,
   ExecutablePlanSchema,
   MaterialDiagnosisSchema,
@@ -102,11 +103,16 @@ describe("Creative staged API", () => {
     const storyboard = StoryboardDraftSchema.parse(body.storyboard);
     const diagnosis = MaterialDiagnosisSchema.parse(body.diagnosis);
     const plan = ExecutablePlanSchema.parse(body.executablePlan);
+    const run = CreativeRunSchema.parse(body.run);
 
     expect(diagnosis.storyboardId).toBe(storyboard.id);
     expect(plan.storyboardId).toBe(storyboard.id);
     expect(plan.diagnosisId).toBe(diagnosis.id);
     expect(plan.timeline.scenes).toHaveLength(storyboard.scenes.length);
+    expect(run.storyboard.id).toBe(storyboard.id);
+    expect(run.diagnosis.id).toBe(diagnosis.id);
+    expect(run.executablePlan.id).toBe(plan.id);
+    expect(run.stages.map((stage) => stage.stage)).toContain("asset-diagnosis");
   });
 
   it("creates a storyboard draft with knowledge case references", async () => {

@@ -17,7 +17,7 @@ export function ImageCardScene({ scene }: Props) {
         fontFamily: readableTextStyle().fontFamily,
         justifyContent: "flex-end",
         background:
-          "linear-gradient(0deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.3) 50%, rgba(0,0,0,0.1) 100%)",
+          "linear-gradient(180deg, #eff6ff 0%, #bfdbfe 48%, #0f172a 100%)",
         opacity: fadeIn,
       }}
     >
@@ -28,11 +28,18 @@ export function ImageCardScene({ scene }: Props) {
             fontWeight: 700,
             color: "#fff",
             marginBottom: 24,
+            textShadow: "0 3px 18px rgba(0,0,0,0.45)",
           })}
         >
           {scene.title}
         </h2>
-        <p style={readableTextStyle({ fontSize: 32, color: "#ddd", lineHeight: 1.5 })}>
+        <p style={readableTextStyle({
+          fontSize: 32,
+          color: "#e2e8f0",
+          lineHeight: 1.5,
+          whiteSpace: "pre-wrap",
+          textShadow: "0 2px 12px rgba(0,0,0,0.35)",
+        })}>
           {scene.script}
         </p>
       </div>

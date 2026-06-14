@@ -144,13 +144,15 @@ export function PlanPage() {
   const { id: projectId } = useParams<{ id: string }>();
   const {
     activeTimeline, displayStructure, displayMaterials, brief, usedDemoFallback,
-    storyboardDraft, materialDiagnosis, executablePlan,
+    storyboardDraft, materialDiagnosis, executablePlan, creativeRun,
     selectedScene, selectedSceneId, setSelectedSceneId,
     updateBrief, handleGenerate: regeneratePlanFromAnswers,
     updateScene, regenerateScene, regeneratingSceneId,
   } = useWorkspace();
   const { activeProject, setActiveProjectId, updateProject, updateProjectStatus } = useProject();
   const [showContent, setShowContent] = useState(false);
+  const [isAdvancing, setIsAdvancing] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
   const cq = useCreativeQuestions();
 
   useEffect(() => {
@@ -256,17 +258,37 @@ export function PlanPage() {
     }
   }
 
-  function handleGenerate() {
+  async function handleGenerate() {
     if (!projectId) return;
-    updateProject(projectId, {
-      timeline: activeTimeline,
-      storyboard: storyboardDraft ?? undefined,
-      materialDiagnosis: materialDiagnosis ?? undefined,
-      executablePlan: executablePlan ?? undefined,
-      knowledgeMatches: storyboardDraft?.knowledgeMatches ?? [],
-    });
-    updateProjectStatus(projectId, "plan-ready");
-    navigate(`/projects/${projectId}/diagnosis`);
+    setIsAdvancing(true);
+    setPlanError(null);
+    try {
+      const generated =
+        storyboardDraft && materialDiagnosis && executablePlan
+          ? {
+              timeline: activeTimeline,
+              storyboardDraft,
+              materialDiagnosis,
+              executablePlan,
+              creativeRun,
+            }
+          : await regeneratePlanFromAnswers();
+
+      updateProject(projectId, {
+        timeline: generated.timeline,
+        storyboard: generated.storyboardDraft,
+        materialDiagnosis: generated.materialDiagnosis,
+        executablePlan: generated.executablePlan,
+        creativeRun: generated.creativeRun,
+        knowledgeMatches: generated.storyboardDraft?.knowledgeMatches ?? [],
+      });
+      updateProjectStatus(projectId, "plan-ready");
+      navigate(`/projects/${projectId}/diagnosis`);
+    } catch (error) {
+      setPlanError(error instanceof Error ? error.message : "创作方案生成失败");
+    } finally {
+      setIsAdvancing(false);
+    }
   }
 
   function handleQuestionsComplete(answers: CreativeAnswer[]) {
@@ -289,6 +311,14 @@ export function PlanPage() {
         {usedDemoFallback && (
           <span className="analysis-source-badge analysis-source-badge--fallback">
             当前方案含示例兜底数据
+          </span>
+        )}
+        {creativeRun?.fallbackUsed && (
+          <span
+            className="analysis-source-badge analysis-source-badge--fallback"
+            data-testid="creative-run-provenance"
+          >
+            AI fallback: {creativeRun.fallbackReason ?? "deterministic artifacts used"}
           </span>
         )}
       </header>
@@ -605,12 +635,18 @@ export function PlanPage() {
           type="button"
           className="btn-primary"
           onClick={handleGenerate}
+          disabled={isAdvancing}
           data-testid="plan-generate"
         >
-          {t("plan.generate")}
+          {isAdvancing ? "生成中" : t("plan.generate")}
           <ArrowRight size={16} />
         </button>
       </div>
+      {planError && (
+        <p className="form-error" role="alert">
+          {planError}
+        </p>
+      )}
     </div>
   );
 }

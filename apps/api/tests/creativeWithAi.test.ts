@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  CreativeRunSchema,
   SceneGenerationPlanSchema,
   demoCases,
 } from "@bod/shared";
@@ -92,6 +93,21 @@ describe("creativeWithAi pipeline context", () => {
     expect(result.executablePlan.timeline.scenes).toHaveLength(
       result.storyboard.scenes.length,
     );
+    const run = CreativeRunSchema.parse(result.run);
+    expect(run.status).toBe("succeeded");
+    expect(run.fallbackUsed).toBe(false);
+    expect(run.stages.map((stage) => stage.stage)).toEqual([
+      "reference-analysis",
+      "brief-completion",
+      "material-understanding",
+      "transfer-planning",
+      "storyboard",
+      "asset-diagnosis",
+      "executable-plan",
+    ]);
+    expect(
+      run.stages.every((stage) => stage.provider && stage.inputHash),
+    ).toBe(true);
     for (const route of result.executablePlan.generationRoutes) {
       expect(() => SceneGenerationPlanSchema.parse(route)).not.toThrow();
     }
@@ -125,6 +141,20 @@ describe("creativeWithAi pipeline context", () => {
     expect(visibleText).toContain("planning unavailable for test");
     expect(visibleText).not.toContain("DeepSeek");
     expect(result.executablePlan.status).toBe("ready");
+
+    const run = CreativeRunSchema.parse(result.run);
+    expect(run.status).toBe("fallback");
+    expect(run.fallbackUsed).toBe(true);
+    expect(run.fallbackReason).toContain("planning unavailable for test");
+    expect(
+      run.stages.filter((stage) => stage.status === "fallback").map((stage) => stage.stage),
+    ).toEqual([
+      "material-understanding",
+      "transfer-planning",
+      "storyboard",
+      "asset-diagnosis",
+      "executable-plan",
+    ]);
   });
 
   it("records fallback reasons in staged helper artifacts", async () => {

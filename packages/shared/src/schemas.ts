@@ -882,8 +882,15 @@ export const StructureExperienceMatchSchema = z.object({
 export const PipelineStageSchema = z.enum([
   "sample-video-understanding",
   "structure-analysis",
+  "reference-analysis",
+  "brief-completion",
   "material-understanding",
   "transfer-planning",
+  "storyboard",
+  "asset-diagnosis",
+  "executable-plan",
+  "video-task",
+  "preview-render",
   "video-generation",
 ]);
 
@@ -896,6 +903,8 @@ export const PipelineRunStatusSchema = z.enum([
   "running",
   "succeeded",
   "failed",
+  "fallback",
+  "skipped",
 ]);
 
 // ═══════════════════════════════════════════════════════════════
@@ -1159,12 +1168,38 @@ export const AiPipelineRunSchema = z.object({
   id: z.string().min(1),
   stage: PipelineStageSchema,
   status: PipelineRunStatusSchema,
+  provider: z.string().min(1).optional(),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
+  startedAt: z.string().min(1).optional(),
+  completedAt: z.string().min(1).optional(),
   progress: z.number().int().min(0).max(100).optional(),
+  inputHash: z.string().min(1).optional(),
   input: z.unknown().optional(),
   output: z.unknown().optional(),
   error: z.string().optional(),
+  fallbackUsed: z.boolean().default(false),
+  fallbackReason: z.string().min(1).optional(),
+});
+
+export const CreativeRunStatusSchema = z.enum([
+  "succeeded",
+  "partial",
+  "fallback",
+  "failed",
+]);
+
+export const CreativeRunSchema = z.object({
+  id: z.string().min(1),
+  status: CreativeRunStatusSchema,
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  stages: z.array(AiPipelineRunSchema).min(1),
+  storyboard: StoryboardDraftSchema,
+  diagnosis: MaterialDiagnosisSchema,
+  executablePlan: ExecutablePlanSchema,
+  fallbackUsed: z.boolean().default(false),
+  fallbackReason: z.string().min(1).optional(),
 });
 
 // ═══════════════════════════════════════════════════════════════
@@ -1238,6 +1273,7 @@ export const ProjectRecordSchema = z.object({
   storyboard: StoryboardDraftSchema.nullable().optional(),
   materialDiagnosis: MaterialDiagnosisSchema.nullable().optional(),
   executablePlan: ExecutablePlanSchema.nullable().optional(),
+  creativeRun: CreativeRunSchema.nullable().optional(),
   knowledgeMatches: z.array(KnowledgeMatchSummarySchema).default([]),
   versions: z.array(ProjectVersionSchema).default([]),
   createdAt: z.string().min(1),
@@ -1322,6 +1358,7 @@ export type StructureExperienceQuery = z.infer<typeof StructureExperienceQuerySc
 export type StructureExperienceMatch = z.infer<typeof StructureExperienceMatchSchema>;
 export type PipelineStage = z.infer<typeof PipelineStageSchema>;
 export type PipelineRunStatus = z.infer<typeof PipelineRunStatusSchema>;
+export type CreativeRunStatus = z.infer<typeof CreativeRunStatusSchema>;
 export type ShotType = z.infer<typeof ShotTypeSchema>;
 export type RhythmPattern = z.infer<typeof RhythmPatternSchema>;
 export type VideoUnderstandingInput = z.infer<typeof VideoUnderstandingInputSchema>;
@@ -1340,6 +1377,7 @@ export type StepTiming = z.infer<typeof StepTimingSchema>;
 export type VideoGenerationPrep = z.infer<typeof VideoGenerationPrepSchema>;
 export type OrchestratorOutput = z.infer<typeof OrchestratorOutputSchema>;
 export type AiPipelineRun = z.infer<typeof AiPipelineRunSchema>;
+export type CreativeRun = z.infer<typeof CreativeRunSchema>;
 export type ProjectStatus = z.infer<typeof ProjectStatusSchema>;
 export type ReferenceVideo = z.infer<typeof ReferenceVideoSchema>;
 export type ProjectGapSummary = z.infer<typeof ProjectGapSummarySchema>;

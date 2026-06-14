@@ -2,6 +2,7 @@ import type {
   ContentBrief,
   CreativeAnswer,
   CreativeQuestionSet,
+  CreativeRun,
   ExecutablePlan,
   GeneratedTimeline,
   KnowledgeMatchSummary,
@@ -67,6 +68,7 @@ export interface Project {
   storyboard?: StoryboardDraft | null;
   materialDiagnosis?: MaterialDiagnosis | null;
   executablePlan?: ExecutablePlan | null;
+  creativeRun?: CreativeRun | null;
   knowledgeMatches?: KnowledgeMatchSummary[];
   versions?: ProjectVersion[];
   videoJobs: ProjectVideoJobSummary[];

@@ -352,6 +352,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
 
     const fallbackReasons: string[] = [];
     const metadataArtifacts: WorkflowArtifact[] = [];
+    let seedanceTaskCreatedWithoutStitching = false;
 
     updateWorkflowJob(job.jobId, {
       status: {
@@ -385,6 +386,18 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
         });
         if (!seedanceResult.ok) {
           fallbackReasons.push(seedanceResult.failureReason);
+        } else {
+          seedanceTaskCreatedWithoutStitching = true;
+          fallbackReasons.push(
+            "AI video task was created but clip stitching is not enabled; rendered Remotion preview fallback",
+          );
+          metadataArtifacts.push({
+            id: `${job.jobId}-${plan.sceneId}-seedance-task`,
+            type: "metadata",
+            url: `/api/video/workflows/${job.jobId}`,
+            label: `Seedance task: ${seedanceResult.taskId}`,
+            mimeType: "application/json",
+          });
         }
       }
 
@@ -415,7 +428,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
           id: `${job.jobId}-preview`,
           type: "preview",
           url: artifactUrl,
-          label: "Preview MP4",
+          label: "Remotion preview MP4",
           mimeType: "video/mp4",
         },
         {
@@ -433,7 +446,9 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
               status: "fallback" as const,
               progress: 100,
               failureReason: fallbackReasons.join("; "),
-              fallbackLabel: "Remotion fallback",
+              fallbackLabel: seedanceTaskCreatedWithoutStitching
+                ? "Remotion preview fallback"
+                : "Remotion fallback",
               updatedAt: new Date().toISOString(),
             }
           : {

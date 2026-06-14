@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import {
   ContentBriefSchema,
   CreativeQuestionSetSchema,
@@ -13,17 +13,24 @@ import {
   type MaterialAsset,
   type ViralStructure,
 } from "@bod/shared";
+import { getDeepSeekConfig, isDeepSeekConfigured } from "../config/runtimeConfigStore";
 import {
   buildCreativePipelineWithOptionalAi,
   buildDiagnosisWithOptionalAi,
   buildExecutablePlanWithOptionalAi,
   buildStoryboardWithOptionalAi,
 } from "../pipeline/creativeWithAi";
+import { requestJson } from "../providers/httpClient";
 
 const genericBodySchema = {
   type: "object",
   additionalProperties: true,
 } as const;
+
+const BriefCompletionResultSchema = z.object({
+  brief: ContentBriefSchema,
+  assumptions: z.array(z.string().min(1)).default([]),
+});
 
 function formatZodError(error: ZodError) {
   return {
@@ -127,6 +134,87 @@ function completeBrief(input: {
   return { brief: completed, assumptions };
 }
 
+function buildBriefCompletionPrompt(input: {
+  structure: ViralStructure;
+  brief: Partial<ContentBrief> & Record<string, unknown>;
+  materials: MaterialAsset[];
+}) {
+  return [
+    "你是短视频结构迁移工作台的创作简报补全助手。",
+    "请基于参考视频结构、用户已输入字段和已导入素材，补全 ContentBrief。",
+    "必须返回 JSON：{ \"brief\": ContentBrief, \"assumptions\": string[] }。",
+    "约束：",
+    "- 保留用户已经填写的有效字段，不要改写。",
+    "- 缺失字段要结合参考结构和素材语义补全，避免通用模板话术。",
+    "- brief.id 和 brief.templateId 必须保留或补齐。",
+    "- sourceText 应总结可用于生成的素材关键词、CTA 或证明点。",
+    "",
+    `参考结构：${JSON.stringify({
+      id: input.structure.id,
+      title: input.structure.title,
+      templateId: input.structure.templateId,
+      sampleSummary: input.structure.sampleSummary,
+      slots: input.structure.slots.map((slot) => ({
+        id: slot.id,
+        role: slot.role,
+        beat: slot.beat,
+        visualNeed: slot.visualNeed,
+        requiredAssetTypes: slot.requiredAssetTypes,
+      })),
+    })}`,
+    `当前 brief：${JSON.stringify(input.brief)}`,
+    `已导入素材：${JSON.stringify(input.materials.map((material) => ({
+      id: material.id,
+      type: material.type,
+      label: material.label,
+      description: material.description,
+      tags: material.tags,
+      usableForSlotIds: material.usableForSlotIds,
+    })))}`,
+  ].join("\n");
+}
+
+async function completeBriefWithOptionalAi(input: {
+  structure: ViralStructure;
+  brief: Partial<ContentBrief> & Record<string, unknown>;
+  materials: MaterialAsset[];
+}) {
+  const fallback = completeBrief(input);
+  if (!isDeepSeekConfigured()) return fallback;
+
+  const config = getDeepSeekConfig();
+  try {
+    const result = await requestJson(
+      {
+        baseUrl: config.baseUrl,
+        apiKey: config.apiKey,
+        timeoutMs: 60_000,
+        maxRetries: 2,
+      },
+      config.model,
+      "你只输出严格 JSON，不输出 Markdown。输出必须符合给定 ContentBrief schema。",
+      buildBriefCompletionPrompt(input),
+    );
+    const parsed = BriefCompletionResultSchema.parse(result);
+    return {
+      brief: parsed.brief,
+      assumptions:
+        parsed.assumptions.length > 0
+          ? parsed.assumptions
+          : ["DeepSeek 已根据参考结构和已导入素材补全创作简报。"],
+    };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "AI completion failed";
+    return {
+      ...fallback,
+      assumptions: [
+        `AI brief completion fallback: ${reason}`,
+        ...fallback.assumptions,
+      ],
+    };
+  }
+}
+
 export async function creativeRoutes(app: FastifyInstance) {
   app.post(
     "/api/creative/questions",
@@ -192,7 +280,7 @@ export async function creativeRoutes(app: FastifyInstance) {
           brief?: Record<string, unknown>;
           materials?: unknown[];
         };
-        return completeBrief({
+        return await completeBriefWithOptionalAi({
           structure: ViralStructureSchema.parse(body.structure),
           brief: body.brief ?? {},
           materials: readMaterials(body.materials),

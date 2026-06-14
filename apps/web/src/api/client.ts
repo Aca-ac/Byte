@@ -1,5 +1,6 @@
 import type {
   ContentBrief,
+  CreativeRun,
   CreativeQuestionSet,
   ExecutablePlan,
   GeneratedTimeline,
@@ -226,6 +227,7 @@ export async function runCreativePipeline(input: {
   storyboard: StoryboardDraft;
   diagnosis: MaterialDiagnosis;
   executablePlan: ExecutablePlan;
+  run: CreativeRun;
 }> {
   const response = await fetch("/api/creative/pipeline", {
     method: "POST",
@@ -236,6 +238,7 @@ export async function runCreativePipeline(input: {
     storyboard: StoryboardDraft;
     diagnosis: MaterialDiagnosis;
     executablePlan: ExecutablePlan;
+    run: CreativeRun;
   }>(response);
 }
 

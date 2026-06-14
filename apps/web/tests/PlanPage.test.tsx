@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type {
   ContentBrief,
+  CreativeRun,
   GeneratedTimeline,
   MaterialAsset,
   ViralStructure,
@@ -20,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   regenerateScene: vi.fn(),
   updateBrief: vi.fn(),
   handleGenerate: vi.fn(),
+  creativeRun: null as CreativeRun | null,
 }));
 
 const structure: ViralStructure = {
@@ -122,6 +124,7 @@ vi.mock("../src/contexts/WorkspaceContext", () => ({
     updateScene: mocks.updateScene,
     regenerateScene: mocks.regenerateScene,
     regeneratingSceneId: null,
+    creativeRun: mocks.creativeRun,
   }),
 }));
 
@@ -156,6 +159,7 @@ function renderPlanPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.creativeRun = null;
 });
 
 describe("PlanPage structure experience references", () => {
@@ -222,5 +226,78 @@ describe("PlanPage structure experience references", () => {
       }),
     );
     expect(mocks.regenerateScene).not.toHaveBeenCalled();
+  });
+
+  it("shows visible fallback provenance when the creative run used deterministic artifacts", () => {
+    mocks.creativeRun = {
+      id: "creative-run-1",
+      status: "fallback",
+      createdAt: "2026-06-09T00:00:00.000Z",
+      updatedAt: "2026-06-09T00:01:00.000Z",
+      fallbackUsed: true,
+      fallbackReason: "AI planning service unavailable",
+      stages: [
+        {
+          id: "creative-run-1-plan",
+          stage: "executable-plan",
+          status: "fallback",
+          provider: "deterministic",
+          inputHash: "hash-plan",
+          createdAt: "2026-06-09T00:00:00.000Z",
+          updatedAt: "2026-06-09T00:01:00.000Z",
+          fallbackUsed: true,
+          fallbackReason: "AI planning service unavailable",
+        },
+      ],
+      storyboard: {
+        id: "storyboard-1",
+        title: "Storyboard",
+        totalDurationSeconds: 15,
+        scenes: [
+          {
+            id: "scene-1",
+            purpose: "Opening",
+            startSeconds: 0,
+            durationSeconds: 5,
+            visualDirection: "Show the storefront.",
+            subtitleDraft: "Opening copy",
+            requiredAssetTypes: ["image"],
+            referenceSource: "Reference hook",
+            sourceSlotIds: ["slot-1"],
+            knowledgeCaseIds: [],
+          },
+        ],
+        knowledgeMatches: [],
+        assumptions: [],
+      },
+      diagnosis: {
+        id: "diagnosis-1",
+        storyboardId: "storyboard-1",
+        coverageScore: 0,
+        items: [
+          {
+            sceneId: "scene-1",
+            status: "missing",
+            impact: "Missing opening visual.",
+            recommendedActions: ["aigc"],
+            materialAssetIds: [],
+          },
+        ],
+      },
+      executablePlan: {
+        id: "plan-1",
+        storyboardId: "storyboard-1",
+        diagnosisId: "diagnosis-1",
+        timeline,
+        generationRoutes: [],
+        status: "ready",
+      },
+    };
+
+    renderPlanPage();
+
+    expect(screen.getByTestId("creative-run-provenance")).toHaveTextContent(
+      /AI planning service unavailable/,
+    );
   });
 });

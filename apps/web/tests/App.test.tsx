@@ -3,7 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { demoCases } from "@bod/shared";
-import type { MaterialDiagnosis, StoryboardDraft } from "@bod/shared";
+import type {
+  CreativeRun,
+  ExecutablePlan,
+  MaterialDiagnosis,
+  StoryboardDraft,
+} from "@bod/shared";
 import { App } from "../src/App";
 import { ThemeProvider } from "../src/contexts/ThemeContext";
 import { I18nProvider } from "../src/contexts/I18nContext";
@@ -42,6 +47,7 @@ vi.mock("../src/api/client", () => ({
   createStoryboardDraft: vi.fn(),
   createMaterialDiagnosis: vi.fn(),
   createExecutablePlan: vi.fn(),
+  runCreativePipeline: vi.fn(),
   regenerateCreativeScene: vi.fn(),
   uploadFile: vi.fn(),
   uploadFiles: vi.fn(),
@@ -61,6 +67,7 @@ import {
   createExecutablePlan,
   createMaterialDiagnosis,
   createStoryboardDraft,
+  runCreativePipeline,
   generateTimeline,
   generateTimelineStream,
   fetchUserProjects,
@@ -91,6 +98,10 @@ beforeEach(() => {
   vi.mocked(createStoryboardDraft).mockReset();
   vi.mocked(createMaterialDiagnosis).mockReset();
   vi.mocked(createExecutablePlan).mockReset();
+  vi.mocked(runCreativePipeline).mockReset();
+  vi.mocked(runCreativePipeline).mockImplementation(async () =>
+    creativePipelineResult(),
+  );
   vi.mocked(fetchUserProjects).mockResolvedValue({
     username: "TestUser",
     projects: [],
@@ -103,6 +114,113 @@ beforeEach(() => {
 
 const baseStructure = demoCases[0].structure;
 const baseTimeline = demoCases[0].timeline;
+
+function storyboardFromTimeline(timeline = baseTimeline): StoryboardDraft {
+  return {
+    id: "storyboard-test",
+    title: "Storyboard",
+    totalDurationSeconds: Math.min(30, Math.max(15, timeline.totalDurationSeconds)),
+    scenes: timeline.scenes.slice(0, 7).map((scene) => ({
+      id: `draft-${scene.id}`,
+      purpose: scene.title,
+      startSeconds: scene.startSeconds,
+      durationSeconds: scene.durationSeconds,
+      visualDirection: scene.visualDirection,
+      subtitleDraft: scene.script,
+      requiredAssetTypes: ["image"],
+      referenceSource: "Reference structure slot",
+      sourceSlotIds: scene.sourceSlotIds,
+      knowledgeCaseIds: [],
+    })),
+    knowledgeMatches: [],
+    assumptions: [],
+  };
+}
+
+function diagnosisFromStoryboard(storyboard: StoryboardDraft): MaterialDiagnosis {
+  return {
+    id: "diagnosis-test",
+    storyboardId: storyboard.id,
+    coverageScore: 1,
+    items: storyboard.scenes.map((scene) => ({
+      sceneId: scene.id,
+      status: "covered",
+      impact: "Covered",
+      recommendedActions: ["reuse"],
+      materialAssetIds: ["asset-1"],
+    })),
+  };
+}
+
+function executablePlanFromArtifacts(
+  storyboard: StoryboardDraft,
+  diagnosis: MaterialDiagnosis,
+  timeline = baseTimeline,
+): ExecutablePlan {
+  return {
+    id: "plan-test",
+    storyboardId: storyboard.id,
+    diagnosisId: diagnosis.id,
+    timeline,
+    generationRoutes: timeline.scenes.map((scene) => ({
+      sceneId: scene.id,
+      route: "remotion-composite",
+      reason: "Renderable preview route.",
+      inputAssets: scene.materialAssetIds,
+      params: {},
+      expectedOutput: "rendered-composite",
+      fallbackRoute: "remotion-composite",
+      displayLabel: "Renderable preview",
+      packagingAtoms: [],
+      knowledgeCaseIds: [],
+    })),
+    status: "ready",
+  };
+}
+
+function creativeRunFromArtifacts(
+  storyboard: StoryboardDraft,
+  diagnosis: MaterialDiagnosis,
+  executablePlan: ExecutablePlan,
+  fallbackUsed = false,
+): CreativeRun {
+  return {
+    id: "creative-run-test",
+    status: fallbackUsed ? "fallback" : "succeeded",
+    createdAt: "2026-06-14T00:00:00.000Z",
+    updatedAt: "2026-06-14T00:00:01.000Z",
+    stages: [
+      {
+        id: "creative-run-test-plan",
+        stage: "executable-plan",
+        status: fallbackUsed ? "fallback" : "succeeded",
+        provider: fallbackUsed ? "deterministic" : "deepseek",
+        inputHash: "hash-plan",
+        createdAt: "2026-06-14T00:00:00.000Z",
+        updatedAt: "2026-06-14T00:00:01.000Z",
+        fallbackUsed,
+        fallbackReason: fallbackUsed ? "AI planning service unavailable" : undefined,
+      },
+    ],
+    storyboard,
+    diagnosis,
+    executablePlan,
+    fallbackUsed,
+    fallbackReason: fallbackUsed ? "AI planning service unavailable" : undefined,
+  };
+}
+
+function creativePipelineResult(timeline = baseTimeline, fallbackUsed = false) {
+  const storyboard = storyboardFromTimeline(timeline);
+  const diagnosis = diagnosisFromStoryboard(storyboard);
+  const executablePlan = executablePlanFromArtifacts(storyboard, diagnosis, timeline);
+  return {
+    storyboard,
+    diagnosis,
+    executablePlan,
+    run: creativeRunFromArtifacts(storyboard, diagnosis, executablePlan, fallbackUsed),
+  };
+}
 
 const analyzedStructure = {
   ...baseStructure,
@@ -764,16 +882,21 @@ describe("ByteDanceOneDragon multi-page workflow", () => {
   });
 });
 
-describe("Streaming generation workflow", () => {
+describe("Canonical creative run workflow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(runCreativePipeline).mockImplementation(async () =>
+      creativePipelineResult(),
+    );
   });
 
-  it("uses staged creative API before legacy generation endpoints", async () => {
+  it("uses the canonical creative pipeline before legacy generation endpoints", async () => {
     const mockStoryboard = vi.mocked(createStoryboardDraft);
     const mockDiagnosis = vi.mocked(createMaterialDiagnosis);
     const mockPlan = vi.mocked(createExecutablePlan);
+    const mockPipeline = vi.mocked(runCreativePipeline);
     const mockStream = vi.mocked(generateTimelineStream);
+    const mockGenerate = vi.mocked(generateTimeline);
 
     const storyboard: StoryboardDraft = {
       id: "storyboard-1",
@@ -831,14 +954,17 @@ describe("Streaming generation workflow", () => {
     await user.click(screen.getByRole("button", { name: /生成智能时间线/ }));
 
     await waitFor(() => {
-      expect(mockStoryboard).toHaveBeenCalledTimes(1);
-      expect(mockDiagnosis).toHaveBeenCalledTimes(1);
-      expect(mockPlan).toHaveBeenCalledTimes(1);
+      expect(mockPipeline).toHaveBeenCalledTimes(1);
+      expect(mockStoryboard).not.toHaveBeenCalled();
+      expect(mockDiagnosis).not.toHaveBeenCalled();
+      expect(mockPlan).not.toHaveBeenCalled();
       expect(mockStream).not.toHaveBeenCalled();
+      expect(mockGenerate).not.toHaveBeenCalled();
     });
   });
 
-  it("calls streaming endpoint when generating timeline", async () => {
+  it("calls the canonical creative pipeline when generating timeline", async () => {
+    const mockPipeline = vi.mocked(runCreativePipeline);
     const mockStream = vi.mocked(generateTimelineStream);
     mockStream.mockImplementation(async () => {});
 
@@ -848,11 +974,12 @@ describe("Streaming generation workflow", () => {
     await user.click(screen.getByRole("button", { name: /生成智能时间线/ }));
 
     await waitFor(() => {
-      expect(mockStream).toHaveBeenCalledTimes(1);
+      expect(mockPipeline).toHaveBeenCalledTimes(1);
+      expect(mockStream).not.toHaveBeenCalled();
     });
   });
 
-  it("displays generated timeline from successful stream", async () => {
+  it("displays generated timeline from successful creative run", async () => {
     const mockStream = vi.mocked(generateTimelineStream);
     mockStream.mockImplementation(async (_input, handlers) => {
       handlers.onGapReport?.({});
@@ -871,10 +998,12 @@ describe("Streaming generation workflow", () => {
     });
   });
 
-  it("falls back to /api/generate when stream fails", async () => {
+  it("does not call /api/generate when the canonical run succeeds", async () => {
+    const mockPipeline = vi.mocked(runCreativePipeline);
     const mockStream = vi.mocked(generateTimelineStream);
     const mockGenerate = vi.mocked(generateTimeline);
 
+    mockPipeline.mockResolvedValueOnce(creativePipelineResult());
     mockStream.mockRejectedValue(new Error("Stream failed"));
     mockGenerate.mockResolvedValue({
       gapReport: {},
@@ -887,12 +1016,14 @@ describe("Streaming generation workflow", () => {
     await user.click(screen.getByRole("button", { name: /生成智能时间线/ }));
 
     await waitFor(() => {
-      expect(mockGenerate).toHaveBeenCalledTimes(1);
+      expect(mockPipeline).toHaveBeenCalledTimes(1);
+      expect(mockStream).not.toHaveBeenCalled();
+      expect(mockGenerate).not.toHaveBeenCalled();
       expect(screen.getAllByText(/时间线已准备就绪/).length).toBeGreaterThan(0);
     });
   });
 
-  it("falls back to demo timeline when both endpoints fail", async () => {
+  it("keeps timeline usable when legacy endpoints are unavailable", async () => {
     const mockStream = vi.mocked(generateTimelineStream);
     const mockGenerate = vi.mocked(generateTimeline);
 
@@ -915,8 +1046,7 @@ describe("Streaming generation workflow", () => {
   });
 
   it("uses current structure and materials in request", async () => {
-    const mockStream = vi.mocked(generateTimelineStream);
-    mockStream.mockImplementation(async () => {});
+    const mockPipeline = vi.mocked(runCreativePipeline);
 
     const user = userEvent.setup();
     renderApp("/imitate");
@@ -924,7 +1054,7 @@ describe("Streaming generation workflow", () => {
     await user.click(screen.getByRole("button", { name: /生成智能时间线/ }));
 
     await waitFor(() => {
-      const callInput = mockStream.mock.calls[0][0];
+      const callInput = mockPipeline.mock.calls[0][0];
       expect(callInput.structure.id).toBe(baseStructure.id);
       expect(callInput.materials.length).toBeGreaterThan(0);
     });
@@ -961,9 +1091,8 @@ describe("Editable brief generation", () => {
     }
   }
 
-  it("sends edited brief in generateTimelineStream request", async () => {
-    const mockStream = vi.mocked(generateTimelineStream);
-    mockStream.mockImplementation(async () => {});
+  it("sends edited brief in canonical creative run request", async () => {
+    const mockPipeline = vi.mocked(runCreativePipeline);
 
     const user = userEvent.setup();
     renderApp("/imitate");
@@ -976,14 +1105,15 @@ describe("Editable brief generation", () => {
     await user.click(screen.getByRole("button", { name: /生成智能时间线/ }));
 
     await waitFor(() => {
-      const callInput = mockStream.mock.calls[0][0];
+      const callInput = mockPipeline.mock.calls[0][0];
       expect(callInput.brief.title).toBe("用户新主题标题");
       expect(callInput.brief.keyMessage).toBe("用户新的核心信息");
       expect(callInput.brief.sourceText).toBe("用户素材关键词");
     });
   });
 
-  it("falls back to /api/generate with edited brief when stream fails", async () => {
+  it("keeps edited brief on the canonical run request", async () => {
+    const mockPipeline = vi.mocked(runCreativePipeline);
     const mockStream = vi.mocked(generateTimelineStream);
     const mockGenerate = vi.mocked(generateTimeline);
 
@@ -1004,7 +1134,7 @@ describe("Editable brief generation", () => {
     await user.click(screen.getByRole("button", { name: /生成智能时间线/ }));
 
     await waitFor(() => {
-      const callInput = mockGenerate.mock.calls[0][0];
+      const callInput = mockPipeline.mock.calls[0][0];
       expect(callInput.brief.title).toBe("fallback 主题");
       expect(callInput.brief.keyMessage).toBe("fallback 核心信息");
       expect(callInput.brief.sourceText).toBe("fallback 素材");
@@ -1056,8 +1186,7 @@ describe("Editable brief generation", () => {
 
   it("uses uploaded materials in generate request", async () => {
     const mockUploadFiles = vi.mocked(uploadFiles);
-    const mockStream = vi.mocked(generateTimelineStream);
-    mockStream.mockImplementation(async () => {});
+    const mockPipeline = vi.mocked(runCreativePipeline);
 
     mockUploadFiles.mockResolvedValue({
       assets: [
@@ -1099,7 +1228,7 @@ describe("Editable brief generation", () => {
     await user.click(screen.getByRole("button", { name: /生成智能时间线/ }));
 
     await waitFor(() => {
-      const callInput = mockStream.mock.calls[0][0];
+      const callInput = mockPipeline.mock.calls[0][0];
       expect(
         callInput.materials.some(
           (asset) => asset.id === "asset-uploaded-brief-test",
@@ -1364,14 +1493,10 @@ describe("Demo smoke coverage", () => {
     expect(screen.getAllByText(/空闲/).length).toBeGreaterThan(0);
   });
 
-  it("shows streaming status messages during generation", async () => {
-    const mockStream = vi.mocked(generateTimelineStream);
-    mockStream.mockImplementation(async (_input, handlers) => {
-      handlers.onGapReport?.({});
-      handlers.onScene?.({});
-      handlers.onTimeline?.(baseTimeline);
-      handlers.onDone?.();
-    });
+  it("shows ready status after canonical creative generation", async () => {
+    vi.mocked(runCreativePipeline).mockResolvedValueOnce(
+      creativePipelineResult(baseTimeline),
+    );
 
     const user = userEvent.setup();
     renderApp("/imitate");
@@ -1407,11 +1532,9 @@ describe("Demo smoke coverage", () => {
   });
 
   it("complete demo flow: template → generate → select → adjust", async () => {
-    const mockStream = vi.mocked(generateTimelineStream);
-    mockStream.mockImplementation(async (_input, handlers) => {
-      handlers.onTimeline?.(baseTimeline);
-      handlers.onDone?.();
-    });
+    vi.mocked(runCreativePipeline).mockResolvedValueOnce(
+      creativePipelineResult(baseTimeline),
+    );
     const mockAdjust = vi.mocked(adjustTimeline);
     mockAdjust.mockResolvedValue({ timeline: baseTimeline });
 

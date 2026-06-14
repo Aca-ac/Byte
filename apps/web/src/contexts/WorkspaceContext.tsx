@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   type ContentBrief,
+  type CreativeRun,
   type ExecutablePlan,
   type GeneratedTimeline,
   type GenerationOptions,
@@ -21,11 +22,6 @@ import {
 import {
   adjustTimeline,
   analyzeSample,
-  createExecutablePlan,
-  createMaterialDiagnosis,
-  createStoryboardDraft,
-  generateTimeline,
-  generateTimelineStream,
   regenerateCreativeScene,
   runCreativePipeline,
   uploadFile,
@@ -87,6 +83,15 @@ export const versionOptionLabelKeys: Record<
   高共鸣版: "version.resonance",
 };
 
+export interface CreativeGenerationResult {
+  timeline: GeneratedTimeline;
+  storyboardDraft: StoryboardDraft | null;
+  materialDiagnosis: MaterialDiagnosis | null;
+  executablePlan: ExecutablePlan | null;
+  creativeRun: CreativeRun | null;
+  usedDemoFallback: boolean;
+}
+
 interface WorkspaceContextValue {
   // selections
   templateId: TemplateId;
@@ -111,6 +116,7 @@ interface WorkspaceContextValue {
   storyboardDraft: StoryboardDraft | null;
   materialDiagnosis: MaterialDiagnosis | null;
   executablePlan: ExecutablePlan | null;
+  creativeRun: CreativeRun | null;
   gapScenes: TimelineScene[];
   selectedScene: TimelineScene | null;
   isAnalyzed: boolean;
@@ -123,7 +129,7 @@ interface WorkspaceContextValue {
   setVersionLabel: (label: VersionLabel) => void;
   setSelectedSceneId: (id: string | null) => void;
   updateBrief: (patch: Partial<ContentBrief>) => void;
-  handleGenerate: (briefPatch?: Partial<ContentBrief>) => Promise<void>;
+  handleGenerate: (briefPatch?: Partial<ContentBrief>) => Promise<CreativeGenerationResult>;
   handleSampleUpload: (file: File) => Promise<void>;
   handleMaterialUpload: (files: File[]) => Promise<void>;
   handleAdjust: (adjustments: Adjustments) => Promise<void>;
@@ -147,6 +153,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [storyboardDraft, setStoryboardDraft] = useState<StoryboardDraft | null>(null);
   const [materialDiagnosis, setMaterialDiagnosis] = useState<MaterialDiagnosis | null>(null);
   const [executablePlan, setExecutablePlan] = useState<ExecutablePlan | null>(null);
+  const [creativeRun, setCreativeRun] = useState<CreativeRun | null>(null);
   const [statusKey, setStatusKey] =
     useState<WorkspaceStatusKey>("status.idle");
 
@@ -209,6 +216,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setStoryboardDraft(null);
     setMaterialDiagnosis(null);
     setExecutablePlan(null);
+    setCreativeRun(null);
     setSelectedSceneId(null);
     setSampleStatus("idle");
     setSampleError(null);
@@ -244,6 +252,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setStoryboardDraft(activeProject.storyboard ?? null);
     setMaterialDiagnosis(activeProject.materialDiagnosis ?? null);
     setExecutablePlan(activeProject.executablePlan ?? null);
+    setCreativeRun(activeProject.creativeRun ?? null);
     setSelectedSceneId(null);
     setSampleError(null);
     setSampleProgress(activeProject.structure ? 100 : 0);
@@ -267,7 +276,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     );
   }, [activeProject?.id, activeProject?.updatedAt, activeProject]);
 
-  async function handleGenerate(briefPatch: Partial<ContentBrief> = {}) {
+  async function handleGenerate(
+    briefPatch: Partial<ContentBrief> = {},
+  ): Promise<CreativeGenerationResult> {
     const effectiveBrief =
       Object.keys(briefPatch).length > 0
         ? { ...userBrief, ...briefPatch }
@@ -289,88 +300,26 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setStoryboardDraft(pipeline.storyboard);
       setMaterialDiagnosis(pipeline.diagnosis);
       setExecutablePlan(pipeline.executablePlan);
+      setCreativeRun(pipeline.run);
       setGeneratedTimeline(pipeline.executablePlan.timeline);
       setUsedDemoFallback(false);
       setStatusKey("status.timeline.ready");
-      return;
-    } catch {
+      return {
+        timeline: pipeline.executablePlan.timeline,
+        storyboardDraft: pipeline.storyboard,
+        materialDiagnosis: pipeline.diagnosis,
+        executablePlan: pipeline.executablePlan,
+        creativeRun: pipeline.run,
+        usedDemoFallback: false,
+      };
+    } catch (error) {
       setStoryboardDraft(null);
       setMaterialDiagnosis(null);
       setExecutablePlan(null);
+      setCreativeRun(null);
+      setStatusKey("status.error");
+      throw error;
     }
-
-    try {
-      setStatusKey("status.generating.scene");
-      const storyboard = await createStoryboardDraft({
-        structure: generateInput.structure,
-        brief: generateInput.brief,
-        materials: generateInput.materials,
-      });
-      setStoryboardDraft(storyboard);
-
-      const diagnosis = await createMaterialDiagnosis({
-        storyboard,
-        materials: generateInput.materials,
-        structure: generateInput.structure,
-        brief: generateInput.brief,
-      });
-      setMaterialDiagnosis(diagnosis);
-
-      setStatusKey("status.generating.timeline");
-      const plan = await createExecutablePlan({
-        storyboard,
-        diagnosis,
-        structure: generateInput.structure,
-        brief: generateInput.brief,
-        materials: generateInput.materials,
-      });
-      setExecutablePlan(plan);
-      setGeneratedTimeline(plan.timeline);
-      setUsedDemoFallback(false);
-      setStatusKey("status.timeline.ready");
-      return;
-    } catch {
-      setStoryboardDraft(null);
-      setMaterialDiagnosis(null);
-      setExecutablePlan(null);
-    }
-
-    try {
-      let streamSucceeded = false;
-      await generateTimelineStream(generateInput, {
-        onGapReport: () => setStatusKey("status.generating.scene"),
-        onScene: () => setStatusKey("status.generating.scene"),
-        onTimeline: (timeline) => {
-          setGeneratedTimeline(timeline);
-          streamSucceeded = true;
-        },
-        onDone: () => {
-          if (streamSucceeded) {
-            setStatusKey("status.timeline.ready");
-          }
-        },
-        onError: () => {
-          throw new Error("Stream error chunk");
-        },
-      });
-      if (streamSucceeded) return;
-    } catch {
-      // Fallback
-    }
-
-    try {
-      setStatusKey("status.generating.timeline");
-      const response = await generateTimeline(generateInput);
-      setGeneratedTimeline(response.timeline);
-      setStatusKey("status.timeline.ready");
-      return;
-    } catch {
-      // Both failed, fall through to demo
-    }
-
-    setGeneratedTimeline(activeDemo.timeline);
-    setUsedDemoFallback(true);
-    setStatusKey("status.timeline.ready");
   }
 
   async function handleSampleUpload(file: File) {
@@ -518,6 +467,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           plan: executablePlan,
         });
         setExecutablePlan(nextPlan);
+        setCreativeRun(null);
         setGeneratedTimeline(nextPlan.timeline);
         setStatusKey("status.timeline.ready");
         return;
@@ -576,6 +526,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     storyboardDraft,
     materialDiagnosis,
     executablePlan,
+    creativeRun,
     gapScenes,
     selectedScene,
     isAnalyzed: activeStructure !== null,

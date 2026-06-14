@@ -70,6 +70,48 @@ function compact(value: string, maxLength: number): string {
   return `${normalized.slice(0, maxLength - 1)}…`;
 }
 
+function normalizeForSimilarity(value: string): string {
+  return cleanDisplayText(value)
+    .toLowerCase()
+    .replace(/[#*_`>\-\s，。！？、；：,.!?:;()[\]{}"'“”‘’]/g, "");
+}
+
+function isDuplicateText(value: string, seen: string[]): boolean {
+  const normalized = normalizeForSimilarity(value);
+  if (normalized.length === 0) return true;
+  return seen.some((item) => {
+    if (item === normalized) return true;
+    if (normalized.length < 18 || item.length < 18) return false;
+    return item.includes(normalized) || normalized.includes(item);
+  });
+}
+
+function buildAnalysisHighlights(structure: ViralStructure): AnalysisHighlight[] {
+  const seen = [normalizeForSimilarity(structure.sampleSummary)];
+  const candidates = [
+    ...structure.explainabilityNotes,
+    ...structure.style.toneKeywords.map((keyword) => `风格关键词：${keyword}`),
+    `平均镜头 ${structure.pacing.averageShotSeconds}s，字幕密度 ${structure.style.subtitleDensity}`,
+    ...structure.slots.slice(0, 3).map((slot) =>
+      `${slot.role}：${slot.beat}；画面需求 ${slot.visualNeed}`,
+    ),
+  ];
+
+  return candidates
+    .map((note) => cleanDisplayText(note))
+    .filter((note) => {
+      if (isDuplicateText(note, seen)) return false;
+      seen.push(normalizeForSimilarity(note));
+      return true;
+    })
+    .slice(0, 5)
+    .map((note, i) => ({
+      icon: ["zap", "target", "type", "trending-up", "flag"][i % 5],
+      title: `要点 ${i + 1}`,
+      description: note,
+    }));
+}
+
 function slotTransferHint(slot: ViralStructure["slots"][number]): string {
   const role = cleanDisplayText(slot.role, { fallback: "片段" });
   const packaging =
@@ -89,14 +131,7 @@ function requiredMaterialLine(slot: ViralStructure["slots"][number]): string {
 export function mapViralStructureToAnalysisViewModel(
   structure: ViralStructure,
 ): AnalysisViewModel {
-  // Highlights from explainability notes
-  const highlights: AnalysisHighlight[] = structure.explainabilityNotes
-    .slice(0, 5)
-    .map((note, i) => ({
-      icon: ["zap", "target", "type", "trending-up", "flag"][i % 5],
-      title: `要点 ${i + 1}`,
-      description: cleanDisplayText(note, { fallback: `要点 ${i + 1}` }),
-    }));
+  const highlights = buildAnalysisHighlights(structure);
 
   // Reusable slots
   const reusableSlots: ReusableSlot[] = structure.slots.map((slot, i) => ({

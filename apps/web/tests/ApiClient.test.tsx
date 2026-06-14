@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
+  CreativeRun,
+  ExecutablePlan,
+  MaterialDiagnosis,
   ProjectRecord,
   SceneGenerationPlan,
+  StoryboardDraft,
   VideoGenerateRequest,
   WorkflowJob,
 } from "@bod/shared";
@@ -12,6 +16,7 @@ import {
   fetchWorkflowJob,
   fetchUserProjects,
   fetchVideoJob,
+  runCreativePipeline,
   saveUserProject,
   videoJobDownloadUrl,
 } from "../src/api/client";
@@ -50,6 +55,97 @@ const scenePlan: SceneGenerationPlan = {
   displayLabel: "AI 生成镜头",
   packagingAtoms: [],
   knowledgeCaseIds: [],
+};
+
+const storyboard: StoryboardDraft = {
+  id: "storyboard-1",
+  title: "Storyboard",
+  totalDurationSeconds: 15,
+  scenes: [
+    {
+      id: "scene-1",
+      purpose: "Opening",
+      startSeconds: 0,
+      durationSeconds: 5,
+      visualDirection: "Show the storefront.",
+      subtitleDraft: "Opening copy",
+      requiredAssetTypes: ["image"],
+      referenceSource: "Reference hook",
+      sourceSlotIds: ["slot-1"],
+      knowledgeCaseIds: [],
+    },
+  ],
+  knowledgeMatches: [],
+  assumptions: [],
+};
+
+const diagnosis: MaterialDiagnosis = {
+  id: "diagnosis-1",
+  storyboardId: "storyboard-1",
+  coverageScore: 0,
+  items: [
+    {
+      sceneId: "scene-1",
+      status: "missing",
+      impact: "Missing opening visual.",
+      recommendedActions: ["aigc"],
+      materialAssetIds: [],
+    },
+  ],
+};
+
+const executablePlan: ExecutablePlan = {
+  id: "plan-1",
+  storyboardId: "storyboard-1",
+  diagnosisId: "diagnosis-1",
+  timeline: {
+    id: "timeline-1",
+    title: "Timeline",
+    totalDurationSeconds: 15,
+    scenes: [
+      {
+        id: "scene-1",
+        startSeconds: 0,
+        durationSeconds: 5,
+        title: "Opening",
+        script: "Opening copy",
+        visualDirection: "Show the storefront.",
+        sourceSlotIds: ["slot-1"],
+        materialAssetIds: [],
+        packaging: ["subtitle"],
+        gapHandledBy: "aigc",
+      },
+    ],
+    packagingSummary: ["subtitle"],
+    validationNotes: [],
+  },
+  generationRoutes: [scenePlan],
+  status: "ready",
+};
+
+const creativeRun: CreativeRun = {
+  id: "creative-run-1",
+  status: "fallback",
+  createdAt: "2026-06-09T00:00:00.000Z",
+  updatedAt: "2026-06-09T00:01:00.000Z",
+  fallbackUsed: true,
+  fallbackReason: "AI planning service unavailable",
+  stages: [
+    {
+      id: "creative-run-1-diagnosis",
+      stage: "asset-diagnosis",
+      status: "fallback",
+      provider: "deterministic",
+      inputHash: "hash-diagnosis",
+      createdAt: "2026-06-09T00:00:00.000Z",
+      updatedAt: "2026-06-09T00:01:00.000Z",
+      fallbackUsed: true,
+      fallbackReason: "AI planning service unavailable",
+    },
+  ],
+  storyboard,
+  diagnosis,
+  executablePlan,
 };
 
 const workflowJob: WorkflowJob = {
@@ -134,6 +230,107 @@ describe("project API client", () => {
 
     expect(fetchMock).toHaveBeenCalledWith("/api/users/Vincent/projects/project-alpha", {
       method: "DELETE",
+    });
+  });
+});
+
+describe("creative run API client", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("preserves the canonical run metadata returned by the creative pipeline", async () => {
+    const input = {
+      structure: {
+        id: "structure-1",
+        title: "Reference",
+        templateId: "local-life-record" as const,
+        sourceVideoName: "reference.mp4",
+        sampleSummary: "Reference summary",
+        durationSeconds: 15,
+        slots: [
+          {
+            id: "slot-1",
+            phase: "hook" as const,
+            role: "Hook",
+            beat: "Open with storefront",
+            targetDurationSeconds: 5,
+            visualNeed: "Storefront visual",
+            requiredAssetTypes: ["image" as const],
+            packaging: ["subtitle"],
+            confidence: 0.8,
+          },
+          {
+            id: "slot-2",
+            phase: "setup" as const,
+            role: "Setup",
+            beat: "Explain route",
+            targetDurationSeconds: 5,
+            visualNeed: "Route visual",
+            requiredAssetTypes: ["text" as const],
+            packaging: ["subtitle"],
+            confidence: 0.8,
+          },
+          {
+            id: "slot-3",
+            phase: "cta" as const,
+            role: "CTA",
+            beat: "Invite visit",
+            targetDurationSeconds: 5,
+            visualNeed: "CTA visual",
+            requiredAssetTypes: ["text" as const],
+            packaging: ["subtitle"],
+            confidence: 0.8,
+          },
+        ],
+        pacing: {
+          averageShotSeconds: 3,
+          rhythmCurve: [
+            { atSecond: 0, intensity: 0.7, note: "start" },
+            { atSecond: 10, intensity: 0.5, note: "end" },
+          ],
+        },
+        style: {
+          toneKeywords: ["real"],
+          subtitleDensity: "medium" as const,
+          packagingTags: ["subtitle"],
+        },
+        explainabilityNotes: ["note"],
+      },
+      brief: {
+        id: "brief-1",
+        templateId: "local-life-record" as const,
+        title: "Brief",
+        audience: "Students",
+        goal: "Visit",
+        keyMessage: "Worth stopping by",
+        sourceText: "Storefront",
+        constraints: [],
+      },
+      materials: [],
+    };
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        storyboard,
+        diagnosis,
+        executablePlan,
+        run: creativeRun,
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await runCreativePipeline(input);
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/creative/pipeline", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    expect(result.run.status).toBe("fallback");
+    expect(result.run.stages[0]).toMatchObject({
+      stage: "asset-diagnosis",
+      fallbackUsed: true,
     });
   });
 });

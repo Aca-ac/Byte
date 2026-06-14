@@ -16,6 +16,7 @@ interface MaterialRecommendation {
   suggestion: string;
   icon: typeof Film;
   covered: boolean;
+  matchedAssets: string[];
 }
 
 export function BriefPage() {
@@ -23,10 +24,12 @@ export function BriefPage() {
   const navigate = useNavigate();
   const { id: projectId } = useParams<{ id: string }>();
   const [isCompletingBrief, setIsCompletingBrief] = useState(false);
+  const [isGeneratingPlan, setIsGeneratingPlan] = useState(false);
   const [completionError, setCompletionError] = useState<string | null>(null);
+  const [generationError, setGenerationError] = useState<string | null>(null);
   const {
     brief, updateBrief, displayStructure, displayMaterials,
-    handleMaterialUpload, materialsState,
+    handleMaterialUpload, materialsState, handleGenerate,
   } = useWorkspace();
   const { setActiveProjectId, updateProject, updateProjectStatus, activeProject } = useProject();
 
@@ -35,10 +38,17 @@ export function BriefPage() {
   }, [projectId, setActiveProjectId]);
 
   const recommendations: MaterialRecommendation[] = useMemo(() => {
-    const materialTypes = displayMaterials.map((m) => m.type);
     return displayStructure.slots.map((slot) => {
       const needs = slot.requiredAssetTypes;
-      const hasMatch = needs.some((t) => materialTypes.includes(t));
+      const matches = displayMaterials.filter((material) =>
+        material.usableForSlotIds.includes(slot.id) ||
+        needs.includes(material.type) ||
+        material.tags.some((tag) =>
+          `${slot.role} ${slot.beat} ${slot.visualNeed}`
+            .toLowerCase()
+            .includes(tag.toLowerCase()),
+        ),
+      );
       const iconMap: Record<string, typeof Film> = {
         video: Film, image: Image, text: Type, audio: Music2,
       };
@@ -46,16 +56,36 @@ export function BriefPage() {
         purpose: cleanDisplayText(slot.role, { fallback: "素材片段" }),
         suggestion: cleanDisplayText(slot.visualNeed, { fallback: slot.beat }),
         icon: iconMap[needs[0]] ?? Film,
-        covered: hasMatch,
+        covered: matches.length > 0,
+        matchedAssets: matches.slice(0, 3).map((material) => material.label),
       };
     });
   }, [displayStructure, displayMaterials]);
 
-  function handleSubmit() {
+  async function handleSubmit() {
     if (!projectId) return;
-    updateProject(projectId, { brief, materials: displayMaterials });
-    updateProjectStatus(projectId, "brief");
-    navigate(`/projects/${projectId}/plan`);
+    setIsGeneratingPlan(true);
+    setGenerationError(null);
+    try {
+      const result = await handleGenerate();
+      updateProject(projectId, {
+        brief,
+        materials: displayMaterials,
+        timeline: result.timeline,
+        storyboard: result.storyboardDraft,
+        materialDiagnosis: result.materialDiagnosis,
+        executablePlan: result.executablePlan,
+        knowledgeMatches: result.storyboardDraft?.knowledgeMatches ?? [],
+      });
+      updateProjectStatus(projectId, result.usedDemoFallback ? "brief" : "plan-ready");
+      navigate(`/projects/${projectId}/plan`);
+    } catch (error) {
+      setGenerationError(
+        error instanceof Error ? error.message : "创作方案生成失败",
+      );
+    } finally {
+      setIsGeneratingPlan(false);
+    }
   }
 
   async function handleCompleteBrief() {
@@ -205,6 +235,11 @@ export function BriefPage() {
                   <div className="brief-checklist-content">
                     <strong>{rec.purpose}</strong>
                     <p>{rec.suggestion}</p>
+                    {rec.matchedAssets.length > 0 && (
+                      <p className="brief-checklist-assets">
+                        已匹配：{rec.matchedAssets.join("、")}
+                      </p>
+                    )}
                   </div>
                   <span className="brief-checklist-status">
                     {rec.covered ? t("brief.checklist.covered") : t("brief.checklist.needed")}
@@ -223,11 +258,16 @@ export function BriefPage() {
           {t("common.prev")}
         </button>
         <button type="button" className="btn-primary"
-          onClick={handleSubmit} data-testid="brief-next">
-          {t("brief.submit")}
+          onClick={handleSubmit} disabled={isGeneratingPlan} data-testid="brief-next">
+          {isGeneratingPlan ? "生成中" : t("brief.submit")}
           <ArrowRight size={16} />
         </button>
       </div>
+      {generationError && (
+        <p className="form-error" role="alert">
+          {generationError}
+        </p>
+      )}
     </div>
   );
 }
