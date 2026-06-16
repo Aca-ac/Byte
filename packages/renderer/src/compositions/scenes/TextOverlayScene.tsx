@@ -1,92 +1,87 @@
-import { AbsoluteFill, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { TimelineScene } from "@bod/shared";
-import { readableTextStyle } from "../textStyles";
+import { kickerChipStyle, lightPanelStyle, readableTextStyle } from "../textStyles";
 
 interface Props {
   scene: TimelineScene;
 }
 
+const ACCENT = "#2563eb";
+
 export function TextOverlayScene({ scene }: Props) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const opacity = spring({
-    frame,
-    fps,
-    config: { damping: 12 },
-  });
-
-  const slideUp = spring({
-    frame,
-    fps,
-    config: { damping: 15 },
-  });
+  const enter = spring({ frame, fps, config: { damping: 16 } });
+  const rise = interpolate(enter, [0, 1], [42, 0]);
+  const kicker = scene.packaging[0] ?? "字幕包装";
 
   return (
     <AbsoluteFill
       style={{
-        fontFamily: readableTextStyle().fontFamily,
+        ...readableTextStyle(),
         justifyContent: "center",
         alignItems: "center",
-        padding: 80,
-        opacity,
+        padding: 96,
         background:
-          "radial-gradient(circle at 20% 15%, rgba(37, 99, 235, 0.24), transparent 32%), linear-gradient(160deg, #f8fafc 0%, #e0f2fe 48%, #fef3c7 100%)",
+          "radial-gradient(circle at 18% 12%, rgba(37,99,235,0.20), transparent 38%), radial-gradient(circle at 85% 88%, rgba(245,158,11,0.18), transparent 40%), linear-gradient(160deg, #eef2ff 0%, #e0f2fe 50%, #fef3c7 100%)",
       }}
     >
       <div
         style={{
-          position: "absolute",
-          inset: 56,
-          border: "3px solid rgba(15, 23, 42, 0.1)",
-          borderRadius: 48,
+          ...lightPanelStyle(),
+          display: "flex",
+          flexDirection: "column",
+          gap: 28,
+          maxWidth: 920,
+          width: "100%",
+          opacity: enter,
+          transform: `translateY(${rise}px)`,
         }}
-      />
-      <h2
-        style={readableTextStyle({
-          fontSize: 54,
-          fontWeight: 700,
-          color: "#0f172a",
-          textAlign: "center",
-          marginBottom: 40,
-          transform: `translateY(${(1 - slideUp) * 30}px)`,
-          maxWidth: 900,
-        })}
       >
-        {scene.title}
-      </h2>
-      <p
-        style={readableTextStyle({
-          fontSize: 34,
-          color: "#334155",
-          textAlign: "center",
-          lineHeight: 1.6,
-          maxWidth: 900,
-          whiteSpace: "pre-wrap",
-        })}
-      >
-        {scene.script}
-      </p>
-      {scene.packaging.length > 0 && (
-        <div style={{ marginTop: 60, display: "flex", gap: 16, flexWrap: "wrap", justifyContent: "center" }}>
-          {scene.packaging.map((tag: string, i: number) => (
-            <span
-              key={i}
-              style={{
-                fontFamily: readableTextStyle().fontFamily,
-                fontSize: 24,
-                color: "#1d4ed8",
-                background: "rgba(255,255,255,0.72)",
-                border: "1px solid rgba(29,78,216,0.22)",
-                borderRadius: 8,
-                padding: "8px 20px",
-              }}
-            >
-              {tag}
-            </span>
-          ))}
-        </div>
-      )}
+        <span style={kickerChipStyle(ACCENT)}>{kicker}</span>
+        <h2
+          style={readableTextStyle({
+            fontSize: 60,
+            fontWeight: 800,
+            lineHeight: 1.18,
+            color: "#0f172a",
+            margin: 0,
+          })}
+        >
+          {scene.title}
+        </h2>
+        <p
+          style={readableTextStyle({
+            fontSize: 36,
+            lineHeight: 1.6,
+            color: "#334155",
+            margin: 0,
+            whiteSpace: "pre-wrap",
+          })}
+        >
+          {scene.script}
+        </p>
+        {scene.packaging.length > 0 && (
+          <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+            {scene.packaging.map((tag, i) => (
+              <span
+                key={i}
+                style={readableTextStyle({
+                  fontSize: 24,
+                  color: ACCENT,
+                  background: "rgba(37,99,235,0.10)",
+                  border: "1px solid rgba(37,99,235,0.24)",
+                  borderRadius: 10,
+                  padding: "8px 20px",
+                })}
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
     </AbsoluteFill>
   );
 }

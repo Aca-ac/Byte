@@ -1,16 +1,22 @@
-import { AbsoluteFill, Sequence } from "remotion";
+import { AbsoluteFill, Sequence, useVideoConfig } from "remotion";
 import type { GeneratedTimeline } from "@bod/shared";
 import { renderScene } from "./scenes";
 import { readableTextStyle } from "./textStyles";
+import { useFontsReady } from "./sceneSupport";
 
 export const TIMELINE_COMPOSITION_ID = "TimelineComposition";
 
 interface Props {
   timeline: GeneratedTimeline;
-  fps: number;
+  fps?: number;
 }
 
-export function TimelineComposition({ timeline, fps }: Props) {
+export function TimelineComposition({ timeline }: Props) {
+  useFontsReady();
+  // Drive frame math from the actual composition fps (set by calculateMetadata)
+  // so it always matches the render fps.
+  const { fps } = useVideoConfig();
+
   return (
     <AbsoluteFill
       style={readableTextStyle({

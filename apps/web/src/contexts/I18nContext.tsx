@@ -374,6 +374,8 @@ const dictionary = {
     "brief.checklist.title": "根据结构推荐的素材清单",
     "brief.checklist.covered": "已准备",
     "brief.checklist.needed": "待补充",
+    "brief.checklist.demo": "当前为示例素材，上传你自己的素材后，这里会显示真实匹配结果。",
+    "brief.checklist.demoStructure": "结构来自示例模板，上传并解析参考视频后推荐会更贴合。",
     "brief.submit": "查看素材诊断",
 
     // Diagnosis Page
@@ -442,8 +444,10 @@ const dictionary = {
     "generate.step.compose": "合成导出",
     "generate.success.title": "视频任务完成",
     "generate.success.desc": "已生成可下载的视频片段。",
+    "generate.restored": "已恢复上次生成的视频，可直接下载或重新生成。",
     "generate.preview.placeholder": "任务结果预览",
     "generate.download": "下载视频",
+    "generate.again": "重新生成",
     "generate.toEditor": "进入编辑",
     "generate.badge.real": "真实视频生成",
     "generate.badge.fallback": "本地备用方案",
@@ -867,6 +871,8 @@ const dictionary = {
     "brief.checklist.title": "Recommended materials by structure",
     "brief.checklist.covered": "Ready",
     "brief.checklist.needed": "Needed",
+    "brief.checklist.demo": "These are example materials. Upload your own to see real matches here.",
+    "brief.checklist.demoStructure": "Structure is from an example template. Upload and analyze a reference video for closer matches.",
     "brief.submit": "View Material Diagnosis",
 
     // Diagnosis Page
@@ -935,8 +941,10 @@ const dictionary = {
     "generate.step.compose": "Compositing",
     "generate.success.title": "Video Job Complete",
     "generate.success.desc": "Downloadable video segments are ready.",
+    "generate.restored": "Restored your last generated video — download it or generate again.",
     "generate.preview.placeholder": "Job Result Preview",
     "generate.download": "Download Video",
+    "generate.again": "Generate Again",
     "generate.toEditor": "Open Editor",
     "generate.badge.real": "Real video generation",
     "generate.badge.fallback": "Local fallback",

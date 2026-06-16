@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { z, ZodError } from "zod";
+import { ZodError } from "zod";
 import {
   ContentBriefSchema,
   CreativeQuestionSetSchema,
@@ -20,17 +20,13 @@ import {
   buildExecutablePlanWithOptionalAi,
   buildStoryboardWithOptionalAi,
 } from "../pipeline/creativeWithAi";
+import { coerceBriefCompletion } from "../providers/coerceModelOutput";
 import { requestJson } from "../providers/httpClient";
 
 const genericBodySchema = {
   type: "object",
   additionalProperties: true,
 } as const;
-
-const BriefCompletionResultSchema = z.object({
-  brief: ContentBriefSchema,
-  assumptions: z.array(z.string().min(1)).default([]),
-});
 
 function formatZodError(error: ZodError) {
   return {
@@ -195,13 +191,13 @@ async function completeBriefWithOptionalAi(input: {
       "你只输出严格 JSON，不输出 Markdown。输出必须符合给定 ContentBrief schema。",
       buildBriefCompletionPrompt(input),
     );
-    const parsed = BriefCompletionResultSchema.parse(result);
+    const coerced = coerceBriefCompletion(result, {
+      brief: fallback.brief,
+      assumptions: ["AI 已根据参考结构和已导入素材补全创作简报。"],
+    });
     return {
-      brief: parsed.brief,
-      assumptions:
-        parsed.assumptions.length > 0
-          ? parsed.assumptions
-          : ["DeepSeek 已根据参考结构和已导入素材补全创作简报。"],
+      brief: coerced.brief,
+      assumptions: coerced.assumptions,
     };
   } catch (error) {
     const reason = error instanceof Error ? error.message : "AI completion failed";

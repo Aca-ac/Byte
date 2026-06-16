@@ -4,12 +4,14 @@ import type {
   GeneratedTimeline,
   GenerationOptions,
   MaterialAsset,
+  MaterialDiagnosisStatus,
   KnowledgeCaseMatch,
   SceneBoundary,
   TemplateId,
   VideoMetadata,
   ViralStructure,
 } from "@bod/shared";
+import type { SceneRoutePlan } from "./coerceModelOutput";
 import type {
   AudioAnalysisResult,
   HighlightScore,
@@ -56,6 +58,29 @@ export type TransferPlanningOutput = {
   timeline: GeneratedTimeline;
 };
 
+/** 单个镜头的工作流规划输入（供 LLM 充当「工作流导演」） */
+export interface SceneRoutePlanningScene {
+  sceneId: string;
+  title: string;
+  script: string;
+  visualDirection: string;
+  durationSeconds: number;
+  packaging: string[];
+  diagnosisStatus: MaterialDiagnosisStatus;
+  availableAssetIds: string[];
+  availableAssetTypes: string[];
+}
+
+/** 工作流路线规划的输入：选题/结构上下文 + 镜头清单 */
+export interface SceneRoutePlanningInput {
+  templateId: TemplateId;
+  briefTitle: string;
+  briefGoal: string;
+  briefKeyMessage: string;
+  structureTitle: string;
+  scenes: SceneRoutePlanningScene[];
+}
+
 /** DeepSeek Provider 接口 */
 export interface DeepSeekProvider {
   name: string;
@@ -65,6 +90,13 @@ export interface DeepSeekProvider {
   planTransfer(
     input: import("@bod/shared").TransferPlanningInput,
   ): Promise<TransferPlanningOutput>;
+  /**
+   * Optional: act as the workflow director, choosing a generation route per
+   * scene. Optional so deterministic/mock providers degrade gracefully.
+   */
+  planSceneRoutes?(
+    input: SceneRoutePlanningInput,
+  ): Promise<SceneRoutePlan[]>;
 }
 
 /** 分析样本视频的输入：样本名 + 模板类型 + 可选时长 + FFmpeg 分析数据 */

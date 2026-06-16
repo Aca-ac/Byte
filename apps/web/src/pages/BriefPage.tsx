@@ -30,6 +30,7 @@ export function BriefPage() {
   const {
     brief, updateBrief, displayStructure, displayMaterials,
     handleMaterialUpload, materialsState, handleGenerate,
+    usedDemoMaterials, usedDemoStructure,
   } = useWorkspace();
   const { setActiveProjectId, updateProject, updateProjectStatus, activeProject } = useProject();
 
@@ -38,9 +39,12 @@ export function BriefPage() {
   }, [projectId, setActiveProjectId]);
 
   const recommendations: MaterialRecommendation[] = useMemo(() => {
+    // Only match against real uploaded materials. Matching against demo
+    // fixtures would present example assets as the user's own "matched" assets.
+    const realMaterials = usedDemoMaterials ? [] : displayMaterials;
     return displayStructure.slots.map((slot) => {
       const needs = slot.requiredAssetTypes;
-      const matches = displayMaterials.filter((material) =>
+      const matches = realMaterials.filter((material) =>
         material.usableForSlotIds.includes(slot.id) ||
         needs.includes(material.type) ||
         material.tags.some((tag) =>
@@ -60,7 +64,7 @@ export function BriefPage() {
         matchedAssets: matches.slice(0, 3).map((material) => material.label),
       };
     });
-  }, [displayStructure, displayMaterials]);
+  }, [displayStructure, displayMaterials, usedDemoMaterials]);
 
   async function handleSubmit() {
     if (!projectId) return;
@@ -223,6 +227,12 @@ export function BriefPage() {
               </div>
             </div>
             <div className="panel-body panel-body--tight">
+            {(usedDemoMaterials || usedDemoStructure) && (
+              <p className="brief-checklist-demo-note" data-testid="brief-demo-note">
+                <AlertTriangle size={13} />
+                {usedDemoStructure ? t("brief.checklist.demoStructure") : t("brief.checklist.demo")}
+              </p>
+            )}
             <div className="brief-checklist">
               {recommendations.map((rec, i) => (
                 <div

@@ -1,5 +1,6 @@
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -12,7 +13,7 @@ import {
   type SceneGenerationPlan,
   type WorkflowArtifact,
 } from "@bod/shared";
-import { renderTimeline } from "@bod/renderer";
+import { renderTimeline, renderFilm, type RenderSceneInput } from "@bod/renderer";
 import type { SeedanceProvider } from "../providers/types";
 import {
   VideoGenerateRequestSchema,
@@ -49,12 +50,41 @@ import { resolveAbsoluteMediaUrl } from "../utils/mediaUrl";
 
 const RENDER_DIR = join(process.cwd(), "renders");
 
-// UUID v4 + "job-" 前缀的模式 — 拒绝路径穿越攻击
-// 渲染文件命名格式：job-{uuid}.mp4
-const RENDER_FILENAME_RE = /^job-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mp4$/i;
+// 允许 job-{uuid}.mp4（最终成片）和 clip-{uuid}.mp4（下载的 Seedance 片段）
+// 两种文件名，拒绝路径穿越攻击。
+const RENDER_FILENAME_RE =
+  /^(job|clip)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mp4$/i;
 
 // Remotion 渲染进度（内存存储，仅用于非 Seedance 任务）
 const remotionProgress = new Map<string, number>();
+
+// ── Seedance 片段去重缓存 ─────────────────────────────────────────
+// 相同内容（concise prompt + 参数）只生成一次，下次复用已下载的片段。
+// key = sha256(model-agnostic content hash)；value = 本地可访问的片段 URL。
+interface CachedClip {
+  url: string;
+  createdAt: number;
+}
+const seedanceClipCache = new Map<string, CachedClip>();
+const SEEDANCE_CLIP_TTL_MS = 60 * 60 * 1000;
+
+/** 测试用：清空片段缓存 */
+export function resetSeedanceClipCache(): void {
+  seedanceClipCache.clear();
+}
+
+function pruneClipCache() {
+  const now = Date.now();
+  for (const [key, value] of seedanceClipCache) {
+    if (now - value.createdAt > SEEDANCE_CLIP_TTL_MS) {
+      seedanceClipCache.delete(key);
+    }
+  }
+}
+
+// Seedance 轮询默认配置（可由 route options 覆盖以加速测试）
+const DEFAULT_SEEDANCE_POLL_INTERVAL_MS = 4000;
+const DEFAULT_SEEDANCE_POLL_TIMEOUT_MS = 6 * 60 * 1000;
 
 const WorkflowGenerateRequestSchema = z.object({
   planId: z.string().min(1),
@@ -126,12 +156,6 @@ async function renderWithRemotion(
   return result.outputPath;
 }
 
-function routeGapHandledBy(route: GenerationRoute) {
-  if (route === "material-reuse" || route === "crop-zoom") return "reuse";
-  if (route === "seedance-video") return "aigc";
-  return "packaging";
-}
-
 function stringParam(
   params: Record<string, unknown>,
   key: string,
@@ -150,16 +174,6 @@ function numericParam(
   return typeof value === "number" && Number.isFinite(value) && value > 0
     ? value
     : undefined;
-}
-
-function scenePlanPrompt(plan: SceneGenerationPlan): string {
-  return (
-    stringParam(plan.params, "copy") ??
-    stringParam(plan.params, "script") ??
-    stringParam(plan.params, "prompt") ??
-    stringParam(plan.params, "title") ??
-    plan.reason
-  );
 }
 
 function scenePlanTitle(plan: SceneGenerationPlan): string {
@@ -182,76 +196,318 @@ function scenePlanDuration(plan: SceneGenerationPlan): number {
   );
 }
 
-function buildWorkflowTimeline(input: {
-  planId: string;
-  scenePlans: SceneGenerationPlan[];
-}) {
-  let cursor = 0;
-  const scenes = input.scenePlans.map((plan) => {
-    const duration = scenePlanDuration(plan);
-    const scene = {
-      id: plan.sceneId,
-      startSeconds: cursor,
-      durationSeconds: duration,
-      title: scenePlanTitle(plan),
-      script: scenePlanScript(plan),
-      visualDirection:
-        stringParam(plan.params, "visualDirection") ?? scenePlanPrompt(plan),
-      sourceSlotIds: [plan.sceneId],
-      materialAssetIds: plan.inputAssets,
-      packaging:
-        plan.packagingAtoms.length > 0
-          ? plan.packagingAtoms.map((atom) => atom.label)
-          : [plan.displayLabel],
-      gapHandledBy: routeGapHandledBy(plan.route),
-    };
-    cursor += duration;
-    return scene;
-  });
+// ── Multi-engine workflow execution ──────────────────────────────
+// Each scene resolves to a media kind, then Remotion stitches everything
+// (Seedance/reused clips + cards + motion graphics) into one MP4 with
+// subtitle/packaging overlays.
 
-  return GeneratedTimelineSchema.parse({
-    id: `workflow-${input.planId}`,
-    title: `Workflow render ${input.planId}`,
-    totalDurationSeconds: cursor,
-    scenes,
-    packagingSummary: input.scenePlans.map((plan) => plan.displayLabel),
-    validationNotes: [
-      "Rendered from SceneGenerationPlan workflow routes.",
-      "HyperFrames routes use the reserved interface and Remotion fallback renderer until the full HTML renderer is enabled.",
-    ],
-  });
+interface WorkflowExecContext {
+  seedance: SeedanceProvider;
+  downloadClip: (url: string, filepath: string) => Promise<void>;
+  pollIntervalMs: number;
+  pollTimeoutMs: number;
 }
 
-async function renderWorkflowWithRemotion(input: {
+interface SceneMedia {
+  kind: RenderSceneInput["kind"];
+  mediaUrl?: string;
+  fallbackReason?: string;
+  usedSeedance?: boolean;
+  seedanceTaskId?: string;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function internalMediaBase(): string {
+  const explicit =
+    process.env.INTERNAL_MEDIA_BASE_URL || process.env.PUBLIC_BASE_URL;
+  if (explicit && explicit.trim().length > 0) {
+    return explicit.replace(/\/+$/, "");
+  }
+  return `http://127.0.0.1:${process.env.PORT ?? 8787}`;
+}
+
+/** Resolve a possibly-relative media path to an absolute URL the renderer can fetch. */
+function toAbsoluteMediaUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${internalMediaBase()}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
+/** A short, visual-only Seedance prompt (no subtitle text), capped for clip quality. */
+function conciseSeedancePrompt(plan: SceneGenerationPlan): string {
+  const explicit = stringParam(plan.params, "seedancePrompt");
+  const source =
+    explicit ??
+    stringParam(plan.params, "visualDirection") ??
+    scenePlanTitle(plan);
+  const oneLine = source.replace(/\s+/g, " ").trim();
+  return oneLine.length > 120 ? `${oneLine.slice(0, 117)}...` : oneLine;
+}
+
+function dedupeKeyFor(input: {
+  prompt: string;
+  duration: number;
+  ratio: string;
+  imageUrl?: string;
+}): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        prompt: input.prompt,
+        duration: input.duration,
+        ratio: input.ratio,
+        imageUrl: input.imageUrl ?? null,
+      }),
+    )
+    .digest("hex")
+    .slice(0, 32);
+}
+
+/** Resolve a reusable uploaded asset (video or image) referenced by the scene plan. */
+function resolveReusableMedia(
+  plan: SceneGenerationPlan,
+): { url: string; kind: "clip" | "image" } | null {
+  const mediaUrl =
+    stringParam(plan.params, "mediaUrl") ?? stringParam(plan.params, "imageUrl");
+  if (!mediaUrl) return null;
+  const mediaType = stringParam(plan.params, "mediaType");
+  const isVideo =
+    mediaType === "video" || /\.(mp4|mov|webm|m4v)(\?|$)/i.test(mediaUrl);
+  return { url: toAbsoluteMediaUrl(mediaUrl), kind: isVideo ? "clip" : "image" };
+}
+
+async function pollSeedanceToCompletion(
+  ctx: WorkflowExecContext,
+  taskId: string,
+): Promise<import("../providers/types").SeedanceTaskStatus> {
+  const deadline = Date.now() + ctx.pollTimeoutMs;
+  for (;;) {
+    const status = await ctx.seedance.pollTask(taskId);
+    if (status.status === "succeeded" || status.status === "failed") {
+      return status;
+    }
+    if (Date.now() >= deadline) {
+      return { ...status, status: "failed", error: "Seedance generation timed out" };
+    }
+    await delay(ctx.pollIntervalMs);
+  }
+}
+
+/** Generate (or reuse a cached) Seedance clip and download it locally. */
+async function acquireSeedanceClip(
+  ctx: WorkflowExecContext,
+  plan: SceneGenerationPlan,
+): Promise<{ ok: true; url: string; taskId: string; deduped: boolean } | { ok: false; reason: string }> {
+  const ratio = stringParam(plan.params, "ratio") ?? "16:9";
+  const duration = scenePlanDuration(plan);
+  const imageUrl = stringParam(plan.params, "imageUrl");
+  const absoluteImage = imageUrl ? toAbsoluteMediaUrl(imageUrl) : undefined;
+  const prompt = conciseSeedancePrompt(plan);
+  const key = dedupeKeyFor({ prompt, duration, ratio, imageUrl: absoluteImage });
+
+  pruneClipCache();
+  const cached = seedanceClipCache.get(key);
+  if (cached) {
+    return { ok: true, url: cached.url, taskId: "cached", deduped: true };
+  }
+
+  try {
+    const created = await ctx.seedance.createTask({
+      sceneId: plan.sceneId,
+      prompt,
+      durationSeconds: duration,
+      ratio,
+      imageUrl: absoluteImage?.startsWith("http") ? absoluteImage : undefined,
+    });
+
+    let status = created;
+    if (status.status !== "succeeded" && status.status !== "failed") {
+      status = await pollSeedanceToCompletion(ctx, created.taskId);
+    }
+
+    if (status.status !== "succeeded" || !status.resultUrl) {
+      return { ok: false, reason: seedanceFallbackReason(status.error ?? "Seedance did not return a video") };
+    }
+
+    await mkdir(RENDER_DIR, { recursive: true });
+    const filename = `clip-${randomUUID()}.mp4`;
+    const filepath = join(RENDER_DIR, filename);
+    await ctx.downloadClip(toAbsoluteMediaUrl(status.resultUrl), filepath);
+    const url = `${internalMediaBase()}/api/renders/${filename}`;
+    seedanceClipCache.set(key, { url, createdAt: Date.now() });
+    return { ok: true, url, taskId: created.taskId, deduped: false };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, reason: seedanceFallbackReason(message) };
+  }
+}
+
+async function resolveSceneMedia(
+  ctx: WorkflowExecContext,
+  plan: SceneGenerationPlan,
+): Promise<SceneMedia> {
+  if (plan.route === "seedance-video") {
+    const clip = await acquireSeedanceClip(ctx, plan);
+    if (clip.ok) {
+      return {
+        kind: "clip",
+        mediaUrl: clip.url,
+        usedSeedance: !clip.deduped,
+        seedanceTaskId: clip.deduped ? undefined : clip.taskId,
+      };
+    }
+    return { kind: "card", fallbackReason: clip.reason };
+  }
+
+  if (plan.route === "material-reuse" || plan.route === "crop-zoom") {
+    const media = resolveReusableMedia(plan);
+    if (media) return { kind: media.kind, mediaUrl: media.url };
+    return {
+      kind: "card",
+      fallbackReason: `${plan.displayLabel} 缺少可用素材，已改用字幕卡片`,
+    };
+  }
+
+  if (plan.route === "hyperframes-html") return { kind: "motion" };
+  if (plan.route === "dynamic-card") return { kind: "title" };
+  return { kind: "card" };
+}
+
+function accentForRoute(route: GenerationRoute): string | undefined {
+  if (route === "seedance-video" || route === "material-reuse" || route === "crop-zoom") {
+    return "#38bdf8";
+  }
+  if (route === "hyperframes-html") return "#22d3ee";
+  if (route === "dynamic-card") return "#f59e0b";
+  return "#2563eb";
+}
+
+function buildRenderScene(plan: SceneGenerationPlan, media: SceneMedia): RenderSceneInput {
+  return {
+    id: plan.sceneId,
+    kind: media.kind,
+    mediaUrl: media.mediaUrl,
+    title: scenePlanTitle(plan),
+    subtitle: scenePlanScript(plan),
+    packaging:
+      plan.packagingAtoms.length > 0
+        ? plan.packagingAtoms.map((atom) => atom.label)
+        : [plan.displayLabel],
+    durationSeconds: scenePlanDuration(plan),
+    accent: accentForRoute(plan.route),
+  };
+}
+
+/** Background worker: resolve media per scene, stitch with Remotion, persist. */
+async function processWorkflowJob(input: {
   jobId: string;
-  planId: string;
   scenePlans: SceneGenerationPlan[];
-}): Promise<string> {
-  await mkdir(RENDER_DIR, { recursive: true });
+  ctx: WorkflowExecContext;
+}): Promise<void> {
+  const { jobId, scenePlans, ctx } = input;
+  const fallbackReasons: string[] = [];
+  const metadataArtifacts: WorkflowArtifact[] = [];
+  let usedRealSeedance = false;
 
-  const timeline = buildWorkflowTimeline({
-    planId: input.planId,
-    scenePlans: input.scenePlans,
-  });
-  const outputPath = join(RENDER_DIR, `${input.jobId}.mp4`);
+  try {
+    const renderScenes: RenderSceneInput[] = [];
+    for (let i = 0; i < scenePlans.length; i += 1) {
+      const plan = scenePlans[i];
+      const media = await resolveSceneMedia(ctx, plan);
+      if (media.fallbackReason) fallbackReasons.push(media.fallbackReason);
+      if (media.usedSeedance) {
+        usedRealSeedance = true;
+        if (media.seedanceTaskId) {
+          metadataArtifacts.push({
+            id: `${jobId}-${plan.sceneId}-seedance-task`,
+            type: "metadata",
+            url: `/api/video/workflows/${jobId}`,
+            label: `Seedance task: ${media.seedanceTaskId}`,
+            mimeType: "application/json",
+          });
+        }
+      }
+      renderScenes.push(buildRenderScene(plan, media));
 
-  const result = await renderTimeline({
-    timeline,
-    outputPath,
-    fps: 24,
-    onProgress: (percent: number) => {
-      remotionProgress.set(input.jobId, percent);
-      appendWorkflowJobEvent(input.jobId, {
-        status: "rendering",
-        progress: Math.max(1, Math.min(99, percent)),
-        message: "Rendering workflow with Remotion",
+      const progress = Math.round(10 + ((i + 1) / scenePlans.length) * 55);
+      updateWorkflowJob(jobId, {
+        status: { status: "rendering", progress, updatedAt: new Date().toISOString() },
       });
-    },
-  });
+      appendWorkflowJobEvent(jobId, {
+        status: "rendering",
+        progress,
+        message: `场景 ${i + 1}/${scenePlans.length} 已就绪`,
+      });
+    }
 
-  remotionProgress.set(input.jobId, 100);
-  void result;
-  return outputPath;
+    await mkdir(RENDER_DIR, { recursive: true });
+    const outputPath = join(RENDER_DIR, `${jobId}.mp4`);
+    await renderFilm({
+      scenes: renderScenes,
+      outputPath,
+      fps: 30,
+      onProgress: (percent: number) => {
+        const progress = Math.min(99, 70 + Math.round(percent * 0.29));
+        remotionProgress.set(jobId, progress);
+        appendWorkflowJobEvent(jobId, {
+          status: "rendering",
+          progress,
+          message: "合成最终视频",
+        });
+      },
+    });
+    remotionProgress.set(jobId, 100);
+
+    const persisted = await persistGeneratedVideo({ jobId, sourcePath: outputPath });
+    const artifacts: WorkflowArtifact[] = [
+      { id: `${jobId}-preview`, type: "preview", url: persisted.url, label: "Preview MP4", mimeType: "video/mp4" },
+      { id: `${jobId}-download`, type: "download", url: persisted.url, label: "Download MP4", mimeType: "video/mp4" },
+      ...metadataArtifacts,
+    ];
+
+    const status =
+      fallbackReasons.length > 0
+        ? {
+            status: "fallback" as const,
+            progress: 100,
+            failureReason: fallbackReasons.join("; "),
+            fallbackLabel: usedRealSeedance
+              ? "部分场景使用字幕卡兜底"
+              : "字幕卡兜底",
+            updatedAt: new Date().toISOString(),
+          }
+        : { status: "succeeded" as const, progress: 100, updatedAt: new Date().toISOString() };
+
+    updateWorkflowJob(jobId, { status, artifacts });
+    appendWorkflowJobEvent(jobId, {
+      status: status.status,
+      progress: 100,
+      message: status.status === "fallback" ? status.failureReason : "视频合成完成",
+    });
+  } catch (error) {
+    const failureReason = error instanceof Error ? error.message : "Workflow render failed";
+    updateWorkflowJob(jobId, {
+      status: { status: "failed", progress: 0, failureReason, updatedAt: new Date().toISOString() },
+    });
+    appendWorkflowJobEvent(jobId, { status: "failed", progress: 0, message: failureReason });
+  }
+}
+
+async function defaultDownloadClip(url: string, filepath: string): Promise<void> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 120_000);
+  try {
+    const response = await fetch(url, { signal: controller.signal, redirect: "follow" });
+    if (!response.ok) {
+      throw new Error(`Clip download failed: ${response.status}`);
+    }
+    const buffer = Buffer.from(await response.arrayBuffer());
+    await writeFile(filepath, buffer);
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 // ── 安全 Seedance 调用 ───────────────────────────────────────────
@@ -304,12 +560,25 @@ function seedanceFallbackReason(message: string): string {
 export interface VideoRoutesOptions {
   seedance?: SeedanceProvider;
   resolveSeedance?: () => SeedanceProvider;
+  /** Injectable clip downloader (tests provide a stub to avoid real network). */
+  downloadClip?: (url: string, filepath: string) => Promise<void>;
+  seedancePollIntervalMs?: number;
+  seedancePollTimeoutMs?: number;
 }
 
 function getSeedanceProvider(options: VideoRoutesOptions): SeedanceProvider {
   if (options.seedance) return options.seedance;
   if (options.resolveSeedance) return options.resolveSeedance();
   throw new Error("Video routes require seedance or resolveSeedance");
+}
+
+function buildExecContext(options: VideoRoutesOptions): WorkflowExecContext {
+  return {
+    seedance: getSeedanceProvider(options),
+    downloadClip: options.downloadClip ?? defaultDownloadClip,
+    pollIntervalMs: options.seedancePollIntervalMs ?? DEFAULT_SEEDANCE_POLL_INTERVAL_MS,
+    pollTimeoutMs: options.seedancePollTimeoutMs ?? DEFAULT_SEEDANCE_POLL_TIMEOUT_MS,
+  };
 }
 
 export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOptions) {
@@ -350,138 +619,22 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
       versionVariant: input.versionVariant,
     });
 
-    const fallbackReasons: string[] = [];
-    const metadataArtifacts: WorkflowArtifact[] = [];
-    let seedanceTaskCreatedWithoutStitching = false;
-
-    updateWorkflowJob(job.jobId, {
-      status: {
-        status: "rendering",
-        progress: 5,
-        updatedAt: new Date().toISOString(),
-      },
+    // Mark as rendering and start background processing. Seedance generation can
+    // take minutes, so we return the job immediately and let the front end poll
+    // GET /api/video/workflows/:id (and SSE events) until terminal.
+    const started = updateWorkflowJob(job.jobId, {
+      status: { status: "rendering", progress: 5, updatedAt: new Date().toISOString() },
     });
     appendWorkflowJobEvent(job.jobId, {
       status: "rendering",
       progress: 5,
-      message: "Workflow rendering started",
+      message: "工作流已开始",
     });
 
-    for (const plan of selectedScenePlans) {
-      if (
-        (plan.route === "material-reuse" || plan.route === "crop-zoom") &&
-        plan.inputAssets.length === 0
-      ) {
-        fallbackReasons.push(
-          `${plan.displayLabel} requires at least one input asset`,
-        );
-      }
+    const ctx = buildExecContext(options);
+    void processWorkflowJob({ jobId: job.jobId, scenePlans: selectedScenePlans, ctx });
 
-      if (plan.route === "seedance-video") {
-        const seedanceResult = await safeSeedanceCreate(getSeedanceProvider(options), {
-          sceneId: plan.sceneId,
-          prompt: scenePlanPrompt(plan),
-          durationSeconds: scenePlanDuration(plan),
-          ratio: "16:9",
-        });
-        if (!seedanceResult.ok) {
-          fallbackReasons.push(seedanceResult.failureReason);
-        } else {
-          seedanceTaskCreatedWithoutStitching = true;
-          fallbackReasons.push(
-            "AI video task was created but clip stitching is not enabled; rendered Remotion preview fallback",
-          );
-          metadataArtifacts.push({
-            id: `${job.jobId}-${plan.sceneId}-seedance-task`,
-            type: "metadata",
-            url: `/api/video/workflows/${job.jobId}`,
-            label: `Seedance task: ${seedanceResult.taskId}`,
-            mimeType: "application/json",
-          });
-        }
-      }
-
-      if (plan.route === "hyperframes-html") {
-        metadataArtifacts.push({
-          id: `${job.jobId}-${plan.sceneId}-hyperframes`,
-          type: "metadata",
-          url: `/api/video/workflows/${job.jobId}`,
-          label: "HyperFrames interface reserved",
-          mimeType: "application/json",
-        });
-      }
-    }
-
-    try {
-      const outputPath = await renderWorkflowWithRemotion({
-        jobId: job.jobId,
-        planId: input.planId,
-        scenePlans: selectedScenePlans,
-      });
-      const persisted = await persistGeneratedVideo({
-        jobId: job.jobId,
-        sourcePath: outputPath,
-      });
-      const artifactUrl = persisted.url;
-      const artifacts: WorkflowArtifact[] = [
-        {
-          id: `${job.jobId}-preview`,
-          type: "preview",
-          url: artifactUrl,
-          label: "Remotion preview MP4",
-          mimeType: "video/mp4",
-        },
-        {
-          id: `${job.jobId}-download`,
-          type: "download",
-          url: artifactUrl,
-          label: "Download MP4",
-          mimeType: "video/mp4",
-        },
-        ...metadataArtifacts,
-      ];
-      const status =
-        fallbackReasons.length > 0
-          ? {
-              status: "fallback" as const,
-              progress: 100,
-              failureReason: fallbackReasons.join("; "),
-              fallbackLabel: seedanceTaskCreatedWithoutStitching
-                ? "Remotion preview fallback"
-                : "Remotion fallback",
-              updatedAt: new Date().toISOString(),
-            }
-          : {
-              status: "succeeded" as const,
-              progress: 100,
-              updatedAt: new Date().toISOString(),
-            };
-      const updated = updateWorkflowJob(job.jobId, { status, artifacts });
-      appendWorkflowJobEvent(job.jobId, {
-        status: status.status,
-        progress: 100,
-        message:
-          status.status === "fallback"
-            ? status.failureReason
-            : "Workflow render succeeded",
-      });
-      return WorkflowJobSchema.parse(updated);
-    } catch (error) {
-      const status = {
-        status: "failed" as const,
-        progress: 0,
-        failureReason:
-          error instanceof Error ? error.message : "Workflow render failed",
-        updatedAt: new Date().toISOString(),
-      };
-      const updated = updateWorkflowJob(job.jobId, { status });
-      appendWorkflowJobEvent(job.jobId, {
-        status: "failed",
-        progress: 0,
-        message: status.failureReason,
-      });
-      return WorkflowJobSchema.parse(updated);
-    }
+    return WorkflowJobSchema.parse(started ?? job);
   });
 
   app.get("/api/video/workflows/:id", async (request, reply) => {

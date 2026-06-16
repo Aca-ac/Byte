@@ -1,8 +1,10 @@
-import {
-  GapReportSchema,
-  GeneratedTimelineSchema,
-} from "@bod/shared";
 import { getDeepSeekConfig } from "../config/runtimeConfigStore";
+import {
+  coerceMaterialUnderstanding,
+  coerceSceneRoutes,
+  coerceTransferPlan,
+  type SceneRoutePlan,
+} from "./coerceModelOutput";
 import {
   getSystemPrompt,
   buildMaterialUnderstandingPrompt,
@@ -17,10 +19,44 @@ import type {
   DeepSeekProvider,
   MaterialUnderstandingInput,
   MaterialUnderstandingOutput,
+  SceneRoutePlanningInput,
   TransferPlanningInput,
   TransferPlanningOutput,
 } from "./types";
-import { MaterialUnderstandingOutputSchema } from "./types";
+
+// ── Scene-route ("workflow director") prompt ────────────────────────
+// Kept inline rather than in @bod/shared because it is an API-side
+// orchestration concern; the Admin prompt registry can still override it via
+// the "planSceneRoutes" step.
+
+const SCENE_ROUTE_SYSTEM_PROMPT = [
+  "你是短视频成片的「工作流导演」。",
+  "针对每个镜头，从给定的生成路线中选择最合适的一种，使整支视频质量最高、叙事连贯。",
+  "路线说明：",
+  "- material-reuse：直接复用已上传素材（该镜头已有可用视频/图片时优先）。",
+  "- crop-zoom：对已有素材做裁切/推近（素材基本可用但需要二次构图）。",
+  "- subtitle-packaging：以字幕包装为主（口播/信息型镜头）。",
+  "- dynamic-card：动态信息卡片（数据、清单、要点呈现）。",
+  "- seedance-video：用 AI 生成全新镜头（确实缺乏可用素材且画面需要真实质感时）。",
+  "- hyperframes-html：图文动效/动态排版（标题、金句、强调文字）。",
+  "- remotion-composite：通用合成兜底（其它路线都不合适时）。",
+  "只有在确实缺少可用素材、且画面需要真实质感时才选择 seedance-video，避免滥用。",
+  "对 seedance-video 镜头，再输出一个简洁画面提示词 seedancePrompt（不超过 30 字，只描述画面主体与氛围，不要包含字幕文案）。",
+  '只返回 JSON：{"routes":[{"sceneId":"...","route":"...","reason":"...","seedancePrompt":"..."}]}。',
+].join("\n");
+
+function buildSceneRoutePlanningPrompt(input: SceneRoutePlanningInput): string {
+  return [
+    `模板类型：${input.templateId}`,
+    `选题：${input.briefTitle}`,
+    `目标：${input.briefGoal}`,
+    `核心信息：${input.briefKeyMessage}`,
+    `参考结构：${input.structureTitle}`,
+    "镜头清单（含素材诊断状态与可用素材类型）：",
+    JSON.stringify(input.scenes, null, 2),
+    "请为每个 sceneId 选择一条路线并给出简短理由。只返回 JSON。",
+  ].join("\n");
+}
 
 // ── DeepSeek Provider（真实 API）─────────────────────────────────
 // 调用 DeepSeek API（OpenAI-compatible 格式）进行推理和规划。
@@ -68,7 +104,10 @@ export function createDeepSeekProvider(): DeepSeekProvider {
         runtimePrompt.systemPrompt,
         runtimePrompt.userPrompt,
       );
-      return MaterialUnderstandingOutputSchema.parse(result);
+      return coerceMaterialUnderstanding(result, {
+        structure: input.structure,
+        materials: input.materials,
+      });
     },
 
     async planTransfer(
@@ -96,11 +135,41 @@ export function createDeepSeekProvider(): DeepSeekProvider {
         runtimePrompt.systemPrompt,
         runtimePrompt.userPrompt,
       );
-      const objectPayload = result as Record<string, unknown>;
-      return {
-        gapReport: GapReportSchema.parse(objectPayload.gapReport),
-        timeline: GeneratedTimelineSchema.parse(objectPayload.timeline),
-      };
+      return coerceTransferPlan(result, {
+        structure: input.structure,
+        materialIds: input.materialUnderstanding.analyzedMaterials.map(
+          (item) => item.assetId,
+        ),
+      });
+    },
+
+    async planSceneRoutes(
+      input: SceneRoutePlanningInput,
+    ): Promise<SceneRoutePlan[]> {
+      const config = buildConfig();
+
+      if (!config.apiKey) {
+        throw new Error(
+          "DEEPSEEK_API_KEY is required for real DeepSeek provider. Set it in .env or via Admin API.",
+        );
+      }
+
+      const runtimePrompt = await resolveRuntimePrompt({
+        provider: "deepseek",
+        step: "planSceneRoutes",
+        fallbackSystemPrompt: SCENE_ROUTE_SYSTEM_PROMPT,
+        fallbackUserPrompt: buildSceneRoutePlanningPrompt(input),
+        input,
+      });
+      const result = await requestJson(
+        config,
+        getDeepSeekConfig().model,
+        runtimePrompt.systemPrompt,
+        runtimePrompt.userPrompt,
+      );
+      return coerceSceneRoutes(result, {
+        sceneIds: input.scenes.map((scene) => scene.sceneId),
+      });
     },
   };
 }

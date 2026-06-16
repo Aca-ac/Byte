@@ -14,6 +14,7 @@ import { GeneratePage } from "../src/pages/GeneratePage";
 
 const mocks = vi.hoisted(() => ({
   createWorkflowJob: vi.fn(),
+  fetchWorkflowJob: vi.fn(),
   setActiveProjectId: vi.fn(),
   updateProjectStatus: vi.fn(),
   updateProject: vi.fn(),
@@ -24,6 +25,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("../src/api/client", () => ({
   createWorkflowJob: mocks.createWorkflowJob,
+  fetchWorkflowJob: mocks.fetchWorkflowJob,
 }));
 
 const activeTimeline: GeneratedTimeline = {
@@ -135,6 +137,9 @@ function workflowJob(overrides: Partial<WorkflowJob> = {}): WorkflowJob {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Default: polling resolves to a succeeded job. Tests that need a different
+  // terminal state override mocks.fetchWorkflowJob explicitly.
+  mocks.fetchWorkflowJob.mockResolvedValue(workflowJob());
   mocks.executablePlan = null;
   mocks.projectVideoJobs = [];
   mocks.projectVersions = [];
@@ -235,17 +240,17 @@ describe("GeneratePage workflow video jobs", () => {
   });
 
   it("shows failed status when the workflow job fails", async () => {
-    mocks.createWorkflowJob.mockResolvedValue(
-      workflowJob({
-        status: {
-          status: "failed",
-          progress: 0,
-          failureReason: "Seedance task failed",
-          updatedAt: "2026-06-09T00:01:00.000Z",
-        },
-        artifacts: [],
-      }),
-    );
+    const failedJob = workflowJob({
+      status: {
+        status: "failed",
+        progress: 0,
+        failureReason: "Seedance task failed",
+        updatedAt: "2026-06-09T00:01:00.000Z",
+      },
+      artifacts: [],
+    });
+    mocks.createWorkflowJob.mockResolvedValue(failedJob);
+    mocks.fetchWorkflowJob.mockResolvedValue(failedJob);
 
     const user = userEvent.setup();
     renderGeneratePage();
@@ -265,17 +270,17 @@ describe("GeneratePage workflow video jobs", () => {
   });
 
   it("marks workflow fallback as visible but still downloadable", async () => {
-    mocks.createWorkflowJob.mockResolvedValue(
-      workflowJob({
-        status: {
-          status: "fallback",
-          progress: 100,
-          fallbackLabel: "Remotion fallback",
-          failureReason: "AI video generation is not configured",
-          updatedAt: "2026-06-09T00:01:00.000Z",
-        },
-      }),
-    );
+    const fallbackJob = workflowJob({
+      status: {
+        status: "fallback",
+        progress: 100,
+        fallbackLabel: "Remotion fallback",
+        failureReason: "AI video generation is not configured",
+        updatedAt: "2026-06-09T00:01:00.000Z",
+      },
+    });
+    mocks.createWorkflowJob.mockResolvedValue(fallbackJob);
+    mocks.fetchWorkflowJob.mockResolvedValue(fallbackJob);
 
     const user = userEvent.setup();
     renderGeneratePage();
@@ -370,6 +375,31 @@ describe("GeneratePage workflow video jobs", () => {
     });
   });
 
+  it("restores the finished video after a refresh instead of showing 'Not Started'", async () => {
+    // A persisted, downloadable job stands in for the state after a page reload.
+    mocks.projectVideoJobs = [
+      {
+        jobId: "job-old",
+        status: "succeeded",
+        previewUrl: "/api/generated-videos/job-old.mp4",
+        downloadUrl: "/api/generated-videos/job-old.mp4",
+        createdAt: "2026-06-08T00:00:00.000Z",
+        updatedAt: "2026-06-08T00:01:00.000Z",
+      },
+    ];
+
+    renderGeneratePage();
+
+    // The page rehydrates straight into the success panel with the video shown,
+    // rather than reverting to the "Not Started" start panel.
+    expect(await screen.findByTestId("generate-success")).toBeInTheDocument();
+    expect(screen.queryByTestId("generate-start")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /下载视频/ })).toHaveAttribute(
+      "href",
+      "/api/generated-videos/job-old.mp4",
+    );
+  });
+
   it("appends new generated versions instead of replacing existing downloads", async () => {
     mocks.projectVideoJobs = [
       {
@@ -386,7 +416,8 @@ describe("GeneratePage workflow video jobs", () => {
     const user = userEvent.setup();
     renderGeneratePage();
 
-    await user.click(screen.getByTestId("generate-start"));
+    // With a prior job present the page mounts restored, so we regenerate.
+    await user.click(await screen.findByTestId("generate-restart"));
 
     await waitFor(() => {
       expect(mocks.updateProject).toHaveBeenCalledWith(

@@ -424,3 +424,32 @@
 - Browser QA remained blocked by the in-app Browser policy for `http://localhost:5173`; no alternate browser workaround was attempted.
 - Stabilized admin connection tests by resetting runtime config before offline connection-shape checks, preventing prior dummy API-key tests from triggering real network probes.
 - Verified: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build` all pass. Build emits the existing Vite large chunk warning only.
+
+## 2026-06-14 (project-flow AI orchestration review fixes)
+
+- Fixed the newer `/projects/:id/brief -> plan -> diagnosis` flow so submitting the content brief runs the staged creative pipeline and persists the returned storyboard, material diagnosis, executable plan, timeline, and knowledge matches before navigation.
+- Added a guard on the plan page so direct navigation to plan/diagnosis still runs the generation pipeline when the staged artifacts are missing instead of deriving diagnosis from demo timeline state.
+- Routed `/api/creative/brief-completion` through DeepSeek when configured, with `ContentBriefSchema` validation and deterministic fallback when model output or provider calls fail.
+- De-duplicated reference-analysis highlight cards against the primary sample summary and expanded the analysis layout so long AI text is no longer hidden in a small scroll box.
+- Made recommended-material cards show matched imported asset labels when available instead of only showing structure-derived needs.
+- Made workflow video-job status honest when Seedance task creation succeeds but stitching is unavailable: the returned preview is marked as a Remotion fallback and the Seedance task id is retained as metadata.
+- Improved Remotion fallback scenes from black text screens to visible card-style render backgrounds with CJK-friendly wrapping.
+- Verification intentionally limited to static diff review and `git diff --check` because this task explicitly requested no testing.
+
+## 2026-06-14 (canonical creative run orchestration)
+
+- Added a shared `CreativeRun` contract and expanded `AiPipelineRun` stage metadata so reference analysis, brief completion, material understanding, transfer planning, storyboard, diagnosis, executable plan, video task, and preview render stages can report provider, input hash, status, output, error, and fallback provenance.
+- Updated `/api/creative/pipeline` to return one canonical run with validated storyboard, material diagnosis, executable plan, and explicit deterministic fallback metadata when DeepSeek is unavailable or invalid.
+- Migrated the workbench generation path to consume the canonical creative pipeline instead of hidden storyboard/diagnosis/timeline fallback chains, and persisted/displayed `creativeRun` provenance in project state.
+- Kept Seedance task creation separate from Remotion preview output so successful AI task submission no longer marks the final video complete when clip stitching is unavailable.
+- Verification passed: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test`, `corepack pnpm test:contracts`, and `corepack pnpm build`. Build still emits the existing Vite large chunk warning.
+
+## 2026-06-16 (AI orchestration robustness + render quality)
+
+- Root cause addressed: every AI stage emitted one large object then `Zod.parse`d it whole, so any single invalid field silently discarded the entire model response and degraded to deterministic/demo output even with keys bound.
+- Added `apps/api/src/providers/coerceModelOutput.ts`, a repair-and-coerce layer that normalizes raw LLM JSON (enum normalization, id/min-length padding from context, array shape, dropping unknown asset/slot ids) before validation. It repairs imperfect output but throws on empty output so the honest deterministic planner still runs.
+- Wired coercion into DeepSeek `understandMaterials`, `planTransfer`, text `analyzeSample` (ViralStructure), and `/api/creative/brief-completion`, so real model output now survives instead of being thrown away — fixing brief auto-completion and the storyboard/diagnosis/plan stages reverting to simulated data.
+- Hardened `mimoStructureFallback` so sparse video understanding yields phase-distinct slots instead of repeating the overall summary in every slot; loosened analysis-mapper truncation and filtered provenance/meta notes out of "Key Points" so the analysis panels no longer echo one truncated string.
+- Renderer: gated frame capture on `document.fonts.ready` + explicit `document.fonts.load` of the bundled Noto Sans SC weights (eliminates CJK tofu/garbled text), aligned the composition fps with the render fps via `calculateMetadata` + `useVideoConfig`, and redesigned the three scene cards into bright, high-contrast, legible layouts (was near-black backgrounds).
+- Brief page no longer presents demo fixtures as the user's matched assets; recommendations match only real uploads and show an explicit example-data notice; added `usedDemoStructure`/`usedDemoMaterials` to `WorkspaceContext`.
+- Added `apps/api/tests/coerceModelOutput.test.ts` (8 cases). Verification passed: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test` (shared 74, api 279, web 102, renderer 5), `corepack pnpm test:contracts` (61), and `corepack pnpm build` (existing Vite chunk warning only).

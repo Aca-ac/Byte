@@ -22,6 +22,7 @@ import {
   type ViralStructure,
 } from "@bod/shared";
 import { isDeepSeekConfigured } from "../config/runtimeConfigStore";
+import type { SceneRoutePlan } from "../providers/coerceModelOutput";
 import { resolveDeepSeekProvider } from "../providers/resolveProviders";
 import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
 import {
@@ -537,27 +538,102 @@ function fallbackStages(input: {
   ];
 }
 
+/**
+ * Match a timeline scene to its diagnosis item. The storyboard prefixes scene
+ * ids with `draft-` (keeping the full original id), so we try every form.
+ */
+function findSceneDiagnosis(
+  diagnosis: MaterialDiagnosis,
+  sceneId: string,
+): MaterialDiagnosis["items"][number] | undefined {
+  const candidates = [
+    sceneId,
+    `draft-${sceneId}`,
+    sceneId.replace(/^scene-/, "draft-"),
+  ];
+  return diagnosis.items.find((item) => candidates.includes(item.sceneId));
+}
+
+/**
+ * Ask DeepSeek to act as the workflow director, choosing a generation route per
+ * scene. Best-effort: any failure (unconfigured, network, unparseable) returns
+ * null so the deterministic per-diagnosis router stays in charge.
+ */
+async function planSceneRoutesWithDeepSeek(input: {
+  structure: ViralStructure;
+  brief: ContentBrief;
+  materials: MaterialAsset[];
+  timeline: GeneratedTimeline;
+  diagnosis: MaterialDiagnosis;
+}): Promise<SceneRoutePlan[] | null> {
+  const deepseek = resolveDeepSeekProvider();
+  if (!deepseek.planSceneRoutes) return null;
+
+  const assetById = new Map(input.materials.map((asset) => [asset.id, asset]));
+  const scenes = input.timeline.scenes.map((scene) => {
+    const status = findSceneDiagnosis(input.diagnosis, scene.id)?.status ?? "covered";
+    const availableAssetTypes = [
+      ...new Set(
+        scene.materialAssetIds
+          .map((id) => assetById.get(id)?.type)
+          .filter((type): type is MaterialAsset["type"] => Boolean(type)),
+      ),
+    ];
+    return {
+      sceneId: scene.id,
+      title: scene.title,
+      script: scene.script,
+      visualDirection: scene.visualDirection,
+      durationSeconds: scene.durationSeconds,
+      packaging: scene.packaging,
+      diagnosisStatus: status,
+      availableAssetIds: scene.materialAssetIds,
+      availableAssetTypes,
+    };
+  });
+
+  try {
+    return await deepseek.planSceneRoutes({
+      templateId: input.structure.templateId,
+      briefTitle: input.brief.title,
+      briefGoal: input.brief.goal,
+      briefKeyMessage: input.brief.keyMessage,
+      structureTitle: input.structure.title,
+      scenes,
+    });
+  } catch {
+    return null;
+  }
+}
+
 function transferToExecutablePlan(
   storyboard: StoryboardDraft,
   diagnosis: MaterialDiagnosis,
   transfer: Awaited<ReturnType<typeof planWithDeepSeek>>["transfer"],
+  routePlan?: SceneRoutePlan[] | null,
 ): ExecutablePlan {
+  const routeByScene = new Map(
+    (routePlan ?? []).map((plan) => [plan.sceneId, plan]),
+  );
   const routes = transfer.timeline.scenes.map((scene) => {
-    const diag = diagnosis.items.find(
-      (item) =>
-        item.sceneId === scene.id ||
-        item.sceneId === scene.id.replace(/^scene-/, "draft-"),
-    );
-    const route = routeForDiagnosis(diag?.status);
+    const diag = findSceneDiagnosis(diagnosis, scene.id);
+    // The LLM workflow director chooses the route when available; otherwise the
+    // deterministic diagnosis-based router decides.
+    const llm = routeByScene.get(scene.id);
+    const route = llm?.route ?? routeForDiagnosis(diag?.status);
+    const params: Record<string, unknown> = { ...routeParams(route, scene) };
+    if (route === "seedance-video" && llm?.seedancePrompt) {
+      params.seedancePrompt = llm.seedancePrompt;
+    }
     return SceneGenerationPlanSchema.parse({
       sceneId: scene.id,
       route,
       inputAssets: scene.materialAssetIds,
-      params: routeParams(route, scene),
+      params,
       expectedOutput: expectedOutput(route),
       fallbackRoute: "remotion-composite",
       displayLabel: routeLabel(route),
-      reason: diag?.impact ?? "由 DeepSeek 规划",
+      reason: llm?.reason ?? diag?.impact ?? "由 DeepSeek 规划",
       packagingAtoms: scene.packaging.map((label, index) => ({
         id: `${scene.id}-packaging-${index + 1}`,
         kind: label.includes("标题") ? "title-card" : "subtitle-style",
@@ -656,10 +732,18 @@ export async function buildCreativePipelineWithOptionalAi(input: {
         storyboard,
         context.transfer.gapReport,
       );
+      const routePlan = await planSceneRoutesWithDeepSeek({
+        structure: input.structure,
+        brief: input.brief,
+        materials: input.materials,
+        timeline: context.transfer.timeline,
+        diagnosis,
+      });
       const executablePlan = transferToExecutablePlan(
         storyboard,
         diagnosis,
         context.transfer,
+        routePlan,
       );
       return {
         storyboard,
@@ -810,7 +894,14 @@ export async function buildExecutablePlanWithOptionalAi(
 
   try {
     const { transfer } = await planWithDeepSeek(context);
-    return transferToExecutablePlan(storyboard, diagnosis, transfer);
+    const routePlan = await planSceneRoutesWithDeepSeek({
+      structure: context.structure,
+      brief: context.brief,
+      materials: context.materials,
+      timeline: transfer.timeline,
+      diagnosis,
+    });
+    return transferToExecutablePlan(storyboard, diagnosis, transfer, routePlan);
   } catch (error) {
     return withFallbackValidationNote(
       buildExecutablePlan(storyboard, diagnosis),

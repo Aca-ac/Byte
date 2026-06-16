@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Play, Loader2, CheckCircle2, AlertTriangle,
@@ -22,7 +22,7 @@ import type {
   WorkflowJob,
 } from "@bod/shared";
 import { SceneGenerationPlanSchema } from "@bod/shared";
-import { createWorkflowJob } from "../api/client";
+import { createWorkflowJob, fetchWorkflowJob } from "../api/client";
 import { useTranslation } from "../contexts/I18nContext";
 import { useWorkspace } from "../contexts/WorkspaceContext";
 import { useProject } from "../contexts/ProjectContext";
@@ -33,6 +33,30 @@ function isDownloadableStatus(status: VideoJobStatusEnum): boolean {
   return status === "succeeded" || status === "fallback";
 }
 
+const TERMINAL_JOB_STATES: JobStatusState[] = ["succeeded", "fallback", "failed"];
+
+/** Poll a workflow job until it reaches a terminal state, reporting progress. */
+async function pollWorkflowUntilDone(
+  jobId: string,
+  onProgress: (progress: number) => void,
+): Promise<WorkflowJob> {
+  const maxAttempts = 240; // ~10 minutes at 2.5s intervals
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const job = await fetchWorkflowJob(jobId);
+    onProgress(job.status.progress);
+    if (TERMINAL_JOB_STATES.includes(job.status.status)) return job;
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+  }
+  throw new Error("Video generation timed out");
+}
+
+function assetUrl(asset: MaterialAsset): string | undefined {
+  return (
+    asset.publicUrl ??
+    (asset as MaterialAsset & { previewUrl?: string }).previewUrl
+  );
+}
+
 function resolveSceneImageUrl(
   scene: TimelineScene,
   materials: MaterialAsset[],
@@ -40,14 +64,27 @@ function resolveSceneImageUrl(
   for (const assetId of scene.materialAssetIds) {
     const asset = materials.find((item) => item.id === assetId);
     if (asset?.type !== "image") continue;
-    const candidate =
-      asset.publicUrl ??
-      (asset as MaterialAsset & { previewUrl?: string }).previewUrl;
+    const candidate = assetUrl(asset);
     if (candidate) return candidate;
   }
 
   const fallbackImage = materials.find((item) => item.type === "image");
   return fallbackImage?.publicUrl;
+}
+
+/** Resolve the scene's primary reusable media (video preferred for clip stitching). */
+function resolveSceneMedia(
+  scene: TimelineScene,
+  materials: MaterialAsset[],
+): { url: string; type: "video" | "image" } | undefined {
+  const assigned = scene.materialAssetIds
+    .map((id) => materials.find((item) => item.id === id))
+    .filter((asset): asset is MaterialAsset => Boolean(asset));
+  const video = assigned.find((asset) => asset.type === "video");
+  if (video && assetUrl(video)) return { url: assetUrl(video) as string, type: "video" };
+  const image = assigned.find((asset) => asset.type === "image");
+  if (image && assetUrl(image)) return { url: assetUrl(image) as string, type: "image" };
+  return undefined;
 }
 
 function buildPrompt(scene: TimelineScene): string {
@@ -119,6 +156,7 @@ function buildScenePlan(
 ): SceneGenerationPlan {
   const route = routeFromScene(scene);
   const imageUrl = resolveSceneImageUrl(scene, materials);
+  const media = resolveSceneMedia(scene, materials);
   return {
     sceneId: scene.id,
     route,
@@ -134,12 +172,30 @@ function buildScenePlan(
       visualDirection: scene.visualDirection,
       packaging: scene.packaging,
       ...(imageUrl ? { imageUrl } : {}),
+      ...(media ? { mediaUrl: media.url, mediaType: media.type } : {}),
     },
     expectedOutput: ROUTE_OUTPUTS[route],
     fallbackRoute: fallbackRouteFor(route),
     displayLabel: ROUTE_LABELS[route],
     packagingAtoms: [],
     knowledgeCaseIds: [],
+  };
+}
+
+/** Attach resolved reusable media to a plan that doesn't carry one yet. */
+function attachSceneMedia(
+  plan: SceneGenerationPlan,
+  timeline: TimelineScene[],
+  materials: MaterialAsset[],
+): SceneGenerationPlan {
+  if (typeof plan.params.mediaUrl === "string") return plan;
+  const scene = timeline.find((item) => item.id === plan.sceneId);
+  if (!scene) return plan;
+  const media = resolveSceneMedia(scene, materials);
+  if (!media) return plan;
+  return {
+    ...plan,
+    params: { ...plan.params, mediaUrl: media.url, mediaType: media.type },
   };
 }
 
@@ -190,9 +246,13 @@ function resolveWorkflowScenePlans(input: {
       .filter((route): route is SceneGenerationPlan => route !== null) ?? [];
 
   if (input.executablePlan && executableRoutes.length > 0) {
+    const timelineScenes =
+      input.executablePlan.timeline.scenes ?? input.activeTimeline.scenes;
     return {
       planId: input.executablePlan.id,
-      scenePlans: executableRoutes,
+      scenePlans: executableRoutes.map((plan) =>
+        attachSceneMedia(plan, timelineScenes, input.displayMaterials),
+      ),
     };
   }
 
@@ -292,13 +352,38 @@ export function GeneratePage() {
     () => activeProject?.videoJobs ?? [],
   );
   const [error, setError] = useState<string | null>(null);
+  // True when the "done" panel was rehydrated from a persisted job (refresh /
+  // re-navigation) rather than from a generation that just finished this session.
+  const [restoredFromHistory, setRestoredFromHistory] = useState(false);
+
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (projectId) setActiveProjectId(projectId);
   }, [projectId, setActiveProjectId]);
 
+  // Restore persisted jobs on (re)mount or project switch. After a hard refresh
+  // the project loads asynchronously, so genStatus must rehydrate to "done" once
+  // a downloadable job is present — otherwise the page wrongly reverts to the
+  // "Not Started" state and the finished video appears lost.
   useEffect(() => {
-    setVideoJobs(activeProject?.videoJobs ?? []);
+    const persisted = activeProject?.videoJobs ?? [];
+    setVideoJobs(persisted);
+    const hasReady = persisted.some((job) => isDownloadableStatus(job.status));
+    if (hasReady) {
+      setProgress(100);
+      setGenStatus((current) => {
+        if (current !== "idle") return current;
+        setRestoredFromHistory(true);
+        return "done";
+      });
+    }
   }, [activeProject?.id]);
 
   const readyJobs = useMemo(
@@ -321,6 +406,7 @@ export function GeneratePage() {
     setGenStatus("generating");
     setProgress(0);
     setError(null);
+    setRestoredFromHistory(false);
     updateProjectStatus(projectId, "generating");
 
     let finalJobs: ProjectVideoJobSummary[] = [];
@@ -330,13 +416,20 @@ export function GeneratePage() {
         throw new Error(t("generate.error.noScenes"));
       }
 
-      const job = await createWorkflowJob({
+      // The workflow runs in the background: createWorkflowJob returns a queued
+      // job immediately, then we poll until it reaches a terminal state while the
+      // in-progress animation plays.
+      const created = await createWorkflowJob({
         planId: workflowPlan.planId,
         mode: "full-video",
         scenePlans: workflowPlan.scenePlans,
         versionVariant: "balanced",
       });
-      setProgress(job.status.progress);
+      if (mountedRef.current) setProgress(Math.max(5, created.status.progress));
+
+      const job = await pollWorkflowUntilDone(created.jobId, (value) => {
+        if (mountedRef.current) setProgress(Math.max(5, value));
+      });
 
       const summary = buildWorkflowSummary(job);
       const existingJobs = activeProject?.videoJobs ?? videoJobs;
@@ -352,13 +445,14 @@ export function GeneratePage() {
         }),
         ...existingVersions.filter((version) => version.id !== `version-${summary.jobId}`),
       ];
-      setVideoJobs(finalJobs);
       updateProject(projectId, { videoJobs: finalJobs, versions });
+      if (mountedRef.current) setVideoJobs(finalJobs);
 
       if (job.status.status === "failed") {
         throw new Error(job.status.failureReason ?? t("generate.error.unknown"));
       }
 
+      if (!mountedRef.current) return;
       setProgress(100);
       setGenStatus("done");
       updateProjectStatus(projectId, "exported");
@@ -366,6 +460,7 @@ export function GeneratePage() {
       if (finalJobs.length > 0) {
         updateProject(projectId, { videoJobs: finalJobs });
       }
+      if (!mountedRef.current) return;
       setGenStatus("failed");
       setError(
         sanitizeProviderDisplayText(
@@ -480,7 +575,7 @@ export function GeneratePage() {
               <CheckCircle2 size={48} />
             </div>
             <h3>{t("generate.success.title")}</h3>
-            <p>{t("generate.success.desc")}</p>
+            <p>{restoredFromHistory ? t("generate.restored") : t("generate.success.desc")}</p>
 
             <div className="generate-preview" data-testid="generate-preview">
               {readyJobs[0]?.previewUrl || readyJobs[0]?.downloadUrl ? (
@@ -525,6 +620,15 @@ export function GeneratePage() {
                   {t("generate.download")}
                 </a>
               ))}
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleStartGenerate}
+                data-testid="generate-restart"
+              >
+                <RefreshCw size={14} />
+                {t("generate.again")}
+              </button>
               <button
                 type="button"
                 className="btn-primary"

@@ -3,6 +3,8 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { GeneratedTimeline } from "@bod/shared";
 import { TIMELINE_COMPOSITION_ID } from "./compositions/TimelineComposition";
+import { FILM_COMPOSITION_ID } from "./compositions/FilmComposition";
+import type { RenderSceneInput } from "./types";
 
 // P1 — interface reserved. Full MP4 export pending issue #8 decision.
 // The render pipeline is wired and testable, but not part of the P0 demo scope.
@@ -75,6 +77,50 @@ export async function renderTimeline(
     codec: input.codec ?? "h264",
     outputLocation: input.outputPath,
     inputProps: { timeline: input.timeline, fps },
+    onProgress: ({ progress }) => {
+      input.onProgress?.(Math.round(progress * 100));
+    },
+  });
+
+  return {
+    outputPath: input.outputPath,
+    durationSeconds: composition.durationInFrames / fps,
+  };
+}
+
+export interface RenderFilmInput {
+  scenes: RenderSceneInput[];
+  outputPath: string;
+  onProgress?: (percent: number) => void;
+  codec?: "h264" | "h265";
+  fps?: number;
+}
+
+/**
+ * Stitch resolved scenes (Seedance/reused clips + cards + motion graphics) into
+ * one MP4 using Remotion as the compositor.
+ */
+export async function renderFilm(
+  input: RenderFilmInput,
+): Promise<RenderTimelineOutput> {
+  const { renderMedia, selectComposition } = await import("@remotion/renderer");
+
+  const serveUrl = await getBundleUrl();
+  const fps = input.fps ?? 30;
+  const inputProps = { scenes: input.scenes, fps };
+
+  const composition = await selectComposition({
+    serveUrl,
+    id: FILM_COMPOSITION_ID,
+    inputProps,
+  });
+
+  await renderMedia({
+    composition,
+    serveUrl,
+    codec: input.codec ?? "h264",
+    outputLocation: input.outputPath,
+    inputProps,
     onProgress: ({ progress }) => {
       input.onProgress?.(Math.round(progress * 100));
     },

@@ -16,6 +16,10 @@ vi.mock("@bod/renderer", () => ({
     outputPath: mockRenderOutputPath,
     durationSeconds: 5,
   }),
+  renderFilm: vi.fn().mockResolvedValue({
+    outputPath: mockRenderOutputPath,
+    durationSeconds: 5,
+  }),
 }));
 
 // ── Helpers ──────────────────────────────────────────────────────

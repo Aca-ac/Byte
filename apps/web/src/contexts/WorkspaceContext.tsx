@@ -122,6 +122,8 @@ interface WorkspaceContextValue {
   isAnalyzed: boolean;
   isGenerated: boolean;
   usedDemoFallback: boolean;
+  usedDemoStructure: boolean;
+  usedDemoMaterials: boolean;
   analysisSourceLabel: string | null;
 
   // actions
@@ -532,6 +534,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     isAnalyzed: activeStructure !== null,
     isGenerated: generatedTimeline !== null,
     usedDemoFallback,
+    usedDemoStructure: activeStructure === null,
+    usedDemoMaterials: activeMaterials === null || activeMaterials.length === 0,
     analysisSourceLabel: displayStructure.analysisSource
       ? displayStructure.analysisSource === "mimo"
         ? "真实视频解析"

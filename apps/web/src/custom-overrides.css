@@ -2498,6 +2498,14 @@ body.modal-open .page-canvas { overflow: hidden !important; }
 .brief-form-section { display: flex; flex-direction: column; gap: 20px; }
 .brief-checklist-section { position: sticky; top: 80px; }
 
+.brief-checklist-demo-note {
+  display: flex; align-items: flex-start; gap: 8px;
+  margin: 0 0 12px; padding: 10px 12px;
+  font-size: 12px; line-height: 1.5; color: var(--warning-color);
+  background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.22);
+  border-radius: var(--radius-md);
+}
+.brief-checklist-demo-note svg { flex-shrink: 0; margin-top: 2px; }
 .brief-checklist { display: flex; flex-direction: column; gap: 10px; }
 .brief-checklist-item {
   display: flex; gap: 12px; padding: 16px; border-radius: var(--radius-md);

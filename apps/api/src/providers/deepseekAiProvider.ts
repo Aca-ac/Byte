@@ -1,10 +1,10 @@
 import {
   DEEPSEEK_SYSTEM_PROMPT,
-  ViralStructureSchema,
   buildOpenAiAnalyzePrompt,
   rankKnowledgeCases,
   summarizeKnowledgeCaseForPrompt,
 } from "@bod/shared";
+import { coerceViralStructure } from "./coerceModelOutput";
 import { getDeepSeekConfig } from "../config/runtimeConfigStore";
 import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
 import { createDeepSeekProvider } from "./deepseekProvider";
@@ -159,7 +159,11 @@ export function createDeepSeekAiProvider(): AiProvider {
         buildAnalyzeUserPrompt(input),
       );
 
-      return ViralStructureSchema.parse(result);
+      return coerceViralStructure(result, {
+        templateId: input.templateId,
+        sampleName: input.sampleName,
+        durationSeconds: input.durationSeconds,
+      });
     },
 
     async generatePlan(input: GeneratePlanInput): Promise<GeneratePlanOutput> {

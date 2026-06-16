@@ -86,10 +86,23 @@ function isDuplicateText(value: string, seen: string[]): boolean {
   });
 }
 
+// Notes that are provenance/meta rather than creative insight. They duplicate
+// the source badge and the summary card, so they should not become "key points".
+const META_NOTE_PREFIXES = [
+  "分析来源",
+  "兜底原因",
+  "视频解析摘要",
+  "视频理解摘要",
+  "文本深度分析依据",
+];
+
 function buildAnalysisHighlights(structure: ViralStructure): AnalysisHighlight[] {
   const seen = [normalizeForSimilarity(structure.sampleSummary)];
+  const insightNotes = structure.explainabilityNotes.filter(
+    (note) => !META_NOTE_PREFIXES.some((prefix) => note.trimStart().startsWith(prefix)),
+  );
   const candidates = [
-    ...structure.explainabilityNotes,
+    ...insightNotes,
     ...structure.style.toneKeywords.map((keyword) => `风格关键词：${keyword}`),
     `平均镜头 ${structure.pacing.averageShotSeconds}s，字幕密度 ${structure.style.subtitleDensity}`,
     ...structure.slots.slice(0, 3).map((slot) =>
@@ -118,14 +131,14 @@ function slotTransferHint(slot: ViralStructure["slots"][number]): string {
     slot.packaging.length > 0
       ? `，包装上保留 ${dedupeDisplayTexts(slot.packaging).slice(0, 2).join("、")}`
       : "";
-  return `保留「${role}」的结构功能：${compact(slot.beat, 42)}；新素材需覆盖 ${compact(slot.visualNeed, 34)}${packaging}。`;
+  return `保留「${role}」的结构功能：${compact(slot.beat, 90)}；新素材需覆盖 ${compact(slot.visualNeed, 70)}${packaging}。`;
 }
 
 function requiredMaterialLine(slot: ViralStructure["slots"][number]): string {
   const types = slot.requiredAssetTypes
     .map((type) => ASSET_TYPE_LABELS[type] ?? type)
     .join(" / ");
-  return `${cleanDisplayText(slot.role, { fallback: "片段" })}：需要 ${types}，画面重点是 ${compact(slot.visualNeed, 34)}`;
+  return `${cleanDisplayText(slot.role, { fallback: "片段" })}：需要 ${types}，画面重点是 ${compact(slot.visualNeed, 70)}`;
 }
 
 export function mapViralStructureToAnalysisViewModel(
@@ -164,7 +177,7 @@ export function mapViralStructureToAnalysisViewModel(
     .join("、");
   const primaryNeeds = structure.slots
     .slice(0, 3)
-    .map((slot) => compact(slot.visualNeed, 18))
+    .map((slot) => compact(slot.visualNeed, 40))
     .join("；");
   const migrationSuggestion: MigrationSuggestion = {
     suitableContent: `适合能承接 ${primaryRoles} 这组节拍的选题；内容需要拍到 ${primaryNeeds}。`,
@@ -173,7 +186,7 @@ export function mapViralStructureToAnalysisViewModel(
       .filter((s) => s.confidence < 0.72 || s.requiredAssetTypes.includes("text"))
       .map((s) => {
         const packaging = s.packaging.slice(0, 2).join("、") || "字幕包装";
-        return `若缺少「${cleanDisplayText(s.role, { fallback: "片段" })}」素材，优先用 ${cleanDisplayText(packaging)} 补足 ${compact(s.visualNeed, 30)}`;
+        return `若缺少「${cleanDisplayText(s.role, { fallback: "片段" })}」素材，优先用 ${cleanDisplayText(packaging)} 补足 ${compact(s.visualNeed, 60)}`;
       }),
   };
 

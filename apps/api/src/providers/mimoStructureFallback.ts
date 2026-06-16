@@ -34,30 +34,31 @@ export function buildViralStructureFromVideoUnderstanding(
     input.templateId,
   );
   const generatedSlots = phases.map((phase, index) => {
-    const scene = scenes[Math.min(index, Math.max(0, scenes.length - 1))];
+    // Only bind a real scene when one exists for THIS index. Reusing the last
+    // scene for every overflow phase is what made earlier fallbacks render the
+    // same beat/visualNeed in every slot (and the analysis page echo one text).
+    const scene = index < scenes.length ? scenes[index] : undefined;
     const keywords = scene ? sceneKeywords(scene) : [];
-    const label = compactText(
-      keywords.slice(0, 2).join("与") || scene?.description || vu.overallSummary,
-      18,
-    );
+    const label = scene
+      ? compactText(keywords.slice(0, 2).join("与") || scene.description, 18)
+      : PHASE_ROLE[phase];
     const sceneDuration = scene
       ? Math.max(2, Math.round(scene.endTimeSeconds - scene.startTimeSeconds))
       : Math.max(2, Math.round(effectiveDuration / phases.length));
     const packaging = scene
       ? packagingFromScene(scene, phase)
       : [`${phaseLabel(phase)}字幕提示`];
+    const summaryHint = compactText(vu.overallSummary, 18);
 
     return {
       id: `slot-${phase}-${index + 1}`,
       phase,
-      role: `${label}${phaseRoleSuffix(phase)}`,
+      role: scene ? `${label}${phaseRoleSuffix(phase)}` : PHASE_ROLE[phase],
       beat: scene
         ? compactText(`${formatSceneTime(scene)} ${scene.description}`, 96)
-        : compactText(vu.overallSummary, 96),
+        : `${PHASE_BEAT[phase]}（围绕「${summaryHint}」）`,
       targetDurationSeconds: sceneDuration,
-      visualNeed: scene
-        ? visualNeedFromScene(scene)
-        : `围绕${compactText(vu.overallSummary, 28)}补充画面`,
+      visualNeed: scene ? visualNeedFromScene(scene) : PHASE_VISUAL[phase],
       requiredAssetTypes: requiredAssetsFromScene(scene, phase),
       packaging,
       audioCue: phase === "cta" ? "放慢或留白收束" : undefined,
@@ -157,6 +158,36 @@ function sceneKeywords(scene?: VideoScene): string[] {
     .filter(Boolean)
     .filter((item, index, arr) => arr.indexOf(item) === index);
 }
+
+// Phase-specific defaults used when a video scene is not available for a slot,
+// so every structural phase reads as a distinct beat instead of repeating the
+// overall summary.
+const PHASE_ROLE: Record<Phase, string> = {
+  hook: "开场钩子",
+  setup: "背景铺垫",
+  development: "卖点展开",
+  proof: "效果证明",
+  transition: "过渡衔接",
+  cta: "行动收束",
+};
+
+const PHASE_BEAT: Record<Phase, string> = {
+  hook: "用最抓人的画面或问题在前 3 秒留住观众",
+  setup: "交代背景与人物，给出继续观看的理由",
+  development: "推进核心卖点或使用过程，逐步展开信息",
+  proof: "用细节、对比或真实反馈证明价值",
+  transition: "承接上下段落，保持节奏不断档",
+  cta: "收束情绪并明确引导下一步行动",
+};
+
+const PHASE_VISUAL: Record<Phase, string> = {
+  hook: "强冲击力的开场镜头或醒目标题字幕",
+  setup: "环境与人物交代的中景镜头",
+  development: "卖点或使用过程的中近景展示",
+  proof: "细节特写或前后对比画面",
+  transition: "过渡空镜或节奏转场画面",
+  cta: "收尾镜头搭配行动号召字幕",
+};
 
 function phaseLabel(phase: Phase): string {
   const labels: Record<Phase, string> = {
