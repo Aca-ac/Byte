@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowRight, AlertTriangle, CheckCircle2, Upload,
   Sparkles, Layers3, RefreshCw, SkipForward,
-  ShieldCheck,
+  ShieldCheck, Undo2,
 } from "lucide-react";
+import type { TimelineScene } from "@bod/shared";
 import { useTranslation } from "../contexts/I18nContext";
 import { useWorkspace } from "../contexts/WorkspaceContext";
 import { useProject } from "../contexts/ProjectContext";
@@ -29,9 +30,20 @@ export function DiagnosisPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { id: projectId } = useParams<{ id: string }>();
-  const { activeTimeline, materialDiagnosis, displayMaterials } = useWorkspace();
+  const {
+    activeTimeline,
+    materialDiagnosis,
+    displayMaterials,
+    handleMaterialUpload,
+    updateScene,
+  } = useWorkspace();
   const { setActiveProjectId, updateProject, updateProjectStatus } = useProject();
   const [showContent, setShowContent] = useState(false);
+  // Per-scene user decision recorded when an action button is used. Turns the
+  // diagnosis from a read-only wall into an interactive "creative to-do" list.
+  const [resolutions, setResolutions] = useState<Record<string, string>>({});
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const pendingUploadSceneId = useRef<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setShowContent(true), 80);
@@ -54,6 +66,46 @@ export function DiagnosisPage() {
     [activeTimeline, displayMaterials, materialDiagnosis],
   );
 
+  const normalizeId = (id: string) => id.replace(/^(draft|scene)-/, "");
+
+  /** Find the live timeline scene matching a diagnosis item id. */
+  function findTimelineScene(diagnosisSceneId: string): TimelineScene | undefined {
+    const key = normalizeId(diagnosisSceneId);
+    return (
+      activeTimeline.scenes.find((scene) => normalizeId(scene.id) === key) ??
+      activeTimeline.scenes.find((scene) =>
+        scene.sourceSlotIds.some((slotId) => normalizeId(slotId) === key),
+      )
+    );
+  }
+
+  /** Record the user's decision and, for route changes, update the plan scene. */
+  function applyResolution(
+    sceneId: string,
+    label: string,
+    patch?: Partial<TimelineScene>,
+  ) {
+    if (patch) {
+      const scene = findTimelineScene(sceneId);
+      if (scene) updateScene(scene.id, patch);
+    }
+    setResolutions((prev) => ({ ...prev, [sceneId]: label }));
+  }
+
+  function handleUploadFor(sceneId: string) {
+    pendingUploadSceneId.current = sceneId;
+    fileInputRef.current?.click();
+  }
+
+  async function handleFilesChosen(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = e.target.files;
+    const sceneId = pendingUploadSceneId.current;
+    e.target.value = "";
+    if (!files || files.length === 0 || !sceneId) return;
+    await handleMaterialUpload(Array.from(files));
+    setResolutions((prev) => ({ ...prev, [sceneId]: "已补充素材，可重新生成方案" }));
+  }
+
   function handleProceed() {
     if (!projectId) return;
     updateProject(projectId, {
@@ -73,6 +125,15 @@ export function DiagnosisPage() {
       <header className="premium-hero premium-hero--compact">
         <h2 className="page-title">{t("diagnosis.hero.title")}</h2>
       </header>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept="video/*,image/*,audio/*,text/plain"
+        className="hidden-input"
+        onChange={handleFilesChosen}
+      />
 
       <div className="page-content-stack">
       {/* Coverage summary */}
@@ -151,46 +212,86 @@ export function DiagnosisPage() {
                 </div>
               )}
 
-              <div className="diagnosis-card-actions">
-                {item.status === "missing" && (
-                  <>
-                    <button type="button" className="btn-secondary btn--sm">
+              {resolutions[item.sceneId] ? (
+                <div className="diagnosis-card-resolved" data-testid="diagnosis-resolved">
+                  <CheckCircle2 size={14} />
+                  <span>{resolutions[item.sceneId]}</span>
+                  <button
+                    type="button"
+                    className="diagnosis-undo"
+                    onClick={() =>
+                      setResolutions((prev) => {
+                        const next = { ...prev };
+                        delete next[item.sceneId];
+                        return next;
+                      })
+                    }
+                  >
+                    <Undo2 size={12} /> 撤销
+                  </button>
+                </div>
+              ) : (
+                <div className="diagnosis-card-actions">
+                  {(item.status === "missing" || item.status === "weak") && (
+                    <button
+                      type="button"
+                      className="btn-secondary btn--sm"
+                      onClick={() => handleUploadFor(item.sceneId)}
+                    >
                       <Upload size={13} />
                       {t("diagnosis.action.upload")}
                     </button>
-                    <button type="button" className="btn-secondary btn--sm">
+                  )}
+                  {item.status === "missing" && (
+                    <button
+                      type="button"
+                      className="btn-secondary btn--sm"
+                      onClick={() =>
+                        applyResolution(item.sceneId, "改用 AI 生成镜头", {
+                          gapHandledBy: "aigc",
+                        })
+                      }
+                    >
                       <Sparkles size={13} />
                       {t("diagnosis.action.aiGenerate")}
                     </button>
-                  </>
-                )}
-                {item.status === "weak" && (
-                  <>
-                    <button type="button" className="btn-secondary btn--sm">
-                      <Upload size={13} />
-                      {t("diagnosis.action.upload")}
-                    </button>
-                    <button type="button" className="btn-secondary btn--sm">
+                  )}
+                  {(item.status === "weak" || item.status === "packaging") && (
+                    <button
+                      type="button"
+                      className="btn-secondary btn--sm"
+                      onClick={() =>
+                        applyResolution(item.sceneId, "改用包装补足", {
+                          gapHandledBy: "packaging",
+                        })
+                      }
+                    >
                       <Layers3 size={13} />
                       {t("diagnosis.action.packaging")}
                     </button>
-                  </>
-                )}
-                {item.status === "packaging" && (
-                  <button type="button" className="btn-secondary btn--sm">
-                    <Layers3 size={13} />
-                    {t("diagnosis.action.packaging")}
+                  )}
+                  <button
+                    type="button"
+                    className="btn-secondary btn--sm"
+                    onClick={() =>
+                      applyResolution(item.sceneId, "已重排，弱化该片段", {
+                        gapHandledBy: "reorder",
+                      })
+                    }
+                  >
+                    <RefreshCw size={13} />
+                    {t("diagnosis.action.reorder")}
                   </button>
-                )}
-                <button type="button" className="btn-secondary btn--sm">
-                  <RefreshCw size={13} />
-                  {t("diagnosis.action.reorder")}
-                </button>
-                <button type="button" className="btn-secondary btn--sm">
-                  <SkipForward size={13} />
-                  {t("diagnosis.action.ignore")}
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    className="btn-secondary btn--sm"
+                    onClick={() => applyResolution(item.sceneId, "已忽略，继续创作")}
+                  >
+                    <SkipForward size={13} />
+                    {t("diagnosis.action.ignore")}
+                  </button>
+                </div>
+              )}
             </article>
           );
         })}

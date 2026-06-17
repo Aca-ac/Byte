@@ -60,13 +60,14 @@ export function minString(value: string, minLen: number, fallback: string): stri
   return fallback.slice(0, Math.max(minLen, fallback.length));
 }
 
-export const MIMO_PLACEHOLDER_SUMMARY = "MiMo video understanding summary.";
+export const MIMO_PLACEHOLDER_SUMMARY = "视频理解摘要待补充。";
 
 export function isMiMoPlaceholderSummary(summary: string): boolean {
   const trimmed = summary.trim();
   return (
     trimmed === MIMO_PLACEHOLDER_SUMMARY ||
     trimmed === "MiMo video understanding summary" ||
+    trimmed === "MiMo video understanding summary." ||
     trimmed.length < 12
   );
 }

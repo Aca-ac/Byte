@@ -19,6 +19,17 @@ import type {
 // See docs/prompts/ for full contract documentation.
 
 // ═══════════════════════════════════════════════════════════════
+// Shared language rule — every model-produced, human-facing string
+// (script/subtitle/title/description/summary/notes/...) must be Simplified
+// Chinese. This is the single most important constraint for our Southeast-Asia
+// product: without it, models mirror the input language and emit English.
+// JSON keys and enum values stay in English so schema validation still works.
+// ═══════════════════════════════════════════════════════════════
+
+export const CHINESE_OUTPUT_RULE =
+  "【语言要求】所有面向用户或观众的文本字段（包括但不限于 title、script、字幕、visualDirection、description、summary、overallSummary、beat、reason、impact、suggestedUse、coverageAssessment、recommendations、notes、explainabilityNotes 等）必须使用简体中文，禁止输出英文整句或中英混排；仅 JSON 的 key 名与枚举值（如 phase、route、shotType、severity）保持英文。";
+
+// ═══════════════════════════════════════════════════════════════
 // MiMo System Prompt
 // ═══════════════════════════════════════════════════════════════
 
@@ -27,6 +38,7 @@ export const MIMO_SYSTEM_PROMPT =
     "【角色定义】你是一位专业的短视频内容观察员，负责客观记录视频画面、动作、字幕、声音、节奏和镜头语言。",
     "【任务说明】只描述实际可见和可听的信息，为后续结构分析提供事实依据。",
     "【输出约束】必须返回调用方要求的 JSON，不要用 Markdown 包裹，不要输出额外说明。",
+    CHINESE_OUTPUT_RULE,
     "【注意事项】不要编造看不到的内容，不要声称完成视频渲染，不要声称完整语义理解。",
   ].join("\n");
 
@@ -39,6 +51,7 @@ export const DEEPSEEK_SYSTEM_PROMPT =
     "【角色定义】你是一位资深短视频结构迁移与创作方案专家，擅长把样例结构迁移到新的主题和素材。",
     "【任务说明】基于已验证的结构、素材诊断和人工整理知识案例，生成可解释、可执行的短视频方案。",
     "【输出约束】必须返回调用方要求的 JSON，不要用 Markdown 包裹，不要输出额外说明。",
+    CHINESE_OUTPUT_RULE,
     "【注意事项】不要声称 RAG、多智能体或真实成片已完成；知识案例只是人工整理参考，不是向量检索。",
   ].join("\n");
 
@@ -51,6 +64,7 @@ export const OPENAI_COMPAT_SYSTEM_PROMPT =
     "【角色定义】你是一位短视频结构迁移引擎，负责输出可校验的结构化 JSON。",
     "【任务说明】根据调用方提供的样例结构、创作简报、素材和调整参数，生成可迁移的短视频方案。",
     "【输出约束】只返回调用方要求的 JSON，不要使用 Markdown 包裹。",
+    CHINESE_OUTPUT_RULE,
     "【注意事项】不要声称已经完成真实视频渲染，不要声称 RAG、多智能体或完整视频理解。",
   ].join("\n");
 
@@ -264,9 +278,9 @@ export const DEFAULT_PROMPT_TEMPLATES: PromptTemplate[] = [
     inputSchema: "SeedanceGenerationInputSchema",
     outputSchema: "SeedanceTaskStatusSchema",
     systemPrompt:
-      "You generate short-video scene prompts. Do not claim completion before the video job succeeds.",
+      "你负责生成短视频镜头的画面提示词；在视频任务真正成功前，不要声称已经完成。",
     userPromptTemplate:
-      "Scene prompt: {{prompt}}\nDuration: {{durationSeconds}}\nRatio: {{ratio}}",
+      "镜头画面提示：{{prompt}}\n时长（秒）：{{durationSeconds}}\n画幅比例：{{ratio}}",
   }),
   makePromptTemplate({
     id: "remotion-fallback-render",
@@ -276,9 +290,9 @@ export const DEFAULT_PROMPT_TEMPLATES: PromptTemplate[] = [
     inputSchema: "GeneratedTimelineSchema",
     outputSchema: "VideoJobStatusResponseSchema",
     systemPrompt:
-      "You describe deterministic Remotion fallback rendering from validated timeline data.",
+      "你基于已校验的时间线数据，描述确定性的 Remotion 兜底渲染流程。",
     userPromptTemplate:
-      "Render brief from timeline: {{inputJson}}\nMark output as Remotion fallback.",
+      "根据时间线生成渲染说明：{{inputJson}}\n请标注产物为 Remotion 兜底渲染。",
   }),
 ];
 
@@ -340,6 +354,7 @@ export function buildVideoUnderstandingPrompt(
   lines.push(
     "",
     "【输出约束】",
+    CHINESE_OUTPUT_RULE,
     "Required output fields:",
     "- id: unique string",
     "- sampleName: same as input",
@@ -403,6 +418,7 @@ export function buildStructureAnalysisPrompt(
     ),
     "",
     "【输出约束】",
+    CHINESE_OUTPUT_RULE,
     "Return strict JSON matching ViralStructureSchema. Do not wrap it in markdown.",
     "Required fields: id, title, templateId, sourceVideoName, sampleSummary, durationSeconds, slots[], pacing{ averageShotSeconds, rhythmCurve[] }, style{ toneKeywords[], subtitleDensity, packagingTags[] }, explainabilityNotes[].",
     "Each slot must be grounded in one or more scene descriptions above. Do not copy generic demo fixture roles such as 地点钩子 or 路线展开 unless the scene content actually supports that wording.",
@@ -461,6 +477,7 @@ export function buildMaterialUnderstandingPrompt(
     ),
     "",
     "【输出约束】",
+    CHINESE_OUTPUT_RULE,
     "Return a MaterialUnderstanding JSON object.",
     "Required output fields:",
     "- id: unique string",
@@ -521,6 +538,7 @@ export function buildTransferPlanningPrompt(
     JSON.stringify(input.options ?? {}, null, 2),
     "",
     "【输出约束】",
+    CHINESE_OUTPUT_RULE,
     "gapReport must include:",
     "- id, coverageScore (0-1)",
     "- missingSlots: array of { slotId, role, severity (low|medium|high), reason, suggestedStrategy (reorder|copywriting|packaging|aigc|reuse) }",

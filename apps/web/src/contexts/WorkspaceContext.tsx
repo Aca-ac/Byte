@@ -21,6 +21,7 @@ import {
 } from "@bod/shared";
 import {
   adjustTimeline,
+  analyzeMaterials,
   analyzeSample,
   regenerateCreativeScene,
   runCreativePipeline,
@@ -397,12 +398,48 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    // Merge successful assets
+    // Merge successful assets, then run lightweight analysis so they advance
+    // from "等待分析" (pending) → analyzing → ready instead of getting stuck.
     if (result.assets.length > 0) {
+      const uploaded = result.assets;
       setActiveMaterials((prev) => {
         const base = prev ?? displayMaterials;
-        return [...base, ...result.assets];
+        return [
+          ...base,
+          ...uploaded.map((asset) => ({
+            ...asset,
+            analysisStatus: "analyzing" as const,
+          })),
+        ];
       });
+
+      try {
+        const analyzed = await analyzeMaterials(
+          uploaded,
+          activeStructure ?? undefined,
+        );
+        const byId = new Map(analyzed.map((asset) => [asset.id, asset]));
+        setActiveMaterials((prev) => {
+          const list = prev ?? displayMaterials;
+          return list.map((asset) => {
+            const update = byId.get(asset.id);
+            // Merge analysis result on top of the upload response so
+            // frontend-only fields (mimeType, previewUrl) survive.
+            return update ? { ...asset, ...update } : asset;
+          });
+        });
+      } catch {
+        // Never leave an asset stuck on "等待分析" — fall back to "ready".
+        const uploadedIds = new Set(uploaded.map((asset) => asset.id));
+        setActiveMaterials((prev) => {
+          const list = prev ?? displayMaterials;
+          return list.map((asset) =>
+            uploadedIds.has(asset.id)
+              ? { ...asset, analysisStatus: "ready" as const }
+              : asset,
+          );
+        });
+      }
     }
 
     // Determine material status based on success/failure ratio

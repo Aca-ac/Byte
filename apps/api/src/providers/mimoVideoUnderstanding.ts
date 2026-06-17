@@ -174,11 +174,11 @@ export function normalizeVideoUnderstandingOutput(
     scenes,
     overallSummary: paddedSummary,
     styleNotes:
-      styleNotes.length > 0 ? styleNotes : ["Inferred from video understanding"],
+      styleNotes.length > 0 ? styleNotes : ["根据视频理解推断"],
     detectedStructure: normalizeDetectedStructure(obj.detectedStructure),
     processingNotes:
       processingNotes.length > 0
         ? processingNotes
-        : ["Normalized video understanding response"],
+        : ["已规范化视频理解结果"],
   };
 }

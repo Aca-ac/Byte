@@ -111,6 +111,26 @@ export async function uploadFiles(files: File[]): Promise<UploadBatchResponse> {
   return (await response.json()) as UploadBatchResponse;
 }
 
+/**
+ * Run lightweight analysis on uploaded materials, advancing their
+ * analysisStatus from "pending" to "ready" and enriching tags / slot mapping.
+ */
+export async function analyzeMaterials(
+  assets: MaterialAsset[],
+  structure?: ViralStructure,
+): Promise<MaterialAsset[]> {
+  const response = await fetch("/api/materials/analyze", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ assets, structure }),
+  });
+  if (!response.ok) {
+    throw new Error(`Material analysis failed: ${response.status}`);
+  }
+  const data = (await response.json()) as { assets: MaterialAsset[] };
+  return data.assets;
+}
+
 export async function analyzeSample(input: {
   sampleName: string;
   templateId: TemplateId;

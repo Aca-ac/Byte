@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { App } from "./App";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { I18nProvider } from "./contexts/I18nContext";
 import { ProjectProvider } from "./contexts/ProjectContext";
@@ -18,15 +19,17 @@ if (!root) {
 ReactDOM.createRoot(root).render(
   <React.StrictMode>
     <BrowserRouter>
-      <ThemeProvider>
-        <I18nProvider>
-          <ProjectProvider>
-            <WorkspaceProvider>
-              <App />
-            </WorkspaceProvider>
-          </ProjectProvider>
-        </I18nProvider>
-      </ThemeProvider>
+      <ErrorBoundary>
+        <ThemeProvider>
+          <I18nProvider>
+            <ProjectProvider>
+              <WorkspaceProvider>
+                <App />
+              </WorkspaceProvider>
+            </ProjectProvider>
+          </I18nProvider>
+        </ThemeProvider>
+      </ErrorBoundary>
     </BrowserRouter>
   </React.StrictMode>,
 );

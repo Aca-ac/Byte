@@ -122,6 +122,16 @@ const ROUTE_OUTPUTS: Record<GenerationRoute, ExpectedGenerationOutput> = {
   hybrid: "hybrid-artifact",
 };
 
+/** Playful, rotating status copy so the long render wait never feels stalled. */
+const WAIT_MESSAGES = [
+  "正在拆解参考结构的节奏…",
+  "把卖点和镜头一段段对齐…",
+  "为每个分镜挑选最合适的画面…",
+  "给字幕和包装做精修…",
+  "把片段拼接成完整成片…",
+  "马上就好，正在打磨细节…",
+];
+
 function clampSceneDuration(seconds: number): number {
   return Math.min(12, Math.max(4, Math.round(seconds)));
 }
@@ -352,6 +362,7 @@ export function GeneratePage() {
     () => activeProject?.videoJobs ?? [],
   );
   const [error, setError] = useState<string | null>(null);
+  const [tipIndex, setTipIndex] = useState(0);
   // True when the "done" panel was rehydrated from a persisted job (refresh /
   // re-navigation) rather than from a generation that just finished this session.
   const [restoredFromHistory, setRestoredFromHistory] = useState(false);
@@ -367,6 +378,16 @@ export function GeneratePage() {
   useEffect(() => {
     if (projectId) setActiveProjectId(projectId);
   }, [projectId, setActiveProjectId]);
+
+  // Rotate the waiting copy while a render is in flight.
+  useEffect(() => {
+    if (genStatus !== "generating") return;
+    const timer = setInterval(
+      () => setTipIndex((index) => (index + 1) % WAIT_MESSAGES.length),
+      2200,
+    );
+    return () => clearInterval(timer);
+  }, [genStatus]);
 
   // Restore persisted jobs on (re)mount or project switch. After a hard refresh
   // the project loads asynchronously, so genStatus must rehydrate to "done" once
@@ -539,10 +560,15 @@ export function GeneratePage() {
 
         {genStatus === "generating" && (
           <section className="generate-progress-panel" data-testid="generate-progress">
-            <div className="generate-progress-icon">
-              <Loader2 size={48} className="spin-icon" />
+            <div className="generate-progress-orb" aria-hidden="true">
+              <span className="generate-orb-ring" />
+              <span className="generate-orb-ring generate-orb-ring--delay" />
+              <Film size={40} className="generate-orb-icon" />
             </div>
             <h3>{t("generate.progress.title")}</h3>
+            <p className="generate-progress-tip" data-testid="generate-progress-tip">
+              {WAIT_MESSAGES[tipIndex]}
+            </p>
             <p className="generate-progress-status">
               {t("generate.progress.status").replace("{progress}", String(progress))}
             </p>

@@ -3483,3 +3483,195 @@ body.modal-open .page-canvas { overflow: hidden !important; }
   background: rgba(217, 119, 6, 0.1);
   border-color: rgba(217, 119, 6, 0.25);
 }
+
+/* ── App-level error boundary ───────────────────────────────── */
+.error-boundary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60vh;
+  padding: 48px 24px;
+}
+.error-boundary-card {
+  max-width: 420px;
+  text-align: center;
+  padding: 36px 32px;
+  border-radius: 18px;
+  background: var(--surface-1, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.22));
+  box-shadow: 0 18px 48px rgba(2, 6, 23, 0.18);
+}
+.error-boundary-card h2 {
+  margin: 0 0 10px;
+  font-size: 1.15rem;
+}
+.error-boundary-card p {
+  margin: 0 0 22px;
+  color: var(--text-muted, #94a3b8);
+  line-height: 1.6;
+  font-size: 0.92rem;
+}
+.error-boundary-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+.error-boundary-actions .btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+/* ── Generate page: route summary chips ─────────────────────── */
+.generate-route-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin: 4px 0 20px;
+  max-width: 520px;
+}
+.generate-route-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  color: var(--accent-strong, #2563eb);
+  background: rgba(37, 99, 235, 0.1);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+  white-space: nowrap;
+}
+
+/* ── Generate page: lively waiting animation ────────────────── */
+.generate-progress-orb {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 8px;
+}
+.generate-orb-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(37, 99, 235, 0.35);
+  animation: orb-pulse 1.8s ease-out infinite;
+}
+.generate-orb-ring--delay {
+  animation-delay: 0.9s;
+}
+@keyframes orb-pulse {
+  0% { transform: scale(0.6); opacity: 0.8; }
+  100% { transform: scale(1.25); opacity: 0; }
+}
+.generate-orb-icon {
+  color: var(--accent-strong, #2563eb);
+  animation: orb-float 2.4s ease-in-out infinite;
+}
+@keyframes orb-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.generate-progress-tip {
+  font-size: 0.95rem;
+  color: var(--text-strong, #1e293b);
+  font-weight: 600;
+  min-height: 1.4em;
+  margin: 6px 0 2px;
+  animation: tip-fade 0.5s ease;
+}
+@keyframes tip-fade {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.generate-progress-fill {
+  position: relative;
+  overflow: hidden;
+}
+.generate-progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent);
+  animation: bar-shimmer 1.4s linear infinite;
+}
+@keyframes bar-shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+/* ── Diagnosis card: resolved state ─────────────────────────── */
+.diagnosis-card-resolved {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  color: #047857;
+  background: rgba(5, 150, 105, 0.1);
+  border: 1px solid rgba(5, 150, 105, 0.22);
+}
+.diagnosis-card-resolved span {
+  flex: 1;
+}
+.diagnosis-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted, #64748b);
+  font-size: 0.78rem;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.diagnosis-undo:hover {
+  color: var(--text-strong, #1e293b);
+}
+
+/* ── Site-wide text overflow safety ─────────────────────────── */
+/* Flex children default to min-width:auto and refuse to shrink, which is the
+   most common cause of "文字溢出/显示不全". Allow them to shrink, and let long
+   unbreakable tokens (URLs, run-on model output) wrap instead of overflowing. */
+.panel,
+.panel-body,
+.panel-heading > div,
+.analysis-slot-content,
+.analysis-summary-card,
+.analysis-highlight-card > div,
+.diagnosis-card,
+.mapping-slot-card,
+.mapping-scene-card,
+.brief-checklist-item,
+.brief-checklist-content,
+.scene-card,
+.scene-inspector {
+  min-width: 0;
+}
+.analysis-slot-beat,
+.analysis-slot-transfer,
+.analysis-slot-meta span,
+.analysis-highlight-text,
+.analysis-summary-markdown,
+.analysis-migration-item li,
+.analysis-migration-item p,
+.diagnosis-card-purpose,
+.diagnosis-card-impact,
+.diagnosis-card-suggestions li,
+.mapping-slot-role,
+.mapping-slot-beat,
+.mapping-scene-title,
+.mapping-scene-note,
+.brief-checklist-content strong,
+.brief-checklist-content p,
+.scene-card p,
+.scene-card h3 {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}

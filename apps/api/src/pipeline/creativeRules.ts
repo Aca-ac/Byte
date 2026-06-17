@@ -30,6 +30,87 @@ function idPart(value: string): string {
   );
 }
 
+function clip(value: string, max: number): string {
+  const v = (value ?? "").replace(/\s+/g, " ").trim();
+  return v.length > max ? `${v.slice(0, max - 1)}…` : v;
+}
+
+// ── Scene copy differentiated by structure phase ─────────────────
+// Previously every scene appended the same keyMessage, so the timeline read
+// like a template. We now give each phase its own voice and only surface the
+// keyMessage where it lands best (proof), keeping captions varied and natural.
+
+type SceneBriefInput = {
+  title: string;
+  keyMessage: string;
+  goal: string;
+  sourceText: string;
+};
+
+function ctaLine(brief: SceneBriefInput): string {
+  const token = (brief.sourceText ?? "")
+    .split(/[、,，;；。\n/]/)
+    .map((s) => s.trim())
+    .find((s) => /关注|点赞|收藏|下单|购买|链接|到店|出发|试试|了解|预约|私信|打卡/.test(s));
+  if (token) return clip(token, 22);
+  return "想去看看？把这条先收藏起来。";
+}
+
+const PHASE_SUBTITLES: Record<
+  string,
+  Array<(brief: SceneBriefInput, beat: string) => string>
+> = {
+  hook: [
+    (b) => `${clip(b.title, 16)}，凭什么让人停下来看？`,
+    (_b, beat) => (beat ? `先抛一个钩子：${beat}` : "开场先给一个让人想留下的理由。"),
+  ],
+  setup: [
+    (b, beat) => beat || `先把${clip(b.title, 12)}的场景交代清楚。`,
+    () => "把背景交代清楚，观众才跟得上。",
+  ],
+  development: [
+    (_b, beat) => beat || "继续推进，抛出下一个看点。",
+    (b) => `把最想说的一点讲透：${clip(b.keyMessage, 18)}`,
+  ],
+  proof: [
+    (b) => clip(b.keyMessage, 30),
+    (_b, beat) => (beat ? `用细节证明：${clip(beat, 18)}` : "用一个细节给出可信证据。"),
+  ],
+  transition: [
+    (_b, beat) => beat || "镜头一转，继续往下看。",
+    () => "节奏收一下，进入下一段。",
+  ],
+  cta: [(b) => ctaLine(b), (b) => `如果心动了，${clip(ctaLine(b), 16)}`],
+};
+
+function sceneSubtitle(
+  phase: string,
+  beat: string,
+  brief: SceneBriefInput,
+  occurrence: number,
+): string {
+  const variants = PHASE_SUBTITLES[phase];
+  const line = variants
+    ? variants[occurrence % variants.length](brief, beat).trim()
+    : "";
+  return line || beat || clip(brief.title, 20);
+}
+
+const PHASE_VISUAL_HINT: Record<string, string> = {
+  hook: "开场 3 秒用强视觉或痛点制造停留",
+  setup: "交代环境与人物，建立代入感",
+  development: "用动作或连续细节推进信息",
+  proof: "用特写或前后对比给出可信证据",
+  transition: "用一个利落转场承接下一段",
+  cta: "落版给出明确的行动指引",
+};
+
+function sceneVisual(phase: string, visualNeed: string): string {
+  const need = clip(visualNeed, 40);
+  const hint = PHASE_VISUAL_HINT[phase] ?? "围绕主题展开画面";
+  return need ? `${need}；${hint}` : hint;
+}
+
 function materialTypes(materials: MaterialAsset[]) {
   return [...new Set(materials.map((material) => material.type))];
 }
@@ -207,21 +288,28 @@ export async function buildStoryboard(input: {
   const sceneDuration = Math.max(2, Math.round(duration / desiredCount));
   let start = 0;
 
+  const briefCopy: SceneBriefInput = {
+    title: input.brief.title,
+    keyMessage: input.brief.keyMessage,
+    goal: input.brief.goal,
+    sourceText: input.brief.sourceText,
+  };
+  const phaseOccurrence = new Map<string, number>();
+
   const scenes: StoryboardSceneDraft[] = Array.from({ length: desiredCount }).map((_, index) => {
     const slot = baseSlots[index % baseSlots.length];
     const isLast = index === desiredCount - 1;
     const remaining = duration - start;
     const currentDuration = isLast ? remaining : Math.min(sceneDuration, remaining - 2);
+    const occurrence = phaseOccurrence.get(slot.phase) ?? 0;
+    phaseOccurrence.set(slot.phase, occurrence + 1);
     const scene: StoryboardSceneDraft = {
       id: `draft-${idPart(input.brief.title)}-${index + 1}`,
       purpose: slot.role,
       startSeconds: start,
       durationSeconds: Math.max(2, currentDuration),
-      visualDirection: `${slot.visualNeed}；围绕「${input.brief.keyMessage}」展开画面。`,
-      subtitleDraft:
-        index === 0
-          ? `${input.brief.title}：为什么现在就要停下来看？`
-          : `${slot.beat}：${input.brief.keyMessage}`,
+      visualDirection: sceneVisual(slot.phase, slot.visualNeed),
+      subtitleDraft: sceneSubtitle(slot.phase, clip(slot.beat, 26), briefCopy, occurrence),
       requiredAssetTypes: slot.requiredAssetTypes,
       referenceSource: `参考结构片段：${slot.role}`,
       sourceSlotIds: [slot.id],

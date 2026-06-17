@@ -218,11 +218,11 @@ function buildGapReport(
     missingSlots,
     reusableAssets,
     notes: [
-      `Coverage score ${coverageScore} across ${structure.slots.length} slots with ${materials.length} materials.`,
+      `覆盖评分 ${coverageScore}，共 ${structure.slots.length} 个结构片段、${materials.length} 个素材。`,
       missingSlots.length === 0
-        ? "All slots have sufficient material coverage."
-        : `${missingSlots.length} slot(s) need gap handling: ${missingSlots.map((s) => s.suggestedStrategy).join(", ")}.`,
-      "Scoring weights: explicit slot mapping 35%, tag overlap 30%, type match 20%, asset strength 15%.",
+        ? "所有结构片段都有足够的素材覆盖。"
+        : `有 ${missingSlots.length} 个片段需要补全：${missingSlots.map((s) => s.suggestedStrategy).join("、")}。`,
+      "评分权重：明确片段映射 35%、标签重合 30%、类型匹配 20%、素材强度 15%。",
     ],
   });
 }

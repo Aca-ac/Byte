@@ -315,7 +315,10 @@ function actionLabel(action: MaterialDiagnosis["items"][number]["recommendedActi
 
 function sameSceneId(left: string, right: string): boolean {
   if (left === right) return true;
-  return left.replace(/^draft-/, "") === right.replace(/^draft-/, "");
+  // Diagnosis items use "draft-" ids while the executable timeline uses
+  // "scene-" ids for the same scene — strip either prefix before comparing.
+  const strip = (id: string) => id.replace(/^(draft|scene)-/, "");
+  return strip(left) === strip(right);
 }
 
 export function mapMaterialDiagnosisToViewModel(
@@ -451,6 +454,15 @@ export function mapMappingToStructureMappingViewModel(
     }
   }
 
+  const strategyLabels: Record<string, string> = {
+    aigc: "用 AI 生成镜头补足",
+    packaging: "用字幕/标题包装补足",
+    copywriting: "用文案卡补足",
+    reorder: "重排结构、弱化该片段",
+    reuse: "复用现有素材",
+    direct_asset: "直接使用素材",
+  };
+
   const entries: MappingEntry[] = structure.slots.map((slot) => {
     const scene = sceneBySlot.get(slot.id);
     const hasGap = scene?.gapHandledBy && scene.gapHandledBy !== "direct_asset";
@@ -463,10 +475,10 @@ export function mapMappingToStructureMappingViewModel(
       sceneTitle: scene?.title ?? null,
       matchType: hasGap ? "gap" : scene ? "direct" : "partial",
       transferNote: hasGap
-        ? `素材不足，采用${scene?.gapHandledBy}策略`
+        ? `素材不足，${strategyLabels[scene?.gapHandledBy ?? ""] ?? "做补全处理"}`
         : scene
-          ? "直接复用原结构"
-          : "未匹配",
+          ? "结构功能直接迁移，替换为新主题内容"
+          : "未匹配到新分镜",
     };
   });
 
