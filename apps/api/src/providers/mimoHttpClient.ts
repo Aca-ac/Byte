@@ -9,12 +9,20 @@ export interface MiMoVideoContentPart {
   media_resolution: MiMoMediaResolution;
 }
 
+export interface MiMoImageContentPart {
+  type: "image_url";
+  image_url: { url: string };
+}
+
 export interface MiMoTextContentPart {
   type: "text";
   text: string;
 }
 
-export type MiMoUserContentPart = MiMoVideoContentPart | MiMoTextContentPart;
+export type MiMoUserContentPart =
+  | MiMoVideoContentPart
+  | MiMoImageContentPart
+  | MiMoTextContentPart;
 
 interface ChatCompletionResponse {
   choices?: Array<{

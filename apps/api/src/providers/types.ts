@@ -45,6 +45,14 @@ export interface MiMoProvider {
     input: import("@bod/shared").VideoUnderstandingInput,
   ): Promise<import("@bod/shared").VideoUnderstandingOutput>;
   analyzeStructure(input: import("@bod/shared").StructureAnalysisInput): Promise<ViralStructure>;
+  /**
+   * Optional: multimodal material understanding — the model actually looks at
+   * the user's uploaded covers/images. Optional so the mock provider can omit
+   * it and callers fall back to the text-only DeepSeek path.
+   */
+  understandMaterials?(
+    input: import("@bod/shared").MaterialUnderstandingInput,
+  ): Promise<import("@bod/shared").MaterialUnderstandingOutput>;
 }
 
 // ═══════════════════════════════════════════════════════════════

@@ -14,6 +14,7 @@ import {
   mapMaterialDiagnosisToViewModel,
   type DiagnosisStatus,
 } from "../utils/mappers";
+import { MaterialThumb } from "../components/MaterialThumb";
 
 const STATUS_CONFIG: Record<
   DiagnosisStatus,
@@ -62,7 +63,7 @@ export function DiagnosisPage() {
             activeTimeline,
             displayMaterials,
           )
-        : mapGapReportToMaterialDiagnosisViewModel(activeTimeline),
+        : mapGapReportToMaterialDiagnosisViewModel(activeTimeline, displayMaterials),
     [activeTimeline, displayMaterials, materialDiagnosis],
   );
 
@@ -183,7 +184,17 @@ export function DiagnosisPage() {
               data-testid="diagnosis-card"
             >
               <div className="diagnosis-card-header">
-                <StatusIcon size={16} />
+                {item.materials.length > 0 ? (
+                  <MaterialThumb
+                    asset={item.materials[0]}
+                    size={40}
+                    className="diagnosis-card-cover"
+                  />
+                ) : (
+                  <span className="diagnosis-card-statusicon">
+                    <StatusIcon size={16} />
+                  </span>
+                )}
                 <h3>{item.sceneTitle}</h3>
                 <span className="diagnosis-card-status">{t(config.labelKey)}</span>
               </div>
@@ -191,11 +202,14 @@ export function DiagnosisPage() {
               <p className="diagnosis-card-purpose">{item.scenePurpose}</p>
               <p className="diagnosis-card-impact">{item.impact}</p>
 
-              {item.materialLabels.length > 0 && (
+              {item.materials.length > 0 && (
                 <div className="diagnosis-card-materials">
-                  {item.materialLabels.map((label) => (
-                    <span key={label} className="diagnosis-card-material">
-                      {label}
+                  {item.materials.map((m) => (
+                    <span key={m.id} className="diagnosis-card-material">
+                      <MaterialThumb asset={m} size={26} />
+                      <span className="diagnosis-card-material-label" title={m.label}>
+                        {m.label}
+                      </span>
                     </span>
                   ))}
                 </div>

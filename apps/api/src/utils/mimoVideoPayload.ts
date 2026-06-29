@@ -47,3 +47,47 @@ export async function resolveMiMoVideoUrl(
   const mime = guessVideoMime(videoFilePath);
   return `data:${mime};base64,${buffer.toString("base64")}`;
 }
+
+/** 图片 Base64 上限 10 MB（封面/素材图远小于视频，足够覆盖）。 */
+const MAX_IMAGE_BASE64_BYTES = 10 * 1024 * 1024;
+
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".bmp": "image/bmp",
+};
+
+function guessImageMime(filePath: string): string {
+  const ext = extname(filePath).toLowerCase();
+  return IMAGE_MIME_BY_EXT[ext] ?? "image/jpeg";
+}
+
+/**
+ * 解析素材图片为多模态可用的 URL：优先公网 URL（已配置 PUBLIC_BASE_URL 时
+ * publicUrl 为绝对地址），否则读取本地文件转 Base64 data URL。返回 undefined
+ * 表示该素材无法附图（调用方应降级为纯文本描述，绝不能因此让整步失败）。
+ */
+export async function resolveMiMoImageUrl(input: {
+  publicUrl?: string;
+  filePath?: string;
+}): Promise<string | undefined> {
+  if (input.publicUrl?.startsWith("http")) {
+    return input.publicUrl;
+  }
+
+  if (!input.filePath) return undefined;
+
+  try {
+    const fileStat = await stat(input.filePath);
+    const estimatedBase64Size = Math.ceil(fileStat.size / 3) * 4;
+    if (estimatedBase64Size > MAX_IMAGE_BASE64_BYTES) return undefined;
+    const buffer = await readFile(input.filePath);
+    const mime = guessImageMime(input.filePath);
+    return `data:${mime};base64,${buffer.toString("base64")}`;
+  } catch {
+    return undefined;
+  }
+}

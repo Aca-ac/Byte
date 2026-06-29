@@ -32,6 +32,7 @@ vi.mock("../src/providers/resolveProviders", async (importOriginal) => {
   return {
     ...actual,
     resolveDeepSeekProvider: vi.fn(),
+    getMiMoProviderIfConfigured: vi.fn(() => undefined),
   };
 });
 
@@ -53,6 +54,8 @@ describe("creativeWithAi pipeline context", () => {
     process.env.RUNTIME_CONFIG_DATA_DIR = dataDir;
     resetRuntimeConfig();
     vi.mocked(resolveProviders.resolveDeepSeekProvider).mockReset();
+    vi.mocked(resolveProviders.getMiMoProviderIfConfigured).mockReset();
+    vi.mocked(resolveProviders.getMiMoProviderIfConfigured).mockReturnValue(undefined);
   });
 
   afterEach(async () => {
@@ -111,6 +114,84 @@ describe("creativeWithAi pipeline context", () => {
     for (const route of result.executablePlan.generationRoutes) {
       expect(() => SceneGenerationPlanSchema.parse(route)).not.toThrow();
     }
+  });
+
+  it("prefers MiMo for material understanding when MiMo is configured", async () => {
+    enableDeepSeek();
+    const mockDeepSeek = createMockDeepSeekProvider();
+    const deepseekUnderstand = vi.fn((input) =>
+      mockDeepSeek.understandMaterials(input),
+    );
+    const planTransfer = vi.fn((input) => mockDeepSeek.planTransfer(input));
+    vi.mocked(resolveProviders.resolveDeepSeekProvider).mockReturnValue({
+      name: "deepseek",
+      understandMaterials: deepseekUnderstand,
+      planTransfer,
+    });
+
+    // MiMo "sees" the materials and produces the understanding instead.
+    const mimoUnderstand = vi.fn((input) =>
+      mockDeepSeek.understandMaterials(input),
+    );
+    vi.mocked(resolveProviders.getMiMoProviderIfConfigured).mockReturnValue({
+      name: "mimo",
+      understandVideo: vi.fn(),
+      analyzeStructure: vi.fn(),
+      understandMaterials: mimoUnderstand,
+    } as never);
+
+    const result = await buildCreativePipelineWithOptionalAi({
+      structure: demo.structure,
+      brief: demo.brief,
+      materials: demo.materials,
+    });
+
+    expect(mimoUnderstand).toHaveBeenCalledTimes(1);
+    expect(deepseekUnderstand).not.toHaveBeenCalled();
+    const run = CreativeRunSchema.parse(result.run);
+    const materialStage = run.stages.find(
+      (stage) => stage.stage === "material-understanding",
+    );
+    expect(materialStage?.provider).toBe("mimo");
+  });
+
+  it("falls back to DeepSeek when MiMo material understanding fails", async () => {
+    enableDeepSeek();
+    const mockDeepSeek = createMockDeepSeekProvider();
+    const deepseekUnderstand = vi.fn((input) =>
+      mockDeepSeek.understandMaterials(input),
+    );
+    const planTransfer = vi.fn((input) => mockDeepSeek.planTransfer(input));
+    vi.mocked(resolveProviders.resolveDeepSeekProvider).mockReturnValue({
+      name: "deepseek",
+      understandMaterials: deepseekUnderstand,
+      planTransfer,
+    });
+
+    const mimoUnderstand = vi.fn(async () => {
+      throw new Error("MiMo material understanding unavailable for test");
+    });
+    vi.mocked(resolveProviders.getMiMoProviderIfConfigured).mockReturnValue({
+      name: "mimo",
+      understandVideo: vi.fn(),
+      analyzeStructure: vi.fn(),
+      understandMaterials: mimoUnderstand,
+    } as never);
+
+    const result = await buildCreativePipelineWithOptionalAi({
+      structure: demo.structure,
+      brief: demo.brief,
+      materials: demo.materials,
+    });
+
+    expect(mimoUnderstand).toHaveBeenCalledTimes(1);
+    expect(deepseekUnderstand).toHaveBeenCalledTimes(1);
+    const run = CreativeRunSchema.parse(result.run);
+    expect(run.status).toBe("succeeded");
+    const materialStage = run.stages.find(
+      (stage) => stage.stage === "material-understanding",
+    );
+    expect(materialStage?.provider).toBe("deepseek");
   });
 
   it("records the DeepSeek planning fallback reason in visible artifacts", async () => {

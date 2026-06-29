@@ -3675,3 +3675,172 @@ body.modal-open .page-canvas { overflow: hidden !important; }
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+
+/* =====================================================================
+   Material thumbnails — show real covers instead of ids / filenames
+   ===================================================================== */
+.material-thumb {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
+}
+.material-thumb img,
+.material-thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.material-thumb--icon { background: var(--bg-tertiary); }
+.material-thumb-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: rgba(8, 12, 20, 0.22);
+  pointer-events: none;
+}
+
+/* Diagnosis card: cover in the header, material chips with their cover */
+.diagnosis-card-header { gap: 10px; }
+.diagnosis-card-cover { border-radius: 9px; }
+.diagnosis-card-statusicon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+.diagnosis-card-materials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.diagnosis-card-material {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 4px 12px 4px 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.diagnosis-card-material-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+}
+
+/* Plan sidebar material list: cover + label */
+.plan-material-item { gap: 8px; padding: 6px 8px; }
+.plan-material-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Inspector material pills: small cover + label */
+.material-pill { padding: 5px 14px 5px 5px; gap: 7px; }
+.material-pill-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 170px;
+}
+
+/* =====================================================================
+   Polish pass — quieter, more refined sidebar & cards (简约 / 优雅 / 高级)
+   Refinement only: keep the established blue/green glass language, just
+   spend less ink on secondary information so the content can breathe.
+   ===================================================================== */
+
+/* Experience cards: let the title and one-line hook lead; demote the rest. */
+.plan-experience-list { gap: 10px; padding: 4px 14px 18px; }
+.plan-experience-card {
+  padding: 14px 15px;
+  border-radius: 14px;
+}
+.plan-experience-card h3 {
+  font-size: 13px;
+  letter-spacing: -0.1px;
+  margin-bottom: 5px;
+}
+.plan-experience-card p { margin-bottom: 9px; }
+
+/* Outline chips read calmer and more premium than filled candy boxes. */
+.plan-experience-meta { gap: 5px; margin-bottom: 8px; }
+.plan-experience-meta span {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+/* Pacing is a sentence, not a tag — give it a quiet caption line of its own. */
+.plan-experience-pacing {
+  margin: 0 0 2px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+/* Tips: hairline-separated rows with a quiet micro-caption label. */
+.plan-experience-tip {
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.plan-experience-tip strong {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--text-tertiary);
+}
+
+/* Refined thin scrollbars — a small, consistent "high-end" cue site-wide. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong, rgba(120, 130, 150, 0.35)) transparent;
+}
+*::-webkit-scrollbar { width: 9px; height: 9px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: rgba(120, 130, 150, 0.32);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover { background-color: rgba(120, 130, 150, 0.5); }
+
+::selection {
+  background: rgba(31, 122, 224, 0.18);
+}

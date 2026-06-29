@@ -2,6 +2,7 @@ export {
   MIMO_SYSTEM_PROMPT,
   DEEPSEEK_SYSTEM_PROMPT,
   OPENAI_COMPAT_SYSTEM_PROMPT,
+  CHINESE_OUTPUT_RULE,
   getSystemPrompt,
   buildVideoUnderstandingPrompt,
   buildStructureAnalysisPrompt,

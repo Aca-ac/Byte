@@ -90,6 +90,19 @@ describe("Prompt Registry — PRO-02 structured Chinese prompts", () => {
     }
   });
 
+  it("injects the transfer-not-replicate principle into the plan-transfer prompt", () => {
+    // This is what DeepSeek actually receives at runtime (the override store
+    // always seeds from DEFAULT_PROMPT_TEMPLATES), so the anti-replication rule
+    // must live here, not only in the builder fallback.
+    const template = DEFAULT_PROMPT_TEMPLATES.find(
+      (item) => item.id === "deepseek-plan-transfer",
+    );
+    expect(template).toBeDefined();
+    const userPrompt = template!.versions[0].userPromptTemplate;
+    expect(userPrompt).toContain("学手法");
+    expect(userPrompt).toContain("不得复述");
+  });
+
   it("uses structured Chinese sections for legacy OpenAI-compatible builders", () => {
     const prompts = [
       buildOpenAiAnalyzePrompt(

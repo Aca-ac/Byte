@@ -204,7 +204,8 @@ export interface DiagnosisItem {
   status: DiagnosisStatus;
   impact: string;
   suggestions: string[];
-  materialLabels: string[];
+  /** Matched user materials, resolved so the card can show their covers. */
+  materials: MaterialAsset[];
 }
 
 export interface MaterialDiagnosisViewModel {
@@ -216,11 +217,13 @@ export interface MaterialDiagnosisViewModel {
 
 export function mapGapReportToMaterialDiagnosisViewModel(
   timeline: GeneratedTimeline,
+  materials: MaterialAsset[] = [],
 ): MaterialDiagnosisViewModel {
   const scenes = timeline.scenes;
   const totalCount = scenes.length;
+  const materialById = new Map(materials.map((asset) => [asset.id, asset]));
 
-  const items: DiagnosisItem[] = scenes.map((scene) => {
+  const items: DiagnosisItem[] = scenes.map((scene, index) => {
     const strategy = scene.gapHandledBy;
     let status: DiagnosisStatus;
     let impact: string;
@@ -263,14 +266,17 @@ export function mapGapReportToMaterialDiagnosisViewModel(
         suggestions = [];
     }
 
+    const title = cleanDisplayText(scene.title, { fallback: `片段 ${index + 1}` });
     return {
       sceneId: scene.id,
-      sceneTitle: scene.title,
-      scenePurpose: scene.title,
+      sceneTitle: title,
+      scenePurpose: cleanDisplayText(scene.script, { fallback: title }),
       status,
       impact,
       suggestions,
-      materialLabels: [],
+      materials: scene.materialAssetIds
+        .map((assetId) => materialById.get(assetId))
+        .filter((asset): asset is MaterialAsset => Boolean(asset)),
     };
   });
 
@@ -327,23 +333,38 @@ export function mapMaterialDiagnosisToViewModel(
   materials: MaterialAsset[],
 ): MaterialDiagnosisViewModel {
   const materialById = new Map(materials.map((asset) => [asset.id, asset]));
-  const items: DiagnosisItem[] = diagnosis.items.map((item) => {
+  const items: DiagnosisItem[] = diagnosis.items.map((item, index) => {
+    // Real-model timelines (DeepSeek) give scenes ids that don't share a suffix
+    // with the storyboard "draft-" ids, so id matching can miss. Diagnosis items
+    // are emitted in scene order, so fall back to positional match before giving
+    // up — this stops the card title from showing a raw id like "draft-…-7".
     const scene =
       timeline.scenes.find((candidate) => sameSceneId(candidate.id, item.sceneId)) ??
       timeline.scenes.find((candidate) =>
         candidate.sourceSlotIds.some((slotId) => sameSceneId(slotId, item.sceneId)),
-      );
+      ) ??
+      timeline.scenes[index];
+
+    const fallbackTitle = `片段 ${index + 1}`;
+    const sceneTitle = cleanDisplayText(scene?.title ?? "", { fallback: fallbackTitle });
+
+    // Prefer the materials the diagnosis explicitly matched; fall back to the
+    // scene's assigned assets so a covered card still shows its footage cover.
+    const matchedIds =
+      item.materialAssetIds.length > 0
+        ? item.materialAssetIds
+        : scene?.materialAssetIds ?? [];
+
     return {
       sceneId: item.sceneId,
-      sceneTitle: scene?.title ?? item.sceneId,
-      scenePurpose: scene?.script ?? scene?.title ?? item.sceneId,
+      sceneTitle,
+      scenePurpose: cleanDisplayText(scene?.script ?? "", { fallback: sceneTitle }),
       status: normalizeDiagnosisStatus(item.status),
       impact: cleanDisplayText(item.impact, { fallback: "素材诊断已完成。" }),
       suggestions: item.recommendedActions.map(actionLabel),
-      materialLabels: item.materialAssetIds
-        .map((assetId) => materialById.get(assetId)?.label)
-        .filter((label): label is string => Boolean(label))
-        .map((label) => cleanDisplayText(label)),
+      materials: matchedIds
+        .map((assetId) => materialById.get(assetId))
+        .filter((asset): asset is MaterialAsset => Boolean(asset)),
     };
   });
   const coveredCount = items.filter((item) => item.status === "covered").length;

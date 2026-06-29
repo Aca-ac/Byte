@@ -10,6 +10,7 @@ data/
 tmp/
 output/
 .playwright-cli/
+.playwright-mcp/
 *.log
 .DS_Store
 Thumbs.db

@@ -30,6 +30,22 @@ export const CHINESE_OUTPUT_RULE =
   "【语言要求】所有面向用户或观众的文本字段（包括但不限于 title、script、字幕、visualDirection、description、summary、overallSummary、beat、reason、impact、suggestedUse、coverageAssessment、recommendations、notes、explainabilityNotes 等）必须使用简体中文，禁止输出英文整句或中英混排；仅 JSON 的 key 名与枚举值（如 phase、route、shotType、severity）保持英文。";
 
 // ═══════════════════════════════════════════════════════════════
+// Transfer principle — the single most important quality rule for the
+// creative plan. Without it, the model rewrites the reference video's literal
+// subject matter (same people, objects, scenes) instead of transferring only
+// its *technique* onto the user's own theme and materials. This is what made
+// generated plans read like a description of the sample video.
+// ═══════════════════════════════════════════════════════════════
+
+export const TRANSFER_NOT_REPLICATE_RULE = [
+  "【迁移原则：学手法，不复刻题材】参考结构（structure）记录的是样例视频的「手法」与「节奏」，不是要你照搬的内容。",
+  "1. 必须迁移保留：节奏与卡点、镜头语言与运镜、转场方式、字幕密度与出现节奏、包装风格、情绪走向（hook→…→cta 的功能曲线）。",
+  "2. 必须整体替换：所有具体题材（人物、物体、场景、台词、画面主体、地点等）一律改为【创作简报 brief】的主题与【用户素材 materials】的真实内容，严禁出现样例视频里的人 / 物 / 场景。",
+  "3. 素材优先：每个 scene 的 title / script / visualDirection 都要围绕用户的新主题与真实素材展开，并通过 materialAssetIds 绑定具体素材；缺少素材时用 suggestedStrategy 补足，但题材仍须贴合用户主题，而不是样例题材。",
+  "4. 合格判据：把样例换成完全不同的题材后，结构与节奏依然成立——这才是合格的迁移；如果方案读起来像在复述样例视频的画面，即为错误。",
+].join("\n");
+
+// ═══════════════════════════════════════════════════════════════
 // MiMo System Prompt
 // ═══════════════════════════════════════════════════════════════
 
@@ -201,9 +217,10 @@ export const DEFAULT_PROMPT_TEMPLATES: PromptTemplate[] = [
     userPromptTemplate: [
       "【角色定义】你是一位 AI 短视频创作方案师。",
       "【任务说明】整合结构、创作简报、素材诊断和知识案例，生成可执行的迁移方案。",
+      TRANSFER_NOT_REPLICATE_RULE,
       "【输入数据】{{inputJson}}\n【知识案例】{{knowledgeCases}}",
       "【输出约束】返回包含 gapReport 和 timeline 的严格 JSON，并在方案中引用用到的知识案例 ID。",
-      "【注意事项】知识案例是人工整理参考，非 RAG；不要声称已经生成最终视频。",
+      "【注意事项】每个 scene 的 title / script / visualDirection 必须描述用户的新题材与素材（通过 materialAssetIds 绑定），不得复述 structure 里样例视频出现的人、物、场景；知识案例是人工整理参考，非 RAG；不要声称已经生成最终视频。",
     ].join("\n"),
   }),
   makePromptTemplate({
@@ -511,6 +528,7 @@ export function buildTransferPlanningPrompt(
   const lines = [
     "【角色定义】你是一位 AI 短视频创作方案师。",
     "【任务说明】基于结构、简报、素材理解和知识案例生成完整迁移方案。",
+    TRANSFER_NOT_REPLICATE_RULE,
     "【输入数据】",
     "Structure:",
     JSON.stringify(input.structure, null, 2),
@@ -553,8 +571,9 @@ export function buildTransferPlanningPrompt(
     "",
     "【注意事项】",
     "Each scene must map back to at least one structure slot (sourceSlotIds).",
-    "Use the material understanding to decide which materials to assign to which scenes.",
-    "For slots with gaps, use the suggestedStrategy to fill in (packaging for hook/setup, reorder for development/proof, copywriting for text-heavy slots).",
+    "Use the material understanding to decide which materials to assign to which scenes; 优先把高相关度素材绑定到 materialAssetIds。",
+    "scene 的 title / script / visualDirection 必须描述用户的新题材与素材，不得复述 structure 里样例视频出现的人、物、场景。",
+    "For slots with gaps, use the suggestedStrategy to fill in (packaging for hook/setup, reorder for development/proof, copywriting for text-heavy slots)，补足的内容仍要贴合用户主题。",
     "知识案例是人工整理参考，非 RAG；不要声称多智能体或最终视频已生成。",
   ];
 

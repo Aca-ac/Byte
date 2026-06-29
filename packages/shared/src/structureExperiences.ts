@@ -212,6 +212,35 @@ function overlap(left: Set<string>, right: Set<string>): string[] {
   return [...left].filter((token) => right.has(token));
 }
 
+// Clear selling-intent signals (zh + en). 种草 is intentionally excluded — it
+// covers content recommendation ("美食种草"), not necessarily a sales pitch.
+const COMMERCE_SIGNAL_TOKENS = [
+  "商品", "卖", "带货", "优惠", "促销", "下单", "购买", "电商", "转化", "成交",
+  "product", "offer", "conversion", "sale", "sell", "buy", "shop",
+];
+
+function hasCommerceIntent(tokens: Set<string>): boolean {
+  for (const token of tokens) {
+    if (COMMERCE_SIGNAL_TOKENS.some((signal) => token.includes(signal))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A case is sales-oriented when its goals/tags target conversion or product
+// interest — e.g. "商品转化：痛点到证据". Showing it for an emotional / city-walk
+// video (no selling intent) is exactly the "卖货 mock" the user flagged.
+function isCommerceCase(experienceCase: StructureExperienceCase): boolean {
+  return [...experienceCase.fitForGoals, ...experienceCase.contentTags]
+    .map((value) => value.toLowerCase())
+    .some((value) =>
+      ["conversion", "product interest", "product", "offer"].some((signal) =>
+        value.includes(signal),
+      ),
+    );
+}
+
 export function findStructureExperienceCases(
   input: StructureExperienceSearchInput,
 ): StructureExperienceMatch[] {
@@ -224,8 +253,11 @@ export function findStructureExperienceCases(
   const queryTags = tokensFrom(query.contentTags);
   const goalTokens = tokensFrom(query.goal ? [query.goal] : []);
   const materialTypes = new Set(query.materialTypes);
+  const commerceIntent = hasCommerceIntent(
+    new Set([...queryTags, ...goalTokens]),
+  );
 
-  return structureExperienceCases
+  const scored = structureExperienceCases
     .map((experienceCase) => {
       let score = 0;
       const caseTags = tokensFrom([
@@ -239,7 +271,10 @@ export function findStructureExperienceCases(
         materialTypes.has(type),
       );
 
-      if (query.templateId && experienceCase.templateId === query.templateId) {
+      const templateMatch = Boolean(
+        query.templateId && experienceCase.templateId === query.templateId,
+      );
+      if (templateMatch) {
         score += 5;
       }
       score += matchedTags.length * 2;
@@ -253,14 +288,44 @@ export function findStructureExperienceCases(
       ].filter(Boolean);
 
       return {
-        case: experienceCase,
-        score,
-        matchedTags,
-        reason:
-          reasonParts.join("; ") ||
-          "fallback match from the curated structure experience library",
+        match: {
+          case: experienceCase,
+          score,
+          matchedTags,
+          reason:
+            reasonParts.join("; ") ||
+            "fallback match from the curated structure experience library",
+        },
+        // A case is genuinely relevant only when the *content* or *goal* actually
+        // overlaps. Matching by template id alone (e.g. a commerce "卖货" case for
+        // a healing video that merely shares the local-life template) is not — that
+        // is exactly what made irrelevant cards feel like mock data.
+        contentRelevant: matchedTags.length > 0 || matchedGoals.length > 0,
+        isCommerce: isCommerceCase(experienceCase),
       };
     })
-    .sort((a, b) => b.score - a.score || a.case.id.localeCompare(b.case.id))
-    .slice(0, query.limit);
+    .sort(
+      (a, b) =>
+        b.match.score - a.match.score ||
+        a.match.case.id.localeCompare(b.match.case.id),
+    );
+
+  // Drop sales-oriented cases unless the brief actually shows selling intent —
+  // a city-walk / emotional video should never be handed a "商品转化" card.
+  const intentFiltered = commerceIntent
+    ? scored
+    : scored.filter((entry) => !entry.isCommerce);
+  const candidates = intentFiltered.length > 0 ? intentFiltered : scored;
+
+  // Prefer content-relevant cases; only fall back to weaker (template-only or
+  // material-only) matches when nothing is genuinely relevant, so the panel
+  // shows the best available help instead of off-topic cards.
+  const relevant = candidates.filter((entry) => entry.contentRelevant);
+  const pool =
+    relevant.length > 0
+      ? relevant
+      : candidates.filter((entry) => entry.match.score > 0);
+  const chosen = pool.length > 0 ? pool : candidates;
+
+  return chosen.slice(0, query.limit).map((entry) => entry.match);
 }

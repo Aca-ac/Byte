@@ -16,6 +16,7 @@ import { useTranslation } from "../contexts/I18nContext";
 import { useWorkspace } from "../contexts/WorkspaceContext";
 import { useProject } from "../contexts/ProjectContext";
 import { mapTimelineToCreationPlanViewModel } from "../utils/mappers";
+import { MaterialThumb } from "../components/MaterialThumb";
 import { TimelinePanel } from "../components/TimelinePanel";
 import { StructureMappingDrawer } from "../components/StructureMappingDrawer";
 import { CreativeQuestionModal } from "../components/CreativeQuestionModal";
@@ -347,8 +348,8 @@ export function PlanPage() {
             <div className="plan-material-list">
               {displayMaterials.map((m) => (
                 <div className="plan-material-item" key={m.id}>
-                  <Film size={12} />
-                  <span>{m.label}</span>
+                  <MaterialThumb asset={m} size={34} />
+                  <span className="plan-material-label" title={m.label}>{m.label}</span>
                 </div>
               ))}
               {displayMaterials.length === 0 && (
@@ -390,6 +391,9 @@ export function PlanPage() {
             </div>
             <p className="plan-experience-note">{t("plan.experience.note")}</p>
             <div className="plan-experience-list">
+              {experienceMatches.length === 0 && (
+                <p className="plan-empty-hint">暂无高度匹配的创作经验，可参考左侧结构自由发挥。</p>
+              )}
               {experienceMatches.map((match) => (
                 <article className="plan-experience-card" key={match.case.id}>
                   <h3>{match.case.title}</h3>
@@ -398,8 +402,8 @@ export function PlanPage() {
                     {match.case.packaging.map((pkg) => (
                       <span key={pkg}>{pkg}</span>
                     ))}
-                    <span>{match.case.pacing}</span>
                   </div>
+                  <p className="plan-experience-pacing">{match.case.pacing}</p>
                   <div className="plan-experience-tip">
                     <strong>{t("plan.experience.gap")}</strong>
                     <span>{match.case.commonGaps.join("、")}</span>
@@ -556,8 +560,8 @@ export function PlanPage() {
                     <div className="inspector-tags">
                       {sceneMaterials.map((m) => (
                         <span className="material-pill" key={m.id}>
-                          <span className="material-pill-type">{m.type.toUpperCase()}</span>
-                          {m.label}
+                          <MaterialThumb asset={m} size={22} />
+                          <span className="material-pill-label" title={m.label}>{m.label}</span>
                         </span>
                       ))}
                     </div>

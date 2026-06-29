@@ -18,12 +18,17 @@ import {
   type MaterialAsset,
   type MaterialDiagnosis,
   type MaterialDiagnosisStatus,
+  type MaterialUnderstandingOutput,
   type StoryboardDraft,
   type ViralStructure,
 } from "@bod/shared";
 import { isDeepSeekConfigured } from "../config/runtimeConfigStore";
 import type { SceneRoutePlan } from "../providers/coerceModelOutput";
-import { resolveDeepSeekProvider } from "../providers/resolveProviders";
+import {
+  getMiMoProviderIfConfigured,
+  resolveDeepSeekProvider,
+} from "../providers/resolveProviders";
+import type { DeepSeekProvider } from "../providers/types";
 import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
 import {
   buildDiagnosis,
@@ -225,6 +230,46 @@ function gapReportToDiagnosis(
   });
 }
 
+/**
+ * Material understanding: prefer MiMo (multimodal — it actually *sees* the
+ * user's uploaded covers/images) when configured, falling back to DeepSeek's
+ * text-only analysis. This is what grounds the plan in the user's real
+ * materials instead of replaying the reference video's subject matter.
+ */
+async function understandMaterialsBestEffort(input: {
+  deepseek: DeepSeekProvider;
+  structure: ViralStructure;
+  brief: ContentBrief;
+  materials: MaterialAsset[];
+}): Promise<{
+  materialUnderstanding: MaterialUnderstandingOutput;
+  provider: string;
+}> {
+  const understandingInput = {
+    materials: input.materials,
+    structure: input.structure,
+    brief: input.brief,
+  };
+
+  // Only route to MiMo when there is actually an image for it to *see* —
+  // otherwise the multimodal call buys nothing over DeepSeek's text analysis.
+  const hasImageMaterial = input.materials.some(
+    (material) => material.type === "image",
+  );
+  const mimo = getMiMoProviderIfConfigured();
+  if (mimo?.understandMaterials && hasImageMaterial) {
+    try {
+      const materialUnderstanding = await mimo.understandMaterials(understandingInput);
+      return { materialUnderstanding, provider: "mimo" };
+    } catch {
+      // Fall through to DeepSeek's text-only understanding.
+    }
+  }
+
+  const materialUnderstanding = await input.deepseek.understandMaterials(understandingInput);
+  return { materialUnderstanding, provider: "deepseek" };
+}
+
 async function planWithDeepSeek(input: {
   structure: ViralStructure;
   brief: ContentBrief;
@@ -240,11 +285,13 @@ async function planWithDeepSeek(input: {
     limit: 3,
   });
 
-  const materialUnderstanding = await deepseek.understandMaterials({
-    materials: input.materials,
-    structure: input.structure,
-    brief: input.brief,
-  });
+  const { materialUnderstanding, provider: materialUnderstandingProvider } =
+    await understandMaterialsBestEffort({
+      deepseek,
+      structure: input.structure,
+      brief: input.brief,
+      materials: input.materials,
+    });
 
   const transfer = await deepseek.planTransfer({
     structure: input.structure,
@@ -254,7 +301,7 @@ async function planWithDeepSeek(input: {
     knowledgeMatches: matches,
   });
 
-  return { transfer, matches, materialUnderstanding };
+  return { transfer, matches, materialUnderstanding, materialUnderstandingProvider };
 }
 
 function stableStringify(value: unknown): string {
@@ -395,7 +442,7 @@ function successStages(input: {
       runId: input.runId,
       stage: "material-understanding",
       status: "succeeded",
-      provider: "deepseek",
+      provider: input.context.materialUnderstandingProvider,
       input: {
         materialIds: input.materials.map((material) => material.id),
         structureId: input.structure.id,
