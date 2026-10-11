@@ -12,6 +12,7 @@ import {
   type ContentBrief,
   type MaterialAsset,
   type ViralStructure,
+  CreativeStreamEventSchema,
 } from "@bod/shared";
 import { getDeepSeekConfig, isDeepSeekConfigured } from "../config/runtimeConfigStore";
 import {
@@ -22,6 +23,8 @@ import {
 } from "../pipeline/creativeWithAi";
 import { coerceBriefCompletion } from "../providers/coerceModelOutput";
 import { requestJson } from "../providers/httpClient";
+import { providerRequestContext } from "../providers/requestContext";
+import { beginSse } from "../services/sse";
 
 const genericBodySchema = {
   type: "object",
@@ -212,6 +215,19 @@ async function completeBriefWithOptionalAi(input: {
 }
 
 export async function creativeRoutes(app: FastifyInstance) {
+  app.post("/api/creative/pipeline/stream", { schema: { body: genericBodySchema } }, async (request, reply) => {
+    const body = request.body as { structure: unknown; brief: unknown; materials?: unknown[] };
+    const input = { structure: ViralStructureSchema.parse(body.structure), brief: ContentBriefSchema.parse(body.brief), materials: readMaterials(body.materials) };
+    const stream = beginSse(reply);
+    const send = async (event: unknown) => stream.send(CreativeStreamEventSchema.parse(event));
+    try {
+      const result = await providerRequestContext.run({ signal: stream.signal }, () => buildCreativePipelineWithOptionalAi(input, send));
+      await send({ type: "result", payload: result });
+      await send({ type: "done" });
+    } catch (error) {
+      if (!stream.signal.aborted) await send({ type: "error", payload: error instanceof Error ? error.message : "Stream failed" });
+    } finally { stream.end(); }
+  });
   app.post(
     "/api/creative/questions",
     { schema: { body: genericBodySchema } },

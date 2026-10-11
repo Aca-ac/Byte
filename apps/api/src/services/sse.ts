@@ -1,0 +1,22 @@
+import { once } from "node:events";
+import type { FastifyReply } from "fastify";
+
+export function beginSse(reply: FastifyReply): { signal: AbortSignal; send: (event: unknown) => Promise<void>; end: () => void } {
+  reply.hijack();
+  reply.raw.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", "x-accel-buffering": "no" });
+  const controller = new AbortController();
+  const close = () => controller.abort(new Error("Client disconnected"));
+  reply.raw.once("close", close);
+  const heartbeat = setInterval(() => { if (!reply.raw.destroyed) reply.raw.write(": heartbeat\n\n"); }, 15000);
+  heartbeat.unref();
+  const cleanup = () => clearInterval(heartbeat);
+  reply.raw.once("close", cleanup);
+  return {
+    signal: controller.signal,
+    async send(event) {
+      controller.signal.throwIfAborted();
+      if (!reply.raw.write(`data: ${JSON.stringify(event)}\n\n`)) await once(reply.raw, "drain", { signal: controller.signal });
+    },
+    end() { cleanup(); reply.raw.removeListener("close", close); reply.raw.end(); },
+  };
+}

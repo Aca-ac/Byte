@@ -295,10 +295,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
     try {
       setStatusKey("status.generating.scene");
+      const provisionalScenes: import("@bod/shared").TimelineScene[] = [];
       const pipeline = await runCreativePipeline({
         structure: generateInput.structure,
         brief: generateInput.brief,
         materials: generateInput.materials,
+      }, (event) => {
+        if (event.type !== "scene") return;
+        provisionalScenes.push(event.payload);
+        setGeneratedTimeline({ id: "provisional-timeline", title: effectiveBrief.title, totalDurationSeconds: provisionalScenes.reduce((sum, scene) => sum + scene.durationSeconds, 0), scenes: [...provisionalScenes], packagingSummary: [], validationNotes: ["生成中，最终方案尚未确认"] });
       });
       setStoryboardDraft(pipeline.storyboard);
       setMaterialDiagnosis(pipeline.diagnosis);

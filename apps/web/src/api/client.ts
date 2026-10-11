@@ -1,3 +1,4 @@
+import { CreativePipelineResultSchema, CreativeStreamEventSchema } from "@bod/shared";
 import type {
   ContentBrief,
   CreativeRun,
@@ -243,12 +244,13 @@ export async function runCreativePipeline(input: {
   structure: ViralStructure;
   brief: ContentBrief;
   materials: MaterialAsset[];
-}): Promise<{
+}, onEvent?: (event: import("@bod/shared").CreativeStreamEvent) => void): Promise<{
   storyboard: StoryboardDraft;
   diagnosis: MaterialDiagnosis;
   executablePlan: ExecutablePlan;
   run: CreativeRun;
 }> {
+  if (onEvent) return streamCreativePipeline(input, onEvent);
   const response = await fetch("/api/creative/pipeline", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -260,6 +262,42 @@ export async function runCreativePipeline(input: {
     executablePlan: ExecutablePlan;
     run: CreativeRun;
   }>(response);
+}
+
+async function streamCreativePipeline(input: { structure: ViralStructure; brief: ContentBrief; materials: MaterialAsset[] }, onEvent: (event: import("@bod/shared").CreativeStreamEvent) => void): Promise<import("@bod/shared").CreativePipelineResult> {
+  const controller = new AbortController();
+  const response = await fetch("/api/creative/pipeline/stream", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input), signal: controller.signal });
+  if (!response.ok || !response.body) throw new Error(`Creative stream failed: ${response.status}`);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let result: import("@bod/shared").CreativePipelineResult | undefined;
+  let completed = false;
+  let idle: ReturnType<typeof setTimeout>;
+  const reset = () => { clearTimeout(idle); idle = setTimeout(() => controller.abort(new Error("Creative stream idle timeout")), 180_000); };
+  const total = setTimeout(() => controller.abort(new Error("Creative stream total timeout")), 15 * 60_000);
+  const processLine = (line: string) => {
+    if (!line.startsWith("data:")) return;
+    const event = CreativeStreamEventSchema.parse(JSON.parse(line.slice(5).trim()));
+    if (event.type === "error") throw new Error(event.payload);
+    if (event.type === "result") result = CreativePipelineResultSchema.parse(event.payload);
+    if (event.type === "done") completed = true;
+    onEvent(event);
+  };
+  reset();
+  try {
+    for (;;) {
+      const item = await reader.read(); if (item.done) break;
+      reset(); buffer += decoder.decode(item.value, { stream: true });
+      if (buffer.length > 2_000_000) throw new Error("Creative event exceeded size budget");
+      let newline: number;
+      while ((newline = buffer.indexOf("\n")) >= 0) { const line = buffer.slice(0, newline).trim(); buffer = buffer.slice(newline + 1); processLine(line); }
+      if (completed) break;
+    }
+    if (buffer.trim()) processLine(buffer.trim());
+    if (!completed || !result) throw new Error("Creative stream ended before final result");
+    return result;
+  } finally { clearTimeout(idle!); clearTimeout(total); await reader.cancel().catch(() => undefined); reader.releaseLock(); }
 }
 
 export async function createStoryboardDraft(input: {

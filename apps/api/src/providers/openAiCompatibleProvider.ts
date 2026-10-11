@@ -17,7 +17,8 @@ import type {
   GeneratePlanOutput,
   GeneratePlanStreamChunk,
 } from "./types";
-import { fetchWithRetry } from "./httpClient";
+import { fetchWithRetry, requestTextStream } from "./httpClient";
+import { parsePlanStream } from "./planStreaming";
 
 // ---- configuration --------------------------------------------------------
 
@@ -39,10 +40,6 @@ interface ChatCompletionResponse {
     message?: { content?: string };
     delta?: { content?: string };
   }>;
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 // ---- JSON parsing ---------------------------------------------------------
@@ -117,74 +114,6 @@ async function requestJson(
 
 // ---- streaming ------------------------------------------------------------
 
-async function* requestStream(
-  config: OpenAiCompatibleConfig,
-  model: string,
-  prompt: string,
-): AsyncIterable<string> {
-  const response = await fetchWithRetry(
-    `${config.baseUrl.replace(/\/$/, "")}/chat/completions`,
-    {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${config.apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.2,
-        stream: true,
-        messages: [
-          {
-            role: "system",
-            content:
-              OPENAI_COMPAT_SYSTEM_PROMPT,
-          },
-          { role: "user", content: prompt },
-        ],
-      }),
-    },
-    config,
-  );
-
-  if (!response.ok || !response.body) {
-    throw new Error(
-      `Stream request failed: ${response.status} ${await response.text().catch(() => "")}`,
-    );
-  }
-
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed || !trimmed.startsWith("data:")) continue;
-        const data = trimmed.slice(5).trim();
-        if (data === "[DONE]") return;
-        try {
-          const parsed = JSON.parse(data) as ChatCompletionResponse;
-          const chunk = parsed.choices?.[0]?.delta?.content;
-          if (chunk) yield chunk;
-        } catch {
-          // skip malformed SSE lines
-        }
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
-}
-
 // ---- provider factory -----------------------------------------------------
 
 export function createOpenAiCompatibleProvider(
@@ -229,27 +158,9 @@ export function createOpenAiCompatibleProvider(
     ): AsyncIterable<GeneratePlanStreamChunk> {
       const prompt = buildOpenAiGeneratePrompt(input);
 
-      // accumulate streamed chunks and parse at the end
-      let fullContent = "";
       try {
-        for await (const chunk of requestStream(config, config.textModel, prompt)) {
-          fullContent += chunk;
-        }
-
-        const parsed = extractJson(fullContent) as Record<string, unknown>;
-
-        const gapReport = GapReportSchema.parse(parsed.gapReport);
-        const timeline = GeneratedTimelineSchema.parse(parsed.timeline);
-
-        yield { type: "gapReport", payload: gapReport };
-
-        for (const scene of timeline.scenes) {
-          await delay(50); // simulate streaming pacing
-          yield { type: "scene", payload: scene };
-        }
-
-        yield { type: "timeline", payload: timeline };
-        yield { type: "done" };
+        const ndjson = 'Output NDJSON events, one strict JSON object per line: {"type":"gapReport","payload":GapReport}, each {"type":"scene","payload":TimelineScene}, finally {"type":"timeline","payload":GeneratedTimeline}. Final scenes must exactly match streamed scenes; contiguous timing from zero; total duration equals scene duration sum. No Markdown or done event.';
+        yield* parsePlanStream(requestTextStream(config, config.textModel, ndjson, `${prompt}\n${ndjson}`), input.structure, input.materials);
       } catch (error) {
         yield {
           type: "error",

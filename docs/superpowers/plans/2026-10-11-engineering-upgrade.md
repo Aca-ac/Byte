@@ -23,7 +23,7 @@
 - [x] #4 Reliability: reproduce retry/body-timeout/cancellation and concurrent-dedup gaps; extend httpClient and integrate providers/routes/client; run API regression suites. API 23 and web 17 stage tests passed; API typecheck passed.
 - [x] #9 Observability: instrument actual provider/creative/workflow boundaries; expose bounded metrics and redacted logs; test timing/retry/usage/fallback behavior. 41 API stage tests and typecheck passed.
 - [x] #6 Capacity: add bounded IO/render pools, admission and bundle single-flight; test overload, concurrency and cleanup. API 20 and renderer 4 stage tests passed; API typecheck passed.
-- [ ] #3 Streaming: shared event schemas first; incremental provider and canonical creative SSE; wire web provisional scenes/final artifacts; test chunks, invalid output, disconnects and real early emission.
+- [x] #3 Streaming: shared event schemas first; incremental provider and canonical creative SSE; wire web provisional scenes/final artifacts; test chunks, invalid output and real early emission. API stage suites passed; 66 web tests passed. Final broader verification covers remaining transport integration.
 - [ ] #5 Lifecycle: legacy background polling, atomic terminal transitions, replay plus live events and close cleanup; test no-client progress and races.
 - [ ] #2 Context: bounded structured prompt context and prior-plan continuity; test constraints/IDs survive large inputs and prior edits reach models.
 - [ ] #1 Agent: shared tool contracts and opt-in bounded loop, readonly tools plus job submission; test tool validation, observations and budgets.

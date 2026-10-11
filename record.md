@@ -475,3 +475,10 @@
 - Joined concurrent bundle/module initialization. Concurrent renderer tests exposed a dynamic-import mock race; shared initialization promises resolve it.
 - Verification: 20 selected API tests, 4 renderer tests, and API typecheck passed.
 
+## Stage 4: canonical creative streaming
+
+- Added shared Zod NDJSON/SSE events and creative-result contracts; validated provisional scene references/timing and final scene consistency.
+- Real DeepSeek/OpenAI-compatible planning emits scenes incrementally; current workbench uses the canonical creative SSE endpoint and displays provisional scenes until validated artifacts arrive.
+- Added cancellation-aware provider context, heartbeat/backpressure handling and frontend idle/total limits; no automatic duplicate generation on failed streams.
+- Verification: incremental parser and canonical offline SSE tests passed; 66 selected web tests passed. Real-provider streaming remains dependent on gateway NDJSON quality.
+

@@ -21,6 +21,7 @@ import {
   type MaterialUnderstandingOutput,
   type StoryboardDraft,
   type ViralStructure,
+  type CreativeStreamEvent,
 } from "@bod/shared";
 import { isDeepSeekConfigured } from "../config/runtimeConfigStore";
 import type { SceneRoutePlan } from "../providers/coerceModelOutput";
@@ -31,6 +32,7 @@ import {
 import type { DeepSeekProvider } from "../providers/types";
 import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
 import { incrementMetric, measureOperation } from "../services/observability";
+import { providerRequestContext } from "../providers/requestContext";
 import {
   buildDiagnosis,
   buildExecutablePlan,
@@ -275,7 +277,7 @@ async function planWithDeepSeek(input: {
   structure: ViralStructure;
   brief: ContentBrief;
   materials: MaterialAsset[];
-}) {
+}, onEvent?: (event: CreativeStreamEvent) => Promise<void>) {
   const deepseek = resolveDeepSeekProvider();
   const cases = await loadKnowledgeCases();
   const matches = rankKnowledgeCases(cases, {
@@ -287,6 +289,7 @@ async function planWithDeepSeek(input: {
   });
 
   const materialStartedAt = new Date().toISOString();
+  await onEvent?.({ type: "stage", payload: "material-understanding" });
   const { materialUnderstanding, provider: materialUnderstandingProvider } =
     await measureOperation("material-understanding", () => understandMaterialsBestEffort({
       deepseek,
@@ -297,13 +300,26 @@ async function planWithDeepSeek(input: {
 
   const materialCompletedAt = new Date().toISOString();
   const transferStartedAt = new Date().toISOString();
-  const transfer = await measureOperation("transfer-planning", () => deepseek.planTransfer({
+  await onEvent?.({ type: "stage", payload: "transfer-planning" });
+  const planningInput = {
     structure: input.structure,
     brief: input.brief,
     materialUnderstanding,
     options: GenerationOptionsSchema.parse({}),
     knowledgeMatches: matches,
-  }));
+  };
+  const transfer = await measureOperation("transfer-planning", async () => {
+    if (!onEvent || !deepseek.planTransferStream) return deepseek.planTransfer(planningInput);
+    let gapReport: GapReport | undefined;
+    let timeline: GeneratedTimeline | undefined;
+    for await (const event of deepseek.planTransferStream(planningInput)) {
+      if (event.type === "gapReport") gapReport = event.payload;
+      if (event.type === "timeline") timeline = event.payload;
+      if (event.type === "scene") await onEvent(event);
+    }
+    if (!gapReport || !timeline) throw new Error("Incomplete planning stream");
+    return { gapReport, timeline };
+  });
 
   const stageTimes: Partial<Record<AiPipelineRun["stage"], { startedAt: string; completedAt: string }>> = {
     "material-understanding": { startedAt: materialStartedAt, completedAt: materialCompletedAt },
@@ -768,7 +784,7 @@ export async function buildCreativePipelineWithOptionalAi(input: {
   structure: ViralStructure;
   brief: ContentBrief;
   materials: MaterialAsset[];
-}): Promise<{
+}, onEvent?: (event: CreativeStreamEvent) => Promise<void>): Promise<{
   storyboard: StoryboardDraft;
   diagnosis: MaterialDiagnosis;
   executablePlan: ExecutablePlan;
@@ -777,7 +793,7 @@ export async function buildCreativePipelineWithOptionalAi(input: {
   const runId = createRunId();
   if (isDeepSeekConfigured()) {
     try {
-      const context = await planWithDeepSeek(input);
+      const context = await planWithDeepSeek(input, onEvent);
       const storyboard = timelineToStoryboard(
         input.structure,
         input.brief,
@@ -788,6 +804,7 @@ export async function buildCreativePipelineWithOptionalAi(input: {
         storyboard,
         context.transfer.gapReport,
       );
+      await onEvent?.({ type: "stage", payload: "scene-routes" });
       const routePlan = await measureOperation("scene-routes", () => planSceneRoutesWithDeepSeek({
         structure: input.structure,
         brief: input.brief,
@@ -822,6 +839,7 @@ export async function buildCreativePipelineWithOptionalAi(input: {
         }),
       };
     } catch (error) {
+      if (providerRequestContext.getStore()?.signal.aborted) throw error;
       incrementMetric("fallbacks");
       const reason = messageFromError(error);
       const storyboard = withFallbackAssumption(

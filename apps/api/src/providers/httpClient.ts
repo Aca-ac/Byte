@@ -9,6 +9,7 @@
 
 import { incrementMetric, measureOperation, recordUsage } from "../services/observability";
 import { ioQueue } from "../services/workQueue";
+import { providerRequestContext } from "./requestContext";
 
 export interface HttpClientConfig {
   baseUrl: string;
@@ -118,6 +119,7 @@ export async function fetchWithRetry(
   init: RequestInit,
   config: HttpClientConfig,
 ): Promise<Response> {
+  init = { ...init, signal: init.signal ?? providerRequestContext.getStore()?.signal };
   const maxRetries = config.maxRetries ?? 3;
   const timeoutMs = config.timeoutMs ?? 30_000;
   const deadline = Date.now() + (config.totalTimeoutMs ?? timeoutMs * (maxRetries + 1) + 30_000);
@@ -237,4 +239,39 @@ async function requestJsonInner(
 
 export function requestJson(...args: Parameters<typeof requestJsonInner>): Promise<unknown> {
   return ioQueue.run(() => measureOperation("llm-json", () => requestJsonInner(...args)));
+}
+
+export async function* requestTextStream(config: HttpClientConfig, model: string, systemPrompt: string, userPrompt: string): AsyncIterable<string> {
+  const response = await fetchWithRetry(`${config.baseUrl.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${config.apiKey}` },
+    body: JSON.stringify({ model, stream: true, stream_options: { include_usage: true }, messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }] }),
+  }, config);
+  if (!response.ok || !response.body) throw new Error(`Streaming provider failed: ${response.status}`);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const parse = (line: string): string | null => {
+    if (!line.startsWith("data:")) return null;
+    const data = line.slice(5).trim();
+    if (data === "[DONE]") return null;
+    const payload = JSON.parse(data) as ChatCompletionResponse;
+    recordUsage(payload.usage);
+    return payload.choices?.[0]?.delta?.content ?? null;
+  };
+  try {
+    for (;;) {
+      const item = await reader.read();
+      if (item.done) break;
+      buffer += decoder.decode(item.value, { stream: true });
+      if (buffer.length > 1_000_000) throw new Error("Provider frame too large");
+      let newline: number;
+      while ((newline = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, newline).trim(); buffer = buffer.slice(newline + 1);
+        const content = parse(line); if (content) yield content;
+      }
+    }
+    buffer += decoder.decode();
+    if (buffer.trim()) { const content = parse(buffer.trim()); if (content) yield content; }
+  } finally { await reader.cancel().catch(() => undefined); reader.releaseLock(); }
 }

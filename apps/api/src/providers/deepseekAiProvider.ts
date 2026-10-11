@@ -174,6 +174,11 @@ export function createDeepSeekAiProvider(): AiProvider {
       input: GeneratePlanInput,
     ): AsyncIterable<GeneratePlanStreamChunk> {
       try {
+        if (deepseek.planTransferStream) {
+          const materialUnderstanding = await deepseek.understandMaterials({ materials: input.materials, structure: input.structure, brief: input.brief });
+          yield* deepseek.planTransferStream({ structure: input.structure, brief: input.brief, materialUnderstanding, options: input.options, knowledgeMatches: [] });
+          return;
+        }
         const result = await planWithDeepSeek(input);
         yield { type: "gapReport", payload: result.gapReport };
         for (const scene of result.timeline.scenes) {

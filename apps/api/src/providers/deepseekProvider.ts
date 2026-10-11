@@ -13,6 +13,7 @@ import {
 import { resolveRuntimePrompt } from "../prompts/runtimePrompt";
 import {
   requestJson,
+  requestTextStream,
   type HttpClientConfig,
 } from "./httpClient";
 import type {
@@ -23,6 +24,7 @@ import type {
   TransferPlanningInput,
   TransferPlanningOutput,
 } from "./types";
+import { parsePlanStream } from "./planStreaming";
 
 // ── Scene-route ("workflow director") prompt ────────────────────────
 // Kept inline rather than in @bod/shared because it is an API-side
@@ -78,6 +80,13 @@ function buildConfig(): HttpClientConfig {
 export function createDeepSeekProvider(): DeepSeekProvider {
   return {
     name: "deepseek",
+    async *planTransferStream(input) {
+      const config = buildConfig();
+      const prompt = buildTransferPlanningPrompt(input);
+      const ndjson = "输出 NDJSON，每行一个严格 JSON 事件，不用 Markdown。事件：{type:'gapReport',payload:GapReport}、每个 {type:'scene',payload:TimelineScene}、最后 {type:'timeline',payload:GeneratedTimeline}。将单引号写成 JSON 双引号。最后 timeline.scenes 必须完全等于已输出 scenes。scene 从 0 秒连续排列，totalDurationSeconds 为时长之和。不输出 done。";
+      const materials = input.materialUnderstanding.analyzedMaterials.map((material) => ({ id: material.assetId })) as import("@bod/shared").MaterialAsset[];
+      yield* parsePlanStream(requestTextStream(config, getDeepSeekConfig().model, ndjson, `${prompt}\n\n${ndjson}`), input.structure, materials);
+    },
 
     async understandMaterials(
       input: MaterialUnderstandingInput,

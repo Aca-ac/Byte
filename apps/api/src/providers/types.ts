@@ -98,6 +98,7 @@ export interface DeepSeekProvider {
   planTransfer(
     input: import("@bod/shared").TransferPlanningInput,
   ): Promise<TransferPlanningOutput>;
+  planTransferStream?(input: import("@bod/shared").TransferPlanningInput): AsyncIterable<import("@bod/shared").PlanStreamEvent>;
   /**
    * Optional: act as the workflow director, choosing a generation route per
    * scene. Optional so deterministic/mock providers degrade gracefully.

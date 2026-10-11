@@ -37,6 +37,13 @@ function basePayload(materials: MaterialAsset[] = demo.materials) {
 
 describe("Creative staged API", () => {
   const app = createApp();
+  it("streams a validated canonical result and explicit completion", async () => {
+    const response = await app.inject({ method: "POST", url: "/api/creative/pipeline/stream", payload: basePayload() });
+    expect(response.headers["content-type"]).toContain("text/event-stream");
+    const events = response.body.split("\n").filter((line) => line.startsWith("data:")).map((line) => JSON.parse(line.slice(5)));
+    expect(events.at(-1).type).toBe("done");
+    expect(CreativeRunSchema.parse(events.find((event) => event.type === "result").payload.run).status).toBe("fallback");
+  });
 
   it("returns key creative questions only when the brief is incomplete", async () => {
     const incomplete = await app.inject({
