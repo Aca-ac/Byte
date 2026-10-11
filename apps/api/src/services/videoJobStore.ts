@@ -64,11 +64,12 @@ function cleanupStale() {
 // ── CRUD ─────────────────────────────────────────────────────────
 
 /** 创建新 job */
-export function createVideoJob(input: SeedanceGenerationInput): VideoJob {
+export function createVideoJob(input: SeedanceGenerationInput, ownerId = "demo"): VideoJob {
   cleanupStale();
 
   const now = new Date().toISOString();
   const job: VideoJob = {
+    ownerId,
     jobId: `job-${randomUUID()}`,
     status: "queued",
     input,
@@ -82,6 +83,7 @@ export function createVideoJob(input: SeedanceGenerationInput): VideoJob {
 }
 
 export function createWorkflowJob(input: {
+  ownerId?: string;
   planId: string;
   mode: WorkflowJob["mode"];
   targetSceneId?: string;
@@ -92,6 +94,7 @@ export function createWorkflowJob(input: {
 
   const now = new Date().toISOString();
   const job = WorkflowJobSchema.parse({
+    ownerId: input.ownerId ?? "demo",
     jobId: `job-${randomUUID()}`,
     planId: input.planId,
     mode: input.mode,
@@ -118,12 +121,14 @@ export function createWorkflowJob(input: {
 }
 
 /** 根据 jobId 查询 job */
-export function getVideoJob(jobId: string): VideoJob | undefined {
-  return jobStore.get(jobId);
+export function getVideoJob(jobId: string, ownerId?: string): VideoJob | undefined {
+  const job = jobStore.get(jobId);
+  return ownerId === undefined || job?.ownerId === ownerId ? job : undefined;
 }
 
-export function getWorkflowJob(jobId: string): WorkflowJob | undefined {
-  return workflowJobStore.get(jobId);
+export function getWorkflowJob(jobId: string, ownerId?: string): WorkflowJob | undefined {
+  const job = workflowJobStore.get(jobId);
+  return ownerId === undefined || job?.ownerId === ownerId ? job : undefined;
 }
 
 /** 更新 job 状态 */
@@ -191,8 +196,8 @@ export function deleteVideoJob(jobId: string): boolean {
 }
 
 /** 列出所有 job（用于调试） */
-export function listVideoJobs(): VideoJob[] {
-  return Array.from(jobStore.values());
+export function listVideoJobs(ownerId?: string): VideoJob[] {
+  return Array.from(jobStore.values()).filter((job) => ownerId === undefined || job.ownerId === ownerId);
 }
 
 /** 将 Seedance 任务状态合并到 job */

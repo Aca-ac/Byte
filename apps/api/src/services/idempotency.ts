@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { contentHash } from "./contentHash";
+import { requestOwner } from "./ownership";
 
 interface CachedResponse { status: number; body: string; }
 interface Entry {
@@ -22,7 +23,7 @@ export function registerIdempotency(app: FastifyInstance): void {
     }
     const now = Date.now();
     for (const [key, entry] of entries) if (entry.expiresAt < now) entries.delete(key);
-    const key = `${request.headers["x-user-id"] ?? "demo"}:${request.url}:${token}`;
+    const key = `${requestOwner(request)}:${request.url}:${token}`;
     const hash = contentHash(request.body);
     const existing = entries.get(key);
     if (existing) {

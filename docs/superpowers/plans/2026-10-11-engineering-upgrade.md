@@ -27,7 +27,7 @@
 - [x] #5 Lifecycle: legacy background polling, atomic terminal transitions, replay plus live events and close cleanup; test no-client progress and races. 56 API tests and typecheck passed. Webhooks deferred until provider support is verified.
 - [x] #2 Context: bounded structured prompt context and prior-plan continuity. 7 API tests and API/web typechecks passed; protected constraints/IDs survive compaction and persisted answers reach the planner.
 - [x] #1 Agent: shared tool contracts, opt-in model/tool/observation loop and existing job submission. 16 API stage tests and API typecheck passed; final checks include route and ownership integration.
-- [ ] #8 Ownership: owner-aware jobs/projects/events/media and frontend identity; test cross-owner denial and anonymous compatibility.
+- [x] #8 Ownership: owner-filtered jobs/projects/events/downloads, durable media ownership and signed browser URLs, encoded frontend identity. API 67 stage tests, web 22 stage tests and typechecks passed.
 - [ ] #7/#10 Storage: interfaces, existing memory/JSON adapters and tested transition semantics; document production migration and refresh capability documentation.
 - [ ] Final lint, typecheck, test, test:contracts, build; scoped commits, push feature branch and open draft PR with schema/verification details.
 

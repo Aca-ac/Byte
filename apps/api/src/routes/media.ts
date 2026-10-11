@@ -3,6 +3,8 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { resolveUploadDir } from "../utils/storagePaths";
+import { canAccessMedia } from "../services/mediaAccess";
+import { requestOwner } from "../services/ownership";
 
 const UPLOAD_DIR = resolveUploadDir();
 
@@ -36,6 +38,7 @@ export async function mediaRoutes(app: FastifyInstance) {
     }
 
     const filepath = join(UPLOAD_DIR, filename);
+    if (!await canAccessMedia(filepath, requestOwner(request), (request.query as { access?: string }).access)) return reply.code(404).send({ error: "Media not found", code: "NOT_FOUND" });
 
     try {
       const fileStat = await stat(filepath);
@@ -51,7 +54,7 @@ export async function mediaRoutes(app: FastifyInstance) {
       const contentType = MIME_MAP[ext] ?? "application/octet-stream";
 
       reply.type(contentType);
-      reply.header("cache-control", "public, max-age=3600");
+      reply.header("cache-control", "private, no-store");
       return reply.send(createReadStream(filepath));
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {

@@ -45,6 +45,8 @@ import { resolveAbsoluteMediaUrl } from "../utils/mediaUrl";
 import { incrementMetric, measureOperation } from "../services/observability";
 import { CapacityError, createWorkflowQueue, renderQueue } from "../services/workQueue";
 import { beginSse } from "../services/sse";
+import { requestOwner } from "../services/ownership";
+import { registerMediaOwner, mediaCapability, canAccessMedia } from "../services/mediaAccess";
 
 // ── Video Generation Routes ──────────────────────────────────────
 // Seedance 视频生成 API 路由。
@@ -163,6 +165,7 @@ async function renderWithRemotion(
   }));
 
   remotionProgress.set(jobId, 100);
+  await registerMediaOwner(result.outputPath, getVideoJob(jobId)?.ownerId ?? "demo");
   return result.outputPath;
 }
 
@@ -212,6 +215,7 @@ function scenePlanDuration(plan: SceneGenerationPlan): number {
 // subtitle/packaging overlays.
 
 interface WorkflowExecContext {
+  ownerId: string;
   seedance: SeedanceProvider;
   downloadClip: (url: string, filepath: string) => Promise<void>;
   pollIntervalMs: number;
@@ -315,7 +319,7 @@ async function acquireSeedanceClip(
   const imageUrl = stringParam(plan.params, "imageUrl");
   const absoluteImage = imageUrl ? toAbsoluteMediaUrl(imageUrl) : undefined;
   const prompt = conciseSeedancePrompt(plan);
-  const key = `${ctx.seedance.cacheIdentity ?? ctx.seedance.name}:${dedupeKeyFor({ prompt, duration, ratio, imageUrl: absoluteImage })}`;
+  const key = `${ctx.ownerId}:${ctx.seedance.cacheIdentity ?? ctx.seedance.name}:${dedupeKeyFor({ prompt, duration, ratio, imageUrl: absoluteImage })}`;
 
   pruneClipCache();
   const cached = seedanceClipCache.get(key);
@@ -350,7 +354,8 @@ async function acquireSeedanceClip(
     const filename = `clip-${randomUUID()}.mp4`;
     const filepath = join(RENDER_DIR, filename);
     await ctx.downloadClip(toAbsoluteMediaUrl(status.resultUrl), filepath);
-    const url = `${internalMediaBase()}/api/renders/${filename}`;
+    await registerMediaOwner(filepath, ctx.ownerId);
+    const url = mediaCapability(`${internalMediaBase()}/api/renders/${filename}`, ctx.ownerId);
     seedanceClipCache.set(key, { url, createdAt: Date.now() });
     return { ok: true, url, taskId: created.taskId, deduped: false };
   } catch (error) {
@@ -484,7 +489,8 @@ async function processWorkflowJob(input: {
     })));
     remotionProgress.set(jobId, 100);
 
-    const persisted = await persistGeneratedVideo({ jobId, sourcePath: outputPath });
+    await registerMediaOwner(outputPath, ctx.ownerId);
+    const persisted = await persistGeneratedVideo({ jobId, sourcePath: outputPath, ownerId: ctx.ownerId });
     const artifacts: WorkflowArtifact[] = [
       { id: `${jobId}-preview`, type: "preview", url: persisted.url, label: "Preview MP4", mimeType: "video/mp4" },
       { id: `${jobId}-download`, type: "download", url: persisted.url, label: "Download MP4", mimeType: "video/mp4" },
@@ -598,6 +604,7 @@ function getSeedanceProvider(options: VideoRoutesOptions): SeedanceProvider {
 
 function buildExecContext(options: VideoRoutesOptions): WorkflowExecContext {
   return {
+    ownerId: "demo",
     seedance: getSeedanceProvider(options),
     downloadClip: options.downloadClip ?? defaultDownloadClip,
     pollIntervalMs: options.seedancePollIntervalMs ?? DEFAULT_SEEDANCE_POLL_INTERVAL_MS,
@@ -664,6 +671,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
 
     if (!workflowQueue.hasCapacity()) throw new CapacityError();
     const job = createWorkflowJob({
+      ownerId: requestOwner(request),
       planId: input.planId,
       mode: input.mode,
       targetSceneId: input.targetSceneId,
@@ -675,6 +683,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
     // take minutes, so we return the job immediately and let the front end poll
     // GET /api/video/workflows/:id (and SSE events) until terminal.
     const ctx = buildExecContext(options);
+    ctx.ownerId = requestOwner(request);
     void workflowQueue.run(async () => {
       updateWorkflowJob(job.jobId, { status: { status: "rendering", progress: 5, updatedAt: new Date().toISOString() } });
       appendWorkflowJobEvent(job.jobId, { status: "rendering", progress: 5, message: "工作流已开始" });
@@ -688,7 +697,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
 
   app.get("/api/video/workflows/:id", async (request, reply) => {
     const { id } = request.params as { id: string };
-    const job = getWorkflowJob(id);
+    const job = getWorkflowJob(id, requestOwner(request));
     if (!job) {
       return reply.status(404).send({
         error: `Workflow job ${id} not found`,
@@ -700,7 +709,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
 
   app.get("/api/video/workflows/:id/events", async (request, reply) => {
     const { id } = request.params as { id: string };
-    const job = getWorkflowJob(id);
+    const job = getWorkflowJob(id, requestOwner(request));
     if (!job) {
       return reply.status(404).send({
         error: `Workflow job ${id} not found`,
@@ -734,6 +743,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
     }
 
     const filepath = join(generatedVideoDir(), filename);
+    if (!await canAccessMedia(filepath, requestOwner(request), (request.query as { access?: string }).access)) return reply.code(404).send({ error: "Generated video not found", code: "NOT_FOUND" });
 
     try {
       const fileStat = await stat(filepath);
@@ -745,7 +755,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
       }
 
       reply.type("video/mp4");
-      reply.header("cache-control", "public, max-age=31536000, immutable");
+      reply.header("cache-control", "private, no-store");
       return reply.send(createReadStream(filepath));
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
@@ -777,7 +787,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
     const input = parsed.data;
 
     // 创建 job 记录
-    const job = createVideoJob(input);
+    const job = createVideoJob(input, requestOwner(request));
 
     // 尝试 Seedance
     const imageUrl = input.imageUrl
@@ -851,7 +861,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
 
   app.get("/api/video/jobs", async (request) => {
     const { status } = request.query as { status?: string };
-    const allJobs = listVideoJobs();
+    const allJobs = listVideoJobs(requestOwner(request));
 
     let filtered = allJobs;
     if (status) {
@@ -880,7 +890,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
 
   app.get("/api/video/jobs/:id", async (request, reply) => {
     const { id } = request.params as { id: string };
-    const job = getVideoJob(id);
+    const job = getVideoJob(id, requestOwner(request));
 
     if (!job) {
       return reply.status(404).send({
@@ -950,6 +960,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
     }
 
     const filepath = join(RENDER_DIR, filename);
+    if (!await canAccessMedia(filepath, requestOwner(request), (request.query as { access?: string }).access)) return reply.code(404).send({ error: "Render not found", code: "NOT_FOUND" });
 
     try {
       const fileStat = await stat(filepath);
@@ -992,7 +1003,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
     }
 
     const input = parsed.data;
-    const job = createVideoJob(input);
+    const job = createVideoJob(input, requestOwner(request));
 
     try {
       updateVideoJob(job.jobId, { status: "running", fallbackUsed: true });
@@ -1035,7 +1046,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
 
   app.get("/api/video/jobs/:id/download", async (request, reply) => {
     const { id } = request.params as { id: string };
-    let job = getVideoJob(id);
+    let job = getVideoJob(id, requestOwner(request));
 
     if (!job) {
       return reply.status(404).send({

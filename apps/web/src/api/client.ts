@@ -78,7 +78,7 @@ export interface StreamHandlers {
 export async function uploadFile(file: File): Promise<UploadAssetResponse> {
   const form = new FormData();
   form.append("file", file);
-  const response = await fetch("/api/upload", { method: "POST", body: form });
+  const response = await apiFetch("/api/upload", { method: "POST", body: form });
   if (!response.ok) {
     let body: { error?: string; details?: string } | undefined;
     try {
@@ -96,7 +96,7 @@ export async function uploadFiles(files: File[]): Promise<UploadBatchResponse> {
   for (const file of files) {
     form.append("files", file);
   }
-  const response = await fetch("/api/upload/batch", {
+  const response = await apiFetch("/api/upload/batch", {
     method: "POST",
     body: form,
   });
@@ -120,7 +120,7 @@ export async function analyzeMaterials(
   assets: MaterialAsset[],
   structure?: ViralStructure,
 ): Promise<MaterialAsset[]> {
-  const response = await fetch("/api/materials/analyze", {
+  const response = await apiFetch("/api/materials/analyze", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ assets, structure }),
@@ -138,7 +138,7 @@ export async function analyzeSample(input: {
   uploadedFileName?: string;
   durationSeconds?: number;
 }): Promise<ViralStructure> {
-  const response = await fetch("/api/analyze-sample", {
+  const response = await apiFetch("/api/analyze-sample", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -166,7 +166,7 @@ export async function generateTimeline(input: {
   materials: MaterialAsset[];
   options: GenerationOptions;
 }): Promise<GenerateResponse> {
-  const response = await fetch("/api/generate", {
+  const response = await apiFetch("/api/generate", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -202,7 +202,7 @@ export interface AdjustResponse {
 }
 
 export async function adjustTimeline(input: AdjustInput): Promise<AdjustResponse> {
-  const response = await fetch("/api/generate/adjust", {
+  const response = await apiFetch("/api/generate/adjust", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -219,7 +219,7 @@ export async function fetchCreativeQuestions(input: {
   brief: Partial<ContentBrief>;
   materials: MaterialAsset[];
 }): Promise<CreativeQuestionSet> {
-  const response = await fetch("/api/creative/questions", {
+  const response = await apiFetch("/api/creative/questions", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -232,7 +232,7 @@ export async function completeBrief(input: {
   brief: Partial<ContentBrief>;
   materials: MaterialAsset[];
 }): Promise<{ brief: ContentBrief; assumptions: string[] }> {
-  const response = await fetch("/api/creative/brief-completion", {
+  const response = await apiFetch("/api/creative/brief-completion", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -252,7 +252,7 @@ export async function runCreativePipeline(input: {
   run: CreativeRun;
 }> {
   if (onEvent) return streamCreativePipeline(input, onEvent);
-  const response = await fetch("/api/creative/pipeline", {
+  const response = await apiFetch("/api/creative/pipeline", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -267,7 +267,7 @@ export async function runCreativePipeline(input: {
 
 async function streamCreativePipeline(input: { structure: ViralStructure; brief: ContentBrief; materials: MaterialAsset[]; memory?: import("@bod/shared").PlanningMemory }, onEvent: (event: import("@bod/shared").CreativeStreamEvent) => void): Promise<import("@bod/shared").CreativePipelineResult> {
   const controller = new AbortController();
-  const response = await fetch("/api/creative/pipeline/stream", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input), signal: controller.signal });
+  const response = await apiFetch("/api/creative/pipeline/stream", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input), signal: controller.signal });
   if (!response.ok || !response.body) throw new Error(`Creative stream failed: ${response.status}`);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -306,7 +306,7 @@ export async function createStoryboardDraft(input: {
   brief: ContentBrief;
   materials: MaterialAsset[];
 }): Promise<StoryboardDraft> {
-  const response = await fetch("/api/creative/storyboard", {
+  const response = await apiFetch("/api/creative/storyboard", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -320,7 +320,7 @@ export async function createMaterialDiagnosis(input: {
   structure?: ViralStructure;
   brief?: ContentBrief;
 }): Promise<MaterialDiagnosis> {
-  const response = await fetch("/api/creative/diagnosis", {
+  const response = await apiFetch("/api/creative/diagnosis", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -335,7 +335,7 @@ export async function createExecutablePlan(input: {
   brief?: ContentBrief;
   materials?: MaterialAsset[];
 }): Promise<ExecutablePlan> {
-  const response = await fetch("/api/creative/executable-plan", {
+  const response = await apiFetch("/api/creative/executable-plan", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -348,7 +348,7 @@ export async function regenerateCreativeScene(input: {
   plan: ExecutablePlan;
   patch?: { subtitleDraft?: string; visualDirection?: string };
 }): Promise<ExecutablePlan> {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/creative/scenes/${encodeURIComponent(input.sceneId)}/regenerate`,
     {
       method: "POST",
@@ -368,7 +368,7 @@ export async function generateTimelineStream(
   },
   handlers: StreamHandlers,
 ): Promise<void> {
-  const response = await fetch("/api/generate/stream", {
+  const response = await apiFetch("/api/generate/stream", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -440,7 +440,7 @@ export async function generateTimelineStream(
 export async function createVideoJob(
   input: VideoGenerateRequest,
 ): Promise<VideoGenerateResponse> {
-  const response = await fetch("/api/video/generate", {
+  const response = await apiFetch("/api/video/generate", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -451,7 +451,7 @@ export async function createVideoJob(
 export async function fetchVideoJob(
   jobId: string,
 ): Promise<VideoJobStatusResponse> {
-  const response = await fetch(`/api/video/jobs/${encodeURIComponent(jobId)}`);
+  const response = await apiFetch(`/api/video/jobs/${encodeURIComponent(jobId)}`);
   return parseProjectResponse<VideoJobStatusResponse>(response);
 }
 
@@ -471,7 +471,7 @@ export async function createWorkflowJob(
   input: WorkflowGenerateRequest,
   idempotencyKey: string = crypto.randomUUID(),
 ): Promise<WorkflowJob> {
-  const response = await fetch("/api/video/workflows", {
+  const response = await apiFetch("/api/video/workflows", {
     method: "POST",
     headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
     body: JSON.stringify(input),
@@ -480,7 +480,7 @@ export async function createWorkflowJob(
 }
 
 export async function fetchWorkflowJob(jobId: string): Promise<WorkflowJob> {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/video/workflows/${encodeURIComponent(jobId)}`,
   );
   return parseProjectResponse<WorkflowJob>(response);
@@ -518,7 +518,7 @@ async function parseProjectResponse<T>(response: Response): Promise<T> {
 export async function fetchUserProjects(
   username: string,
 ): Promise<UserProjectsResponse> {
-  const response = await fetch(userProjectsBase(username));
+  const response = await apiFetch(userProjectsBase(username));
   return parseProjectResponse<UserProjectsResponse>(response);
 }
 
@@ -527,7 +527,7 @@ export async function saveUserProject(
   project: ProjectRecord,
   options: { create?: boolean } = {},
 ): Promise<UserProjectResponse> {
-  const response = await fetch(
+  const response = await apiFetch(
     options.create
       ? userProjectsBase(username)
       : `${userProjectsBase(username)}/${encodeURIComponent(project.id)}`,
@@ -544,7 +544,7 @@ export async function deleteUserProject(
   username: string,
   projectId: string,
 ): Promise<{ username: string; projectId: string; deleted: boolean }> {
-  const response = await fetch(
+  const response = await apiFetch(
     `${userProjectsBase(username)}/${encodeURIComponent(projectId)}`,
     { method: "DELETE" },
   );
@@ -620,7 +620,7 @@ function adminHeaders(token: string): HeadersInit {
 }
 
 export async function fetchAdminConfig(token: string): Promise<AdminAiConfig> {
-  const response = await fetch("/api/admin/config", {
+  const response = await apiFetch("/api/admin/config", {
     headers: adminHeaders(token),
   });
   if (!response.ok) {
@@ -638,7 +638,7 @@ export async function updateMiMoConfig(
   if (!body.apiKey || (typeof body.apiKey === "string" && body.apiKey.includes("****"))) {
     delete body.apiKey;
   }
-  const response = await fetch("/api/admin/config/mimo", {
+  const response = await apiFetch("/api/admin/config/mimo", {
     method: "PUT",
     headers: adminHeaders(token),
     body: JSON.stringify(body),
@@ -658,7 +658,7 @@ export async function updateDeepSeekConfig(
   if (!body.apiKey || (typeof body.apiKey === "string" && body.apiKey.includes("****"))) {
     delete body.apiKey;
   }
-  const response = await fetch("/api/admin/config/deepseek", {
+  const response = await apiFetch("/api/admin/config/deepseek", {
     method: "PUT",
     headers: adminHeaders(token),
     body: JSON.stringify(body),
@@ -674,7 +674,7 @@ export async function updatePublicBaseUrl(
   token: string,
   publicBaseUrl: string,
 ): Promise<{ publicBaseUrl: string }> {
-  const response = await fetch("/api/admin/config/public-base-url", {
+  const response = await apiFetch("/api/admin/config/public-base-url", {
     method: "PUT",
     headers: adminHeaders(token),
     body: JSON.stringify({ publicBaseUrl }),
@@ -694,7 +694,7 @@ export async function updateSeedanceConfig(
   if (!body.apiKey || (typeof body.apiKey === "string" && body.apiKey.includes("****"))) {
     delete body.apiKey;
   }
-  const response = await fetch("/api/admin/config/seedance", {
+  const response = await apiFetch("/api/admin/config/seedance", {
     method: "PUT",
     headers: adminHeaders(token),
     body: JSON.stringify(body),
@@ -710,7 +710,7 @@ export async function testConnection(
   token: string,
   provider: "mimo" | "deepseek" | "seedance",
 ): Promise<TestConnectionResponse> {
-  const response = await fetch("/api/admin/config/test-connection", {
+  const response = await apiFetch("/api/admin/config/test-connection", {
     method: "POST",
     headers: adminHeaders(token),
     body: JSON.stringify({ provider }),
@@ -723,7 +723,7 @@ export async function testConnection(
 }
 
 export async function fetchAdminPrompts(token: string): Promise<AdminPromptListResponse> {
-  const response = await fetch("/api/admin/prompts", {
+  const response = await apiFetch("/api/admin/prompts", {
     headers: adminHeaders(token),
   });
   return parseProjectResponse<AdminPromptListResponse>(response);
@@ -733,7 +733,7 @@ export async function fetchAdminPrompt(
   token: string,
   id: string,
 ): Promise<AdminPromptResponse> {
-  const response = await fetch(`/api/admin/prompts/${encodeURIComponent(id)}`, {
+  const response = await apiFetch(`/api/admin/prompts/${encodeURIComponent(id)}`, {
     headers: adminHeaders(token),
   });
   return parseProjectResponse<AdminPromptResponse>(response);
@@ -744,7 +744,7 @@ export async function createAdminPromptVersion(
   id: string,
   input: CreatePromptVersionInput,
 ): Promise<AdminPromptResponse> {
-  const response = await fetch(`/api/admin/prompts/${encodeURIComponent(id)}/versions`, {
+  const response = await apiFetch(`/api/admin/prompts/${encodeURIComponent(id)}/versions`, {
     method: "POST",
     headers: adminHeaders(token),
     body: JSON.stringify(input),
@@ -757,7 +757,7 @@ export async function activateAdminPromptVersion(
   id: string,
   version: string,
 ): Promise<AdminPromptResponse> {
-  const response = await fetch(`/api/admin/prompts/${encodeURIComponent(id)}/active-version`, {
+  const response = await apiFetch(`/api/admin/prompts/${encodeURIComponent(id)}/active-version`, {
     method: "PUT",
     headers: adminHeaders(token),
     body: JSON.stringify({ version }),
@@ -769,9 +769,18 @@ export async function rollbackAdminPrompt(
   token: string,
   id: string,
 ): Promise<AdminPromptResponse> {
-  const response = await fetch(`/api/admin/prompts/${encodeURIComponent(id)}/rollback`, {
+  const response = await apiFetch(`/api/admin/prompts/${encodeURIComponent(id)}/rollback`, {
     method: "POST",
     headers: adminHeaders(token),
   });
   return parseProjectResponse<AdminPromptResponse>(response);
 }
+async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
+  let username: string | null = null;
+  try { username = localStorage.getItem("bod-username")?.trim() ?? null; } catch { username = null; }
+  if (!username) return init === undefined ? fetch(input) : fetch(input, init);
+  const headers = new Headers(init?.headers);
+  headers.set("x-user-id", encodeURIComponent(username));
+  return fetch(input, { ...init, headers: Object.fromEntries(headers.entries()) });
+}
+

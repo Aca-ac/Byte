@@ -103,6 +103,7 @@ function renderGeneratePage() {
 
 function workflowJob(overrides: Partial<WorkflowJob> = {}): WorkflowJob {
   return {
+    ownerId: "demo",
     jobId: "job-workflow-1",
     planId: "timeline-1",
     mode: "full-video",

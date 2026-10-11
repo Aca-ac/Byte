@@ -760,6 +760,7 @@ export const WorkflowArtifactSchema = z.object({
 
 export const WorkflowJobSchema = z
   .object({
+    ownerId: z.string().min(1).default("demo"),
     jobId: z.string().min(1),
     planId: z.string().min(1),
     mode: z.enum(["full-video", "scene-regeneration"]),
@@ -803,6 +804,7 @@ export const VideoJobStatusEnum = z.enum([
 
 /** 视频生成 job */
 export const VideoJobSchema = z.object({
+  ownerId: z.string().min(1).default("demo"),
   jobId: z.string().min(1),
   status: VideoJobStatusEnum,
   input: SeedanceGenerationInputSchema,

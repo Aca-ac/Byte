@@ -706,7 +706,7 @@ describe("HTTP API", () => {
     });
     expect(mediaRes.statusCode).toBe(200);
     expect(mediaRes.headers["content-type"]).toContain("image/jpeg");
-    expect(mediaRes.headers["cache-control"]).toContain("max-age");
+    expect(mediaRes.headers["cache-control"]).toBe("private, no-store");
     expect(mediaRes.body).toBe("fake-image-bytes");
   });
 

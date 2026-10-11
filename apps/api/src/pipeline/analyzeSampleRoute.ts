@@ -24,11 +24,13 @@ import type {
 } from "../providers/types";
 import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
 import { buildPublicMediaUrl } from "../utils/mediaUrl";
+import { mediaCapability } from "../services/mediaAccess";
 import { resolveUploadDir } from "../utils/storagePaths";
 
 const UPLOAD_DIR = resolveUploadDir();
 
 export interface AnalyzeSampleRouteInput {
+  ownerId?: string;
   sampleName: string;
   templateId: string;
   durationSeconds?: number;
@@ -217,7 +219,7 @@ export async function runAnalyzeSampleRoute(
 
   const mimo = getMiMoProviderIfConfigured();
   if (mimo && input.uploadedFileName) {
-    const videoUrl = buildPublicMediaUrl(input.uploadedFileName);
+    const videoUrl = mediaCapability(buildPublicMediaUrl(input.uploadedFileName), input.ownerId ?? "demo");
     const publicVideoUrl = videoUrl.startsWith("http") ? videoUrl : undefined;
     const videoFilePath = join(UPLOAD_DIR, input.uploadedFileName);
 

@@ -149,6 +149,7 @@ const creativeRun: CreativeRun = {
 };
 
 const workflowJob: WorkflowJob = {
+  ownerId: "demo",
   jobId: "job-workflow-1",
   planId: "timeline-1",
   mode: "full-video",

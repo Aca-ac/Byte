@@ -42,6 +42,7 @@ describe("Project JSON API", () => {
     const createRes = await app.inject({
       method: "POST",
       url: "/api/users/Vincent/projects",
+      headers: { "x-user-id": "Vincent" },
       payload: { project },
     });
 
@@ -51,6 +52,7 @@ describe("Project JSON API", () => {
     const vincentRes = await app.inject({
       method: "GET",
       url: "/api/users/Vincent/projects",
+      headers: { "x-user-id": "Vincent" },
     });
     expect(vincentRes.statusCode).toBe(200);
     expect(vincentRes.json().projects).toHaveLength(1);
@@ -58,6 +60,7 @@ describe("Project JSON API", () => {
     const otherRes = await app.inject({
       method: "GET",
       url: "/api/users/Alice/projects",
+      headers: { "x-user-id": "Alice" },
     });
     expect(otherRes.statusCode).toBe(200);
     expect(otherRes.json().projects).toEqual([]);
@@ -83,12 +86,14 @@ describe("Project JSON API", () => {
     await app.inject({
       method: "POST",
       url: "/api/users/Vincent/projects",
+      headers: { "x-user-id": "Vincent" },
       payload: { project: baseProject },
     });
 
     const updateRes = await app.inject({
       method: "PUT",
       url: "/api/users/Vincent/projects/project-beta",
+      headers: { "x-user-id": "Vincent" },
       payload: {
         project: {
           ...baseProject,
@@ -105,6 +110,7 @@ describe("Project JSON API", () => {
     const missingRes = await app.inject({
       method: "GET",
       url: "/api/users/Alice/projects/project-beta",
+      headers: { "x-user-id": "Alice" },
     });
     expect(missingRes.statusCode).toBe(404);
   });
@@ -141,6 +147,7 @@ describe("Project JSON API", () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/users/LegacyUser/projects",
+      headers: { "x-user-id": "LegacyUser" },
     });
 
     expect(res.statusCode).toBe(200);
@@ -202,6 +209,7 @@ describe("Project JSON API", () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/users/CorruptStoreUser/projects",
+      headers: { "x-user-id": "CorruptStoreUser" },
     });
 
     expect(res.statusCode).toBe(200);
@@ -233,6 +241,7 @@ describe("Project JSON API", () => {
         app.inject({
           method: "POST",
           url: `/api/users/${username}/projects`,
+          headers: { "x-user-id": username },
           payload: { project },
         }),
       ),
@@ -243,6 +252,7 @@ describe("Project JSON API", () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/users/${username}/projects`,
+      headers: { "x-user-id": username },
     });
 
     expect(res.statusCode).toBe(200);
@@ -255,12 +265,14 @@ describe("Project JSON API", () => {
     const unsafeRes = await app.inject({
       method: "GET",
       url: "/api/users/../projects",
+      headers: { "x-user-id": ".." },
     });
     expect([400, 404]).toContain(unsafeRes.statusCode);
 
     const mismatchRes = await app.inject({
       method: "PUT",
       url: "/api/users/Vincent/projects/path-id",
+      headers: { "x-user-id": "Vincent" },
       payload: {
         project: {
           id: "body-id",

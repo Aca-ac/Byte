@@ -7,6 +7,8 @@ import type { Readable } from "node:stream";
 import type { FastifyInstance } from "fastify";
 import { buildPublicMediaUrl } from "../utils/mediaUrl";
 import { resolveUploadDir } from "../utils/storagePaths";
+import { registerMediaOwner, mediaCapability } from "../services/mediaAccess";
+import { requestOwner } from "../services/ownership";
 
 const UPLOAD_DIR = resolveUploadDir();
 
@@ -90,6 +92,7 @@ export async function uploadRoutes(app: FastifyInstance) {
       });
     }
 
+    await registerMediaOwner(filepath, requestOwner(request));
     return {
       id: `asset-${randomUUID()}`,
       type: assetTypeFromMime(file.mimetype),
@@ -102,7 +105,7 @@ export async function uploadRoutes(app: FastifyInstance) {
       storedAs: storedName,
       sizeBytes: fileStat.size,
       mimeType: file.mimetype,
-      publicUrl: buildPublicMediaUrl(storedName),
+      publicUrl: mediaCapability(buildPublicMediaUrl(storedName), requestOwner(request)),
       analysisStatus: "pending",
     };
   });
@@ -138,6 +141,7 @@ export async function uploadRoutes(app: FastifyInstance) {
         continue;
       }
 
+      await registerMediaOwner(filepath, requestOwner(request));
       results.push({
         id: `asset-${randomUUID()}`,
         type: assetTypeFromMime(part.mimetype),
@@ -150,7 +154,7 @@ export async function uploadRoutes(app: FastifyInstance) {
         storedAs: storedName,
         sizeBytes: fileStat.size,
         mimeType: part.mimetype,
-        publicUrl: buildPublicMediaUrl(storedName),
+        publicUrl: mediaCapability(buildPublicMediaUrl(storedName), requestOwner(request)),
         analysisStatus: "pending",
       });
     }

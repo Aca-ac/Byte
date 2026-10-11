@@ -1,5 +1,6 @@
 import { copyFile, mkdir } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
+import { registerMediaOwner, mediaCapability } from "./mediaAccess";
 
 const GENERATED_VIDEO_FILENAME_RE =
   /^job-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mp4$/i;
@@ -25,6 +26,7 @@ export function generatedVideoUrl(filename: string): string {
 export async function persistGeneratedVideo(input: {
   jobId: string;
   sourcePath: string;
+  ownerId?: string;
 }): Promise<{ filename: string; filepath: string; url: string }> {
   const filename = `${input.jobId}.mp4`;
   if (!isGeneratedVideoFilename(filename)) {
@@ -35,9 +37,10 @@ export async function persistGeneratedVideo(input: {
   await mkdir(dir, { recursive: true });
   const filepath = join(dir, filename);
   await copyFile(input.sourcePath, filepath);
+  await registerMediaOwner(filepath, input.ownerId ?? "demo");
   return {
     filename,
     filepath,
-    url: generatedVideoUrl(filename),
+    url: mediaCapability(generatedVideoUrl(filename), input.ownerId ?? "demo"),
   };
 }

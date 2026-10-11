@@ -28,6 +28,7 @@ import { getProviderConfigStatus } from "./config/runtimeConfigStore";
 import { adminConfigRoutes } from "./routes/adminConfig";
 import { creativeRoutes } from "./routes/creative";
 import { agentRoutes } from "./routes/agent";
+import { registerOwnership, requestOwner } from "./services/ownership";
 import { materialRoutes } from "./routes/materials";
 import { mediaRoutes } from "./routes/media";
 import { projectRoutes } from "./routes/projects";
@@ -110,6 +111,7 @@ export function createApp(options: CreateAppOptions = {}) {
   });
   app.addHook("onRequest", async (request, reply) => { reply.header("x-request-id", request.id); });
   app.get("/metrics", async (_request, reply) => reply.type("text/plain; version=0.0.4; charset=utf-8").send(metricsText()));
+  registerOwnership(app);
   registerIdempotency(app);
   const useInjectedProviders =
     options.aiProvider !== undefined || options.seedanceProvider !== undefined;
@@ -205,6 +207,7 @@ export function createApp(options: CreateAppOptions = {}) {
         };
 
       return runAnalyzeSampleRoute({
+        ownerId: requestOwner(request),
         sampleName,
         templateId,
         durationSeconds,

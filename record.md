@@ -500,3 +500,10 @@
 - Tools provide uploaded-video metadata, curated case ranking and existing Seedance job submission. Generation requires an explicit request flag; upload filenames and tool arguments are constrained.
 - Verification: 16 API stage tests and API typecheck passed. This is a single model tool loop, not multi-agent orchestration or vector RAG.
 
+## Stage 8: demo owner partition and media access
+
+- Added normalized owner identity to jobs; routes filter job lists, events and downloads. Named project routes require matching request identity; anonymous jobs remain in the demo partition.
+- Persisted media ownership alongside UUID files; browser/provider access uses signed URLs. New model/analysis requests validate local material ownership. Clip deduplication is owner-scoped and private media responses disable shared caching.
+- Frontend requests carry URI-encoded usernames, supporting Chinese usernames without invalid HTTP header bytes.
+- Verification: 67 selected API tests, 22 web tests and API/web typechecks passed. Caller-supplied identity is demo partitioning, not authentication; production requires JWT/session validation.
+
