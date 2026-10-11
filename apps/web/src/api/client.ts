@@ -244,6 +244,7 @@ export async function runCreativePipeline(input: {
   structure: ViralStructure;
   brief: ContentBrief;
   materials: MaterialAsset[];
+  memory?: import("@bod/shared").PlanningMemory;
 }, onEvent?: (event: import("@bod/shared").CreativeStreamEvent) => void): Promise<{
   storyboard: StoryboardDraft;
   diagnosis: MaterialDiagnosis;
@@ -264,7 +265,7 @@ export async function runCreativePipeline(input: {
   }>(response);
 }
 
-async function streamCreativePipeline(input: { structure: ViralStructure; brief: ContentBrief; materials: MaterialAsset[] }, onEvent: (event: import("@bod/shared").CreativeStreamEvent) => void): Promise<import("@bod/shared").CreativePipelineResult> {
+async function streamCreativePipeline(input: { structure: ViralStructure; brief: ContentBrief; materials: MaterialAsset[]; memory?: import("@bod/shared").PlanningMemory }, onEvent: (event: import("@bod/shared").CreativeStreamEvent) => void): Promise<import("@bod/shared").CreativePipelineResult> {
   const controller = new AbortController();
   const response = await fetch("/api/creative/pipeline/stream", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input), signal: controller.signal });
   if (!response.ok || !response.body) throw new Error(`Creative stream failed: ${response.status}`);

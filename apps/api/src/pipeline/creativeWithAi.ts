@@ -277,6 +277,7 @@ async function planWithDeepSeek(input: {
   structure: ViralStructure;
   brief: ContentBrief;
   materials: MaterialAsset[];
+  memory?: import("@bod/shared").PlanningMemory;
 }, onEvent?: (event: CreativeStreamEvent) => Promise<void>) {
   const deepseek = resolveDeepSeekProvider();
   const cases = await loadKnowledgeCases();
@@ -307,6 +308,7 @@ async function planWithDeepSeek(input: {
     materialUnderstanding,
     options: GenerationOptionsSchema.parse({}),
     knowledgeMatches: matches,
+    memory: input.memory,
   };
   const transfer = await measureOperation("transfer-planning", async () => {
     if (!onEvent || !deepseek.planTransferStream) return deepseek.planTransfer(planningInput);
@@ -784,6 +786,7 @@ export async function buildCreativePipelineWithOptionalAi(input: {
   structure: ViralStructure;
   brief: ContentBrief;
   materials: MaterialAsset[];
+  memory?: import("@bod/shared").PlanningMemory;
 }, onEvent?: (event: CreativeStreamEvent) => Promise<void>): Promise<{
   storyboard: StoryboardDraft;
   diagnosis: MaterialDiagnosis;

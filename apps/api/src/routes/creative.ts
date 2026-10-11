@@ -13,6 +13,7 @@ import {
   type MaterialAsset,
   type ViralStructure,
   CreativeStreamEventSchema,
+  PlanningMemorySchema,
 } from "@bod/shared";
 import { getDeepSeekConfig, isDeepSeekConfigured } from "../config/runtimeConfigStore";
 import {
@@ -216,8 +217,8 @@ async function completeBriefWithOptionalAi(input: {
 
 export async function creativeRoutes(app: FastifyInstance) {
   app.post("/api/creative/pipeline/stream", { schema: { body: genericBodySchema } }, async (request, reply) => {
-    const body = request.body as { structure: unknown; brief: unknown; materials?: unknown[] };
-    const input = { structure: ViralStructureSchema.parse(body.structure), brief: ContentBriefSchema.parse(body.brief), materials: readMaterials(body.materials) };
+    const body = request.body as { structure: unknown; brief: unknown; materials?: unknown[]; memory?: unknown };
+    const input = { structure: ViralStructureSchema.parse(body.structure), brief: ContentBriefSchema.parse(body.brief), materials: readMaterials(body.materials), memory: PlanningMemorySchema.optional().parse(body.memory) };
     const stream = beginSse(reply);
     const send = async (event: unknown) => stream.send(CreativeStreamEventSchema.parse(event));
     try {
@@ -313,11 +314,13 @@ export async function creativeRoutes(app: FastifyInstance) {
           structure: unknown;
           brief: unknown;
           materials?: unknown[];
+          memory?: unknown;
         };
         return await buildCreativePipelineWithOptionalAi({
           structure: ViralStructureSchema.parse(body.structure),
           brief: ContentBriefSchema.parse(body.brief),
           materials: readMaterials(body.materials),
+          memory: PlanningMemorySchema.optional().parse(body.memory),
         });
       } catch (error) {
         if (error instanceof ZodError) return reply.status(400).send(formatZodError(error));

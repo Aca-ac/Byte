@@ -488,3 +488,9 @@
 - Workflow events now replay retained events and subscribe to live updates; subscriber count and retained history are bounded.
 - Verification: 56 API lifecycle/workflow/video tests and API typecheck passed. Provider webhook support is not assumed.
 
+## Stage 6: bounded context and continuity
+
+- Added deterministic distributed text sampling within a serialized character budget; identifiers, constraints and confirmed answer values are protected. Impossible budgets fail explicitly.
+- Shared planning memory reuses persisted executable plans and creative answers; both JSON and SSE requests carry it to model prompts. Failed streams clear provisional timelines.
+- Verification: 7 API context/pipeline tests and API/web typechecks passed. Character budgets are conservative input controls, not exact tokenizer estimates or semantic LLM summaries.
+

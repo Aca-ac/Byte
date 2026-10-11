@@ -82,10 +82,12 @@ describe("creativeWithAi pipeline context", () => {
       structure: demo.structure,
       brief: demo.brief,
       materials: demo.materials,
+      memory: { answers: [{ questionId: "q-cta", value: "保留到店领取" }] },
     });
 
     expect(understandMaterials).toHaveBeenCalledTimes(1);
     expect(planTransfer).toHaveBeenCalledTimes(1);
+    expect(planTransfer.mock.calls[0][0].memory?.answers[0].value).toBe("保留到店领取");
     expect(planTransfer.mock.calls[0][0].materialUnderstanding).toBe(
       await understandMaterials.mock.results[0].value,
     );

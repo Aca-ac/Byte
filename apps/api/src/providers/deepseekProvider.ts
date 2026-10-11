@@ -25,6 +25,7 @@ import type {
   TransferPlanningOutput,
 } from "./types";
 import { parsePlanStream } from "./planStreaming";
+import { compactContext } from "./promptContext";
 
 // ── Scene-route ("workflow director") prompt ────────────────────────
 // Kept inline rather than in @bod/shared because it is an API-side
@@ -82,7 +83,7 @@ export function createDeepSeekProvider(): DeepSeekProvider {
     name: "deepseek",
     async *planTransferStream(input) {
       const config = buildConfig();
-      const prompt = buildTransferPlanningPrompt(input);
+      const prompt = buildTransferPlanningPrompt(compactContext(input));
       const ndjson = "输出 NDJSON，每行一个严格 JSON 事件，不用 Markdown。事件：{type:'gapReport',payload:GapReport}、每个 {type:'scene',payload:TimelineScene}、最后 {type:'timeline',payload:GeneratedTimeline}。将单引号写成 JSON 双引号。最后 timeline.scenes 必须完全等于已输出 scenes。scene 从 0 秒连续排列，totalDurationSeconds 为时长之和。不输出 done。";
       const materials = input.materialUnderstanding.analyzedMaterials.map((material) => ({ id: material.assetId })) as import("@bod/shared").MaterialAsset[];
       yield* parsePlanStream(requestTextStream(config, getDeepSeekConfig().model, ndjson, `${prompt}\n\n${ndjson}`), input.structure, materials);
@@ -99,13 +100,14 @@ export function createDeepSeekProvider(): DeepSeekProvider {
         );
       }
 
-      const fallbackPrompt = buildMaterialUnderstandingPrompt(input);
+      const promptInput = compactContext(input);
+      const fallbackPrompt = buildMaterialUnderstandingPrompt(promptInput);
       const runtimePrompt = await resolveRuntimePrompt({
         provider: "deepseek",
         step: "understandMaterials",
         fallbackSystemPrompt: getSystemPrompt("deepseek", "understandMaterials"),
         fallbackUserPrompt: fallbackPrompt,
-        input,
+        input: promptInput,
       });
       const result = await requestJson(
         config,
@@ -130,13 +132,14 @@ export function createDeepSeekProvider(): DeepSeekProvider {
         );
       }
 
-      const fallbackPrompt = buildTransferPlanningPrompt(input);
+      const promptInput = compactContext(input);
+      const fallbackPrompt = buildTransferPlanningPrompt(promptInput);
       const runtimePrompt = await resolveRuntimePrompt({
         provider: "deepseek",
         step: "planTransfer",
         fallbackSystemPrompt: getSystemPrompt("deepseek", "planTransfer"),
         fallbackUserPrompt: fallbackPrompt,
-        input,
+        input: promptInput,
       });
       const result = await requestJson(
         config,

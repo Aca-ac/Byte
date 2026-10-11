@@ -554,6 +554,8 @@ export function buildTransferPlanningPrompt(
     "",
     "Generation options:",
     JSON.stringify(input.options ?? {}, null, 2),
+    "Prior plan and confirmed creative answers (preserve user constraints and incorporate corrections):",
+    JSON.stringify(input.memory ?? {}, null, 2),
     "",
     "【输出约束】",
     CHINESE_OUTPUT_RULE,

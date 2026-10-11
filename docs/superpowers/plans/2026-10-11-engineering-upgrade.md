@@ -25,7 +25,7 @@
 - [x] #6 Capacity: add bounded IO/render pools, admission and bundle single-flight; test overload, concurrency and cleanup. API 20 and renderer 4 stage tests passed; API typecheck passed.
 - [x] #3 Streaming: shared event schemas first; incremental provider and canonical creative SSE; wire web provisional scenes/final artifacts; test chunks, invalid output and real early emission. API stage suites passed; 66 web tests passed. Final broader verification covers remaining transport integration.
 - [x] #5 Lifecycle: legacy background polling, atomic terminal transitions, replay plus live events and close cleanup; test no-client progress and races. 56 API tests and typecheck passed. Webhooks deferred until provider support is verified.
-- [ ] #2 Context: bounded structured prompt context and prior-plan continuity; test constraints/IDs survive large inputs and prior edits reach models.
+- [x] #2 Context: bounded structured prompt context and prior-plan continuity. 7 API tests and API/web typechecks passed; protected constraints/IDs survive compaction and persisted answers reach the planner.
 - [ ] #1 Agent: shared tool contracts and opt-in bounded loop, readonly tools plus job submission; test tool validation, observations and budgets.
 - [ ] #8 Ownership: owner-aware jobs/projects/events/media and frontend identity; test cross-owner denial and anonymous compatibility.
 - [ ] #7/#10 Storage: interfaces, existing memory/JSON adapters and tested transition semantics; document production migration and refresh capability documentation.

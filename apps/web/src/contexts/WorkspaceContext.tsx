@@ -300,6 +300,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         structure: generateInput.structure,
         brief: generateInput.brief,
         materials: generateInput.materials,
+        memory: { priorPlan: executablePlan, answers: activeProject?.creativeAnswers ?? [] },
       }, (event) => {
         if (event.type !== "scene") return;
         provisionalScenes.push(event.payload);
@@ -321,6 +322,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         usedDemoFallback: false,
       };
     } catch (error) {
+      setGeneratedTimeline(null);
       setStoryboardDraft(null);
       setMaterialDiagnosis(null);
       setExecutablePlan(null);

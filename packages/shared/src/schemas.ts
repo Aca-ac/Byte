@@ -1081,10 +1081,17 @@ export const MaterialUnderstandingOutputSchema = z.object({
 export const MaterialUnderstandingResultSchema = MaterialUnderstandingOutputSchema;
 
 /** DeepSeek 迁移规划的输入：结构 + 简报 + 素材理解结果 + 生成选项 */
+export const PlanningMemorySchema = z.object({
+  priorPlan: ExecutablePlanSchema.nullable().optional(),
+  answers: z.array(CreativeAnswerSchema).max(100).default([]),
+});
+export type PlanningMemory = z.infer<typeof PlanningMemorySchema>;
+
 export const TransferPlanningInputSchema = z.object({
   structure: ViralStructureSchema,
   brief: ContentBriefSchema,
   materialUnderstanding: MaterialUnderstandingOutputSchema,
+  memory: PlanningMemorySchema.optional(),
   options: GenerationOptionsSchema.optional(),
   knowledgeMatches: z.array(KnowledgeCaseMatchSchema).default([]),
 });
