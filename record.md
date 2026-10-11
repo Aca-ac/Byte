@@ -523,3 +523,11 @@
 - Build reports a non-blocking frontend chunk-size warning (~564 kB minified). Real paid providers and production media quality were not exercised; no Redis/DB or unverified webhook implementation was added.
 - Published `feat/issue-105-workbench-engineering` and opened draft PR #106: https://github.com/Vincent-Ctrl-18/ByteDanceOneDragon/pull/106. Native Git transport could not reach the configured local proxy or GitHub; Git Data API preserved and verified original tree/commit hashes before publishing the ref. Existing unrelated instruction-file deletion remains uncommitted.
 
+## Ten-item re-audit and fresh verification
+
+- Rechecked implementation paths and tests against each recommendation. Clarified that #3/#4/#5/#6/#9 provide single-process capabilities; #1 is experimental, #8 is demo partitioning, #2 is sampling plus existing project continuity, and #7/#10 are storage interfaces and migration documentation. No semantic summarizer, standalone long-term memory, Redis adapter/env switch, database, production authentication or provider webhook is claimed.
+- Added two live localhost HTTP Agent tests that exercise the configured model transport, actual curated search and existing video submission route, observation feedback, explicit generation opt-in and job owner preservation. Seedance uses a local test provider; this does not exercise paid services. Raw model decision fields are compared through the shared trace schema.
+- Added three transport tests for exponential full-jitter timing, HTTP-date Retry-After with total-budget rejection, and idle deadline reset across chunks. The focused transport/Agent suite passes all 10 tests.
+- Fresh required checks passed after these additions: lint, typecheck, test, test:contracts and build. Shared 81 + API 328 + web 104 + renderer 7 = 520 tests; the separate 64 contract tests are included in the shared total. These totals include pre-existing tests; this audit adds five cases.
+- Build still reports the non-blocking 563.92 kB frontend chunk warning. Checks ran locally on Windows; macOS/Linux and paid-provider availability/media quality were not independently revalidated.
+
