@@ -70,7 +70,9 @@ function buildContentParts(
 export function createSeedanceProvider(): SeedanceProvider {
   return {
     name: "seedance",
-    get cacheIdentity() { return contentHash(getSeedanceConfig()); },
+    get cacheIdentity() {
+      return contentHash(getSeedanceConfig());
+    },
 
     async createTask(
       input: SeedanceGenerationInput,

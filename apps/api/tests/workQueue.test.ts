@@ -8,13 +8,23 @@ describe("bounded execution", () => {
     let active = 0;
     let maximum = 0;
     const first = queue.run(async () => {
-      active += 1; maximum = Math.max(maximum, active);
-      await new Promise<void>((resolve) => { release = resolve; });
+      active += 1;
+      maximum = Math.max(maximum, active);
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
       active -= 1;
       return "first";
     });
-    const second = queue.run(async () => { active += 1; maximum = Math.max(maximum, active); active -= 1; return "second"; });
-    await expect(queue.run(async () => "overflow")).rejects.toMatchObject({ statusCode: 503 });
+    const second = queue.run(async () => {
+      active += 1;
+      maximum = Math.max(maximum, active);
+      active -= 1;
+      return "second";
+    });
+    await expect(queue.run(async () => "overflow")).rejects.toMatchObject({
+      statusCode: 503,
+    });
     release();
     expect(await Promise.all([first, second])).toEqual(["first", "second"]);
     expect(maximum).toBe(1);
@@ -24,10 +34,30 @@ describe("bounded execution", () => {
   it("rejects waiting work when closed", async () => {
     const queue = new BoundedQueue(1, 2);
     let release!: () => void;
-    const first = queue.run(() => new Promise<void>((resolve) => { release = resolve; }));
+    const first = queue.run(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
     const waiting = queue.run(async () => "unused");
     queue.close();
     await expect(waiting).rejects.toMatchObject({ statusCode: 503 });
-    release(); await first;
+    release();
+    await first;
+  });
+  it("removes cancelled waiting work and never starts its operation", async () => {
+    const queue = new BoundedQueue(1, 1);
+    const release = await queue.acquire();
+    const controller = new AbortController();
+    let started = false;
+    const queued = queue.run(async () => {
+      started = true;
+    }, controller.signal);
+    controller.abort(new Error("cancelled in queue"));
+    await expect(queued).rejects.toThrow("cancelled in queue");
+    expect(queue.stats().waiting).toBe(0);
+    release();
+    expect(started).toBe(false);
   });
 });

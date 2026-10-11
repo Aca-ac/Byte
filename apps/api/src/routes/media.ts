@@ -9,7 +9,8 @@ import { requestOwner } from "../services/ownership";
 const UPLOAD_DIR = resolveUploadDir();
 
 // UUID v4 pattern — rejects path traversal attempts
-const UUID_FILENAME_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]+$/i;
+const UUID_FILENAME_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]+$/i;
 
 const MIME_MAP: Record<string, string> = {
   ".mp4": "video/mp4",
@@ -38,7 +39,16 @@ export async function mediaRoutes(app: FastifyInstance) {
     }
 
     const filepath = join(UPLOAD_DIR, filename);
-    if (!await canAccessMedia(filepath, requestOwner(request), (request.query as { access?: string }).access)) return reply.code(404).send({ error: "Media not found", code: "NOT_FOUND" });
+    if (
+      !(await canAccessMedia(
+        filepath,
+        requestOwner(request),
+        (request.query as { access?: string }).access,
+      ))
+    )
+      return reply
+        .code(404)
+        .send({ error: "Media not found", code: "NOT_FOUND" });
 
     try {
       const fileStat = await stat(filepath);

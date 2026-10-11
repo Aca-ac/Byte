@@ -1,4 +1,6 @@
 import { fetchWithRetry, type HttpClientConfig } from "./httpClient";
+import { ioQueue } from "../services/workQueue";
+import { providerRequestContext } from "./requestContext";
 
 /** 火山方舟 Seedance 官方 content 片段 */
 export type ArkSeedanceContentPart =
@@ -78,10 +80,14 @@ function toIsoTimestamp(value: number | string | undefined): string {
     return new Date(ms).toISOString();
   }
   const parsed = Date.parse(value);
-  return Number.isNaN(parsed) ? new Date().toISOString() : new Date(parsed).toISOString();
+  return Number.isNaN(parsed)
+    ? new Date().toISOString()
+    : new Date(parsed).toISOString();
 }
 
-function extractArkError(error: ArkSeedanceQueryResponse["error"]): string | undefined {
+function extractArkError(
+  error: ArkSeedanceQueryResponse["error"],
+): string | undefined {
   if (!error) return undefined;
   if (typeof error === "string") return error;
   return error.message ?? error.code;
@@ -92,51 +98,71 @@ export async function createArkSeedanceTask(
   model: string,
   content: ArkSeedanceContentPart[],
 ): Promise<ArkSeedanceCreateResponse> {
-  const response = await fetchWithRetry(
-    `${http.baseUrl.replace(/\/$/, "")}/contents/generations/tasks`,
-    {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${http.apiKey}`,
-      },
-      body: JSON.stringify({ model, content }),
-    },
-    http,
+  const release = await ioQueue.acquire(
+    providerRequestContext.getStore()?.signal,
   );
+  try {
+    const response = await fetchWithRetry(
+      `${http.baseUrl.replace(/\/$/, "")}/contents/generations/tasks`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${http.apiKey}`,
+        },
+        body: JSON.stringify({ model, content }),
+      },
+      http,
+    );
 
-  if (!response.ok) {
-    const body = await response.text().catch(() => "(no body)");
-    throw new Error(`Ark Seedance create task failed: ${response.status} ${body}`);
+    if (!response.ok) {
+      const body = await response.text().catch(() => "(no body)");
+      throw new Error(
+        `Ark Seedance create task failed: ${response.status} ${body}`,
+      );
+    }
+
+    return (await response.json()) as ArkSeedanceCreateResponse;
+  } finally {
+    release();
   }
-
-  return (await response.json()) as ArkSeedanceCreateResponse;
 }
 
 export async function queryArkSeedanceTask(
   http: HttpClientConfig,
   taskId: string,
 ): Promise<ArkSeedanceQueryResponse> {
-  const response = await fetchWithRetry(
-    `${http.baseUrl.replace(/\/$/, "")}/contents/generations/tasks/${encodeURIComponent(taskId)}`,
-    {
-      method: "GET",
-      headers: {
-        authorization: `Bearer ${http.apiKey}`,
-      },
-    },
-    http,
+  const release = await ioQueue.acquire(
+    providerRequestContext.getStore()?.signal,
   );
+  try {
+    const response = await fetchWithRetry(
+      `${http.baseUrl.replace(/\/$/, "")}/contents/generations/tasks/${encodeURIComponent(taskId)}`,
+      {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${http.apiKey}`,
+        },
+      },
+      http,
+    );
 
-  if (!response.ok) {
-    const body = await response.text().catch(() => "(no body)");
-    throw new Error(`Ark Seedance poll task failed: ${response.status} ${body}`);
+    if (!response.ok) {
+      const body = await response.text().catch(() => "(no body)");
+      throw new Error(
+        `Ark Seedance poll task failed: ${response.status} ${body}`,
+      );
+    }
+
+    return (await response.json()) as ArkSeedanceQueryResponse;
+  } finally {
+    release();
   }
-
-  return (await response.json()) as ArkSeedanceQueryResponse;
 }
 
-export function toSeedanceTaskStatus(data: ArkSeedanceQueryResponse | ArkSeedanceCreateResponse) {
+export function toSeedanceTaskStatus(
+  data: ArkSeedanceQueryResponse | ArkSeedanceCreateResponse,
+) {
   const now = new Date().toISOString();
   return {
     taskId: data.id,
@@ -148,6 +174,6 @@ export function toSeedanceTaskStatus(data: ArkSeedanceQueryResponse | ArkSeedanc
     updatedAt:
       "updated_at" in data && data.updated_at != null
         ? toIsoTimestamp(data.updated_at)
-        : toIsoTimestamp(data.created_at) ?? now,
+        : (toIsoTimestamp(data.created_at) ?? now),
   };
 }

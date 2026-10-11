@@ -28,7 +28,8 @@ import { InMemoryStore, type LocalStore } from "./localStore";
 // ── Store ────────────────────────────────────────────────────────
 
 const jobStore: LocalStore<VideoJob> = new InMemoryStore<VideoJob>();
-const workflowJobStore: LocalStore<WorkflowJob> = new InMemoryStore<WorkflowJob>();
+const workflowJobStore: LocalStore<WorkflowJob> =
+  new InMemoryStore<WorkflowJob>();
 const workflowEventStore = new Map<string, WorkflowJobEvent[]>();
 const workflowEvents = new EventEmitter();
 const terminal = new Set(["succeeded", "failed", "fallback"]);
@@ -65,7 +66,10 @@ function cleanupStale() {
 // ── CRUD ─────────────────────────────────────────────────────────
 
 /** 创建新 job */
-export function createVideoJob(input: SeedanceGenerationInput, ownerId = "demo"): VideoJob {
+export function createVideoJob(
+  input: SeedanceGenerationInput,
+  ownerId = "demo",
+): VideoJob {
   cleanupStale();
 
   const now = new Date().toISOString();
@@ -122,12 +126,18 @@ export function createWorkflowJob(input: {
 }
 
 /** 根据 jobId 查询 job */
-export function getVideoJob(jobId: string, ownerId?: string): VideoJob | undefined {
+export function getVideoJob(
+  jobId: string,
+  ownerId?: string,
+): VideoJob | undefined {
   const job = jobStore.get(jobId);
   return ownerId === undefined || job?.ownerId === ownerId ? job : undefined;
 }
 
-export function getWorkflowJob(jobId: string, ownerId?: string): WorkflowJob | undefined {
+export function getWorkflowJob(
+  jobId: string,
+  ownerId?: string,
+): WorkflowJob | undefined {
   const job = workflowJobStore.get(jobId);
   return ownerId === undefined || job?.ownerId === ownerId ? job : undefined;
 }
@@ -135,11 +145,21 @@ export function getWorkflowJob(jobId: string, ownerId?: string): WorkflowJob | u
 /** 更新 job 状态 */
 export function updateVideoJob(
   jobId: string,
-  updates: Partial<Pick<VideoJob, "status" | "resultUrl" | "error" | "fallbackUsed" | "seedanceTaskId" | "updatedAt">>,
+  updates: Partial<
+    Pick<
+      VideoJob,
+      | "status"
+      | "resultUrl"
+      | "error"
+      | "fallbackUsed"
+      | "seedanceTaskId"
+      | "updatedAt"
+    >
+  >,
 ): VideoJob | undefined {
   const job = jobStore.get(jobId);
   if (!job) return undefined;
-  if (terminal.has(job.status) && updates.status !== undefined && updates.status !== job.status) return job;
+  if (terminal.has(job.status)) return job;
 
   Object.assign(job, updates, { updatedAt: new Date().toISOString() });
   jobStore.set(jobId, job);
@@ -148,9 +168,7 @@ export function updateVideoJob(
 
 export function updateWorkflowJob(
   jobId: string,
-  updates: Partial<
-    Pick<WorkflowJob, "status" | "artifacts" | "updatedAt">
-  >,
+  updates: Partial<Pick<WorkflowJob, "status" | "artifacts" | "updatedAt">>,
 ): WorkflowJob | undefined {
   const snapshot = workflowJobStore.read(jobId);
   if (!snapshot) return undefined;
@@ -162,7 +180,9 @@ export function updateWorkflowJob(
     ...updates,
     updatedAt: updates.updatedAt ?? new Date().toISOString(),
   });
-  return workflowJobStore.compareAndSwap(jobId, snapshot.version, next) ? next : workflowJobStore.get(jobId);
+  return workflowJobStore.compareAndSwap(jobId, snapshot.version, next)
+    ? next
+    : workflowJobStore.get(jobId);
 }
 
 export function appendWorkflowJobEvent(
@@ -186,10 +206,16 @@ export function listWorkflowJobEvents(jobId: string): WorkflowJobEvent[] {
   return workflowEventStore.get(jobId) ?? [];
 }
 
-export function subscribeWorkflowJob(jobId: string, listener: (event: WorkflowJobEvent) => void): () => void {
-  if (workflowEvents.listenerCount(jobId) >= 20) throw new Error("Too many job subscribers");
+export function subscribeWorkflowJob(
+  jobId: string,
+  listener: (event: WorkflowJobEvent) => void,
+): () => void {
+  if (workflowEvents.listenerCount(jobId) >= 20)
+    throw new Error("Too many job subscribers");
   workflowEvents.on(jobId, listener);
-  return () => { workflowEvents.off(jobId, listener); };
+  return () => {
+    workflowEvents.off(jobId, listener);
+  };
 }
 
 /** 删除 job */
@@ -199,7 +225,9 @@ export function deleteVideoJob(jobId: string): boolean {
 
 /** 列出所有 job（用于调试） */
 export function listVideoJobs(ownerId?: string): VideoJob[] {
-  return Array.from(jobStore.values()).filter((job) => ownerId === undefined || job.ownerId === ownerId);
+  return Array.from(jobStore.values()).filter(
+    (job) => ownerId === undefined || job.ownerId === ownerId,
+  );
 }
 
 /** 将 Seedance 任务状态合并到 job */
@@ -208,7 +236,11 @@ export function syncSeedanceStatus(
   seedanceStatus: SeedanceTaskStatus,
 ): VideoJobStatusResponse {
   // 防止终态被非终态覆盖（并发 GET 竞争保护）
-  const terminalStatuses: VideoJob["status"][] = ["succeeded", "failed", "fallback"];
+  const terminalStatuses: VideoJob["status"][] = [
+    "succeeded",
+    "failed",
+    "fallback",
+  ];
   if (terminalStatuses.includes(job.status)) {
     // 返回当前终态，拒绝回退到 running
     return {
@@ -228,10 +260,10 @@ export function syncSeedanceStatus(
     seedanceStatus.status === "succeeded"
       ? 100
       : seedanceStatus.status === "running"
-        ? seedanceStatus.progress ?? 50
+        ? (seedanceStatus.progress ?? 50)
         : seedanceStatus.status === "queued"
-          ? seedanceStatus.progress ?? 0
-          : seedanceStatus.progress ?? 0; // 保留已上报的 progress，而不是丢弃为 0
+          ? (seedanceStatus.progress ?? 0)
+          : (seedanceStatus.progress ?? 0); // 保留已上报的 progress，而不是丢弃为 0
 
   // 构建响应对象（先于 store 修改）
   const nextStatus = seedanceStatus.status as VideoJob["status"];

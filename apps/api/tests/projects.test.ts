@@ -151,7 +151,9 @@ describe("Project JSON API", () => {
     });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json().projects[0].referenceVideo.uploadedAt).toBe("2026-06-09T00:00:00.000Z");
+    expect(res.json().projects[0].referenceVideo.uploadedAt).toBe(
+      "2026-06-09T00:00:00.000Z",
+    );
   });
 
   it("recovers the newest valid store object if project JSON has trailing data", async () => {
@@ -215,7 +217,9 @@ describe("Project JSON API", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().projects).toHaveLength(1);
     expect(res.json().projects[0].id).toBe("newest-project");
-    expect(res.json().projects[0].referenceVideo.uploadedAt).toBe("2026-06-09T01:00:00.000Z");
+    expect(res.json().projects[0].referenceVideo.uploadedAt).toBe(
+      "2026-06-09T01:00:00.000Z",
+    );
   });
 
   it("serializes concurrent project writes for one user", async () => {
@@ -256,9 +260,12 @@ describe("Project JSON API", () => {
     });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json().projects.map((project: { id: string }) => project.id).sort()).toEqual(
-      projects.map((project) => project.id).sort(),
-    );
+    expect(
+      res
+        .json()
+        .projects.map((project: { id: string }) => project.id)
+        .sort(),
+    ).toEqual(projects.map((project) => project.id).sort());
   });
 
   it("rejects unsafe usernames and mismatched project ids", async () => {

@@ -49,40 +49,37 @@ export const TRANSFER_NOT_REPLICATE_RULE = [
 // MiMo System Prompt
 // ═══════════════════════════════════════════════════════════════
 
-export const MIMO_SYSTEM_PROMPT =
-  [
-    "【角色定义】你是一位专业的短视频内容观察员，负责客观记录视频画面、动作、字幕、声音、节奏和镜头语言。",
-    "【任务说明】只描述实际可见和可听的信息，为后续结构分析提供事实依据。",
-    "【输出约束】必须返回调用方要求的 JSON，不要用 Markdown 包裹，不要输出额外说明。",
-    CHINESE_OUTPUT_RULE,
-    "【注意事项】不要编造看不到的内容，不要声称完成视频渲染，不要声称完整语义理解。",
-  ].join("\n");
+export const MIMO_SYSTEM_PROMPT = [
+  "【角色定义】你是一位专业的短视频内容观察员，负责客观记录视频画面、动作、字幕、声音、节奏和镜头语言。",
+  "【任务说明】只描述实际可见和可听的信息，为后续结构分析提供事实依据。",
+  "【输出约束】必须返回调用方要求的 JSON，不要用 Markdown 包裹，不要输出额外说明。",
+  CHINESE_OUTPUT_RULE,
+  "【注意事项】不要编造看不到的内容，不要声称完成视频渲染，不要声称完整语义理解。",
+].join("\n");
 
 // ═══════════════════════════════════════════════════════════════
 // DeepSeek System Prompt
 // ═══════════════════════════════════════════════════════════════
 
-export const DEEPSEEK_SYSTEM_PROMPT =
-  [
-    "【角色定义】你是一位资深短视频结构迁移与创作方案专家，擅长把样例结构迁移到新的主题和素材。",
-    "【任务说明】基于已验证的结构、素材诊断和人工整理知识案例，生成可解释、可执行的短视频方案。",
-    "【输出约束】必须返回调用方要求的 JSON，不要用 Markdown 包裹，不要输出额外说明。",
-    CHINESE_OUTPUT_RULE,
-    "【注意事项】不要声称 RAG、多智能体或真实成片已完成；知识案例只是人工整理参考，不是向量检索。",
-  ].join("\n");
+export const DEEPSEEK_SYSTEM_PROMPT = [
+  "【角色定义】你是一位资深短视频结构迁移与创作方案专家，擅长把样例结构迁移到新的主题和素材。",
+  "【任务说明】基于已验证的结构、素材诊断和人工整理知识案例，生成可解释、可执行的短视频方案。",
+  "【输出约束】必须返回调用方要求的 JSON，不要用 Markdown 包裹，不要输出额外说明。",
+  CHINESE_OUTPUT_RULE,
+  "【注意事项】不要声称 RAG、多智能体或真实成片已完成；知识案例只是人工整理参考，不是向量检索。",
+].join("\n");
 
 // ═══════════════════════════════════════════════════════════════
 // OpenAI-Compatible System Prompt (legacy)
 // ═══════════════════════════════════════════════════════════════
 
-export const OPENAI_COMPAT_SYSTEM_PROMPT =
-  [
-    "【角色定义】你是一位短视频结构迁移引擎，负责输出可校验的结构化 JSON。",
-    "【任务说明】根据调用方提供的样例结构、创作简报、素材和调整参数，生成可迁移的短视频方案。",
-    "【输出约束】只返回调用方要求的 JSON，不要使用 Markdown 包裹。",
-    CHINESE_OUTPUT_RULE,
-    "【注意事项】不要声称已经完成真实视频渲染，不要声称 RAG、多智能体或完整视频理解。",
-  ].join("\n");
+export const OPENAI_COMPAT_SYSTEM_PROMPT = [
+  "【角色定义】你是一位短视频结构迁移引擎，负责输出可校验的结构化 JSON。",
+  "【任务说明】根据调用方提供的样例结构、创作简报、素材和调整参数，生成可迁移的短视频方案。",
+  "【输出约束】只返回调用方要求的 JSON，不要使用 Markdown 包裹。",
+  CHINESE_OUTPUT_RULE,
+  "【注意事项】不要声称已经完成真实视频渲染，不要声称 RAG、多智能体或完整视频理解。",
+].join("\n");
 
 // ═══════════════════════════════════════════════════════════════
 // Prompt Registry — keyed by (provider, stepName)
@@ -590,7 +587,14 @@ export function buildOpenAiAnalyzePrompt(
   sampleName: string,
   templateId: string,
   durationSeconds?: number,
-  videoMetadata?: { durationSeconds: number; width: number; height: number; fps: number; codec: string; format: string },
+  videoMetadata?: {
+    durationSeconds: number;
+    width: number;
+    height: number;
+    fps: number;
+    codec: string;
+    format: string;
+  },
   sceneBoundaries?: Array<{ startTimeSeconds: number; endTimeSeconds: number }>,
 ): string {
   const lines = [
@@ -635,9 +639,12 @@ export function buildOpenAiAnalyzePrompt(
   return lines.join("\n");
 }
 
-export function buildOpenAiGeneratePrompt(
-  input: { structure: ViralStructure; brief: ContentBrief; materials: MaterialAsset[]; options: { pacing?: string; subtitleDensity?: string; versionLabel?: string } },
-): string {
+export function buildOpenAiGeneratePrompt(input: {
+  structure: ViralStructure;
+  brief: ContentBrief;
+  materials: MaterialAsset[];
+  options: { pacing?: string; subtitleDensity?: string; versionLabel?: string };
+}): string {
   const optionsGuide = buildOptionsGuide(input.options);
   return [
     "【角色定义】你是一位短视频迁移方案策划。",
@@ -654,8 +661,23 @@ export function buildOpenAiGeneratePrompt(
 }
 
 export function buildOpenAiAdjustPrompt(
-  input: { structure: ViralStructure; brief: ContentBrief; materials: MaterialAsset[]; options: { pacing?: string; subtitleDensity?: string; versionLabel?: string } },
-  adjustments: { hookStyle?: string; sellingPointOrder?: string[]; packagingStyle?: string; pacing?: string; endingExpression?: string },
+  input: {
+    structure: ViralStructure;
+    brief: ContentBrief;
+    materials: MaterialAsset[];
+    options: {
+      pacing?: string;
+      subtitleDensity?: string;
+      versionLabel?: string;
+    };
+  },
+  adjustments: {
+    hookStyle?: string;
+    sellingPointOrder?: string[];
+    packagingStyle?: string;
+    pacing?: string;
+    endingExpression?: string;
+  },
 ): string {
   const adjustmentLines = buildAdjustmentInstructions(adjustments);
   const optionsGuide = buildOptionsGuide(input.options);
@@ -687,9 +709,11 @@ export function buildOpenAiAdjustPrompt(
 
 // ── Helper: Version-specific options guide ──────────────────────
 
-function buildOptionsGuide(
-  options: { pacing?: string; subtitleDensity?: string; versionLabel?: string },
-): string {
+function buildOptionsGuide(options: {
+  pacing?: string;
+  subtitleDensity?: string;
+  versionLabel?: string;
+}): string {
   const lines: string[] = [];
   const label = options.versionLabel ?? "标准版";
 
@@ -708,9 +732,13 @@ function buildOptionsGuide(
   }
 
   if (options.subtitleDensity === "high") {
-    lines.push("- Subtitles: HIGH density. Add text overlays to every scene. Use caption-heavy packaging (大字标题, 高密度字幕).");
+    lines.push(
+      "- Subtitles: HIGH density. Add text overlays to every scene. Use caption-heavy packaging (大字标题, 高密度字幕).",
+    );
   } else if (options.subtitleDensity === "low") {
-    lines.push("- Subtitles: LOW density. Minimize text on screen. Let visuals speak. Avoid subtitle-heavy packaging.");
+    lines.push(
+      "- Subtitles: LOW density. Minimize text on screen. Let visuals speak. Avoid subtitle-heavy packaging.",
+    );
   } else {
     lines.push("- Subtitles: MEDIUM density. Default subtitle usage.");
   }
@@ -724,29 +752,50 @@ function buildOptionsGuide(
 
 // ── Helper: Adjustment instructions ────────────────────────────
 
-function buildAdjustmentInstructions(
-  adjustments: { hookStyle?: string; sellingPointOrder?: string[]; packagingStyle?: string; pacing?: string; endingExpression?: string },
-): string {
+function buildAdjustmentInstructions(adjustments: {
+  hookStyle?: string;
+  sellingPointOrder?: string[];
+  packagingStyle?: string;
+  pacing?: string;
+  endingExpression?: string;
+}): string {
   const lines: string[] = [];
   if (adjustments.hookStyle) {
-    lines.push(`- HOOK: Change the opening approach to: "${adjustments.hookStyle}". Rewrite the hook scene's script and visual direction accordingly.`);
+    lines.push(
+      `- HOOK: Change the opening approach to: "${adjustments.hookStyle}". Rewrite the hook scene's script and visual direction accordingly.`,
+    );
   }
-  if (adjustments.sellingPointOrder && adjustments.sellingPointOrder.length > 0) {
-    lines.push(`- SELLING POINTS: Reorder the development/proof scenes to emphasize: ${adjustments.sellingPointOrder.join(" → ")}.`);
+  if (
+    adjustments.sellingPointOrder &&
+    adjustments.sellingPointOrder.length > 0
+  ) {
+    lines.push(
+      `- SELLING POINTS: Reorder the development/proof scenes to emphasize: ${adjustments.sellingPointOrder.join(" → ")}.`,
+    );
   }
   if (adjustments.packagingStyle) {
-    lines.push(`- PACKAGING: Apply "${adjustments.packagingStyle}" visual style to ALL scenes. Override every scene's packaging array.`);
+    lines.push(
+      `- PACKAGING: Apply "${adjustments.packagingStyle}" visual style to ALL scenes. Override every scene's packaging array.`,
+    );
   }
   if (adjustments.pacing) {
-    lines.push(`- PACING: Change overall rhythm to "${adjustments.pacing}". Adjust scene durations and script lengths accordingly.`);
+    lines.push(
+      `- PACING: Change overall rhythm to "${adjustments.pacing}". Adjust scene durations and script lengths accordingly.`,
+    );
   }
   if (adjustments.endingExpression) {
-    lines.push(`- ENDING: Change the CTA/ending to: "${adjustments.endingExpression}". Rewrite the final scene's script and visual direction.`);
+    lines.push(
+      `- ENDING: Change the CTA/ending to: "${adjustments.endingExpression}". Rewrite the final scene's script and visual direction.`,
+    );
   }
   if (lines.length === 0) {
-    lines.push("- No specific adjustments requested. Keep the original plan unchanged.");
+    lines.push(
+      "- No specific adjustments requested. Keep the original plan unchanged.",
+    );
   }
-  lines.push("- Preserve all schema invariants: each scene must reference sourceSlotIds, gapReport must align with timeline.");
+  lines.push(
+    "- Preserve all schema invariants: each scene must reference sourceSlotIds, gapReport must align with timeline.",
+  );
   return lines.join("\n");
 }
 

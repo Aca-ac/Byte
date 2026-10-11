@@ -105,7 +105,10 @@ export async function uploadRoutes(app: FastifyInstance) {
       storedAs: storedName,
       sizeBytes: fileStat.size,
       mimeType: file.mimetype,
-      publicUrl: mediaCapability(buildPublicMediaUrl(storedName), requestOwner(request)),
+      publicUrl: mediaCapability(
+        buildPublicMediaUrl(storedName),
+        requestOwner(request),
+      ),
       analysisStatus: "pending",
     };
   });
@@ -154,7 +157,10 @@ export async function uploadRoutes(app: FastifyInstance) {
         storedAs: storedName,
         sizeBytes: fileStat.size,
         mimeType: part.mimetype,
-        publicUrl: mediaCapability(buildPublicMediaUrl(storedName), requestOwner(request)),
+        publicUrl: mediaCapability(
+          buildPublicMediaUrl(storedName),
+          requestOwner(request),
+        ),
         analysisStatus: "pending",
       });
     }

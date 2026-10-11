@@ -93,8 +93,14 @@ function renderGeneratePage() {
       <I18nProvider>
         <Routes>
           <Route path="/projects/:id/generate" element={<GeneratePage />} />
-          <Route path="/projects/:id/editor" element={<div data-testid="editor-route" />} />
-          <Route path="/projects/:id/plan" element={<div data-testid="plan-route" />} />
+          <Route
+            path="/projects/:id/editor"
+            element={<div data-testid="editor-route" />}
+          />
+          <Route
+            path="/projects/:id/plan"
+            element={<div data-testid="plan-route" />}
+          />
         </Routes>
       </I18nProvider>
     </MemoryRouter>,
@@ -262,7 +268,9 @@ describe("GeneratePage workflow video jobs", () => {
       expect(screen.getByTestId("generate-error")).toHaveTextContent(
         /真实视频生成 task failed/,
       );
-      expect(screen.getByTestId("generate-error")).not.toHaveTextContent(/Seedance|Remotion/i);
+      expect(screen.getByTestId("generate-error")).not.toHaveTextContent(
+        /Seedance|Remotion/i,
+      );
     });
     expect(mocks.updateProjectStatus).toHaveBeenLastCalledWith(
       "project-1",
@@ -345,7 +353,8 @@ describe("GeneratePage workflow video jobs", () => {
     mocks.createWorkflowJob.mockResolvedValue(
       workflowJob({
         planId: "plan-ai-1",
-        scenePlans: mocks.executablePlan.generationRoutes as WorkflowJob["scenePlans"],
+        scenePlans: mocks.executablePlan
+          .generationRoutes as WorkflowJob["scenePlans"],
       }),
     );
 

@@ -13,12 +13,28 @@ describe("request idempotency", () => {
       return { jobId: "one-job" };
     });
     try {
-      const input = { method: "POST" as const, url: "/api/video/workflows", headers: { "idempotency-key": "retry-1" }, payload: { planId: "plan" } };
-      const responses = await Promise.all([app.inject(input), app.inject(input)]);
-      expect(responses.map((response) => response.json())).toEqual([{ jobId: "one-job" }, { jobId: "one-job" }]);
+      const input = {
+        method: "POST" as const,
+        url: "/api/video/workflows",
+        headers: { "idempotency-key": "retry-1" },
+        payload: { planId: "plan" },
+      };
+      const responses = await Promise.all([
+        app.inject(input),
+        app.inject(input),
+      ]);
+      expect(responses.map((response) => response.json())).toEqual([
+        { jobId: "one-job" },
+        { jobId: "one-job" },
+      ]);
       expect(executions).toBe(1);
-      const conflict = await app.inject({ ...input, payload: { planId: "different" } });
+      const conflict = await app.inject({
+        ...input,
+        payload: { planId: "different" },
+      });
       expect(conflict.statusCode).toBe(409);
-    } finally { await app.close(); }
+    } finally {
+      await app.close();
+    }
   });
 });

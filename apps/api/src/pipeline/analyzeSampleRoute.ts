@@ -102,7 +102,8 @@ function truncateReason(message: string): string {
 
 function nonEmptyTags(values: Array<string | undefined>): string[] {
   return values.filter(
-    (value): value is string => typeof value === "string" && value.trim().length > 0,
+    (value): value is string =>
+      typeof value === "string" && value.trim().length > 0,
   );
 }
 
@@ -219,7 +220,10 @@ export async function runAnalyzeSampleRoute(
 
   const mimo = getMiMoProviderIfConfigured();
   if (mimo && input.uploadedFileName) {
-    const videoUrl = mediaCapability(buildPublicMediaUrl(input.uploadedFileName), input.ownerId ?? "demo");
+    const videoUrl = mediaCapability(
+      buildPublicMediaUrl(input.uploadedFileName),
+      input.ownerId ?? "demo",
+    );
     const publicVideoUrl = videoUrl.startsWith("http") ? videoUrl : undefined;
     const videoFilePath = join(UPLOAD_DIR, input.uploadedFileName);
 
@@ -293,11 +297,17 @@ export async function runAnalyzeSampleRoute(
         }
       } catch (textError) {
         const textReason = summarizeTextAnalysisFailure(textError);
-        const fallback = await analyzeSample(createMockAiProvider(), analyzeInput);
+        const fallback = await analyzeSample(
+          createMockAiProvider(),
+          analyzeInput,
+        );
         return tagStructure(fallback, "mock", `${reason}; ${textReason}`);
       }
 
-      const fallback = await analyzeSample(createMockAiProvider(), analyzeInput);
+      const fallback = await analyzeSample(
+        createMockAiProvider(),
+        analyzeInput,
+      );
       return tagStructure(fallback, "mock", reason);
     }
   }
@@ -314,7 +324,9 @@ export async function runAnalyzeSampleRoute(
     return tagStructure(
       textResult.structure,
       textResult.source,
-      !isMiMoConfigured() ? "真实视频解析未配置，已使用文本辅助解析" : undefined,
+      !isMiMoConfigured()
+        ? "真实视频解析未配置，已使用文本辅助解析"
+        : undefined,
     );
   } catch (error) {
     const reason = summarizeTextAnalysisFailure(error);

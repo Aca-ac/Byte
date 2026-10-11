@@ -8,7 +8,9 @@ const GENERATED_VIDEO_FILENAME_RE =
 export function generatedVideoDir(): string {
   const configured = process.env.GENERATED_VIDEO_DIR;
   if (configured && configured.trim().length > 0) {
-    return isAbsolute(configured) ? configured : resolve(process.cwd(), configured);
+    return isAbsolute(configured)
+      ? configured
+      : resolve(process.cwd(), configured);
   }
   return join(process.cwd(), "data", "generated-videos");
 }
@@ -18,7 +20,10 @@ export function isGeneratedVideoFilename(filename: string): boolean {
 }
 
 export function generatedVideoUrl(filename: string): string {
-  const baseUrl = process.env.GENERATED_VIDEO_PUBLIC_BASE_URL?.replace(/\/+$/, "");
+  const baseUrl = process.env.GENERATED_VIDEO_PUBLIC_BASE_URL?.replace(
+    /\/+$/,
+    "",
+  );
   if (baseUrl) return `${baseUrl}/${filename}`;
   return `/api/generated-videos/${filename}`;
 }

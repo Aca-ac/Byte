@@ -1,5 +1,72 @@
 import { describe, expect, it } from "vitest";
 import {
+  AgentDecisionSchema,
+  AgentObservationSchema,
+  CreativeStreamEventSchema,
+  PlanningMemorySchema,
+  SeedanceImageUrlSchema,
+  demoCases,
+} from "../src/index";
+
+describe("engineering extension contracts", () => {
+  it("validates streaming scenes and rejects missing scene payloads", () => {
+    expect(
+      CreativeStreamEventSchema.parse({
+        type: "scene",
+        payload: demoCases[0].timeline.scenes[0],
+      }).type,
+    ).toBe("scene");
+    expect(
+      CreativeStreamEventSchema.safeParse({ type: "scene", payload: {} })
+        .success,
+    ).toBe(false);
+    expect(
+      CreativeStreamEventSchema.safeParse({ type: "unverified", payload: {} })
+        .success,
+    ).toBe(false);
+  });
+  it("constrains model tools and their observation payloads", () => {
+    expect(
+      AgentDecisionSchema.safeParse({
+        type: "tool",
+        name: "shell",
+        arguments: { command: "ls" },
+      }).success,
+    ).toBe(false);
+    expect(
+      AgentDecisionSchema.safeParse({
+        type: "tool",
+        name: "get_video_metadata",
+        arguments: { uploadedFileName: "../../private.mp4" },
+      }).success,
+    ).toBe(false);
+    expect(
+      AgentObservationSchema.safeParse({
+        name: "call_seedance",
+        jobId: "job",
+        status: "unknown",
+      }).success,
+    ).toBe(false);
+  });
+  it("accepts persisted answers and signed uploaded image references", () => {
+    expect(
+      PlanningMemorySchema.parse({
+        answers: [{ questionId: "cta", value: "到店领取" }],
+      }).answers[0].value,
+    ).toBe("到店领取");
+    expect(
+      SeedanceImageUrlSchema.safeParse(
+        "/media/00000000-0000-0000-0000-000000000001.jpg?access=payload.signature",
+      ).success,
+    ).toBe(true);
+    expect(
+      SeedanceImageUrlSchema.safeParse(
+        "/media/../../private.jpg?access=payload.signature",
+      ).success,
+    ).toBe(false);
+  });
+});
+import {
   ContentBriefSchema,
   GeneratedTimelineSchema,
   MaterialAssetSchema,
@@ -49,27 +116,21 @@ describe("structure protocol contracts", () => {
 
   it("accepts every shipped demo brief fixture", () => {
     for (const demoCase of demoCases) {
-      expect(() =>
-        ContentBriefSchema.parse(demoCase.brief),
-      ).not.toThrow();
+      expect(() => ContentBriefSchema.parse(demoCase.brief)).not.toThrow();
     }
   });
 
   it("accepts every shipped demo material fixture", () => {
     for (const demoCase of demoCases) {
       for (const material of demoCase.materials) {
-        expect(() =>
-          MaterialAssetSchema.parse(material),
-        ).not.toThrow();
+        expect(() => MaterialAssetSchema.parse(material)).not.toThrow();
       }
     }
   });
 
   it("every demo scene maps back to a slot defined in its structure", () => {
     for (const demoCase of demoCases) {
-      const slotIds = new Set(
-        demoCase.structure.slots.map((slot) => slot.id),
-      );
+      const slotIds = new Set(demoCase.structure.slots.map((slot) => slot.id));
       for (const scene of demoCase.timeline.scenes) {
         for (const sourceId of scene.sourceSlotIds) {
           expect(slotIds.has(sourceId)).toBe(true);
@@ -80,9 +141,7 @@ describe("structure protocol contracts", () => {
 
   it("every demo material usableForSlotIds references existing slots", () => {
     for (const demoCase of demoCases) {
-      const slotIds = new Set(
-        demoCase.structure.slots.map((slot) => slot.id),
-      );
+      const slotIds = new Set(demoCase.structure.slots.map((slot) => slot.id));
       for (const material of demoCase.materials) {
         for (const slotId of material.usableForSlotIds) {
           expect(slotIds.has(slotId)).toBe(true);
@@ -148,7 +207,14 @@ describe("Sprint 2 schemas — pipeline enums", () => {
   });
 
   it("PipelineRunStatusSchema accepts all 4 status values", () => {
-    for (const status of ["queued", "running", "succeeded", "failed", "fallback", "skipped"]) {
+    for (const status of [
+      "queued",
+      "running",
+      "succeeded",
+      "failed",
+      "fallback",
+      "skipped",
+    ]) {
       expect(() => PipelineRunStatusSchema.parse(status)).not.toThrow();
     }
   });
@@ -160,7 +226,15 @@ describe("Sprint 2 schemas — pipeline enums", () => {
   });
 
   it("ShotTypeSchema accepts all 7 shot types", () => {
-    const types = ["wide", "medium", "close_up", "detail", "motion", "static", "fast_cut"];
+    const types = [
+      "wide",
+      "medium",
+      "close_up",
+      "detail",
+      "motion",
+      "static",
+      "fast_cut",
+    ];
     for (const t of types) {
       expect(() => ShotTypeSchema.parse(t)).not.toThrow();
     }
@@ -515,7 +589,10 @@ describe("Sprint 2 schemas — AiPipelineRun", () => {
     const storyboard = StoryboardDraftSchema.parse({
       id: "storyboard-contract-001",
       title: "Contract storyboard",
-      totalDurationSeconds: Math.min(30, Math.max(15, demo.timeline.totalDurationSeconds)),
+      totalDurationSeconds: Math.min(
+        30,
+        Math.max(15, demo.timeline.totalDurationSeconds),
+      ),
       scenes: demo.timeline.scenes.slice(0, 5).map((scene) => ({
         id: `draft-${scene.id}`,
         purpose: scene.title,
@@ -780,9 +857,7 @@ describe("Sprint 2 schemas — pipeline fixtures", () => {
   });
 
   it("pipeline-run fixture satisfies AiPipelineRunSchema", () => {
-    expect(() =>
-      AiPipelineRunSchema.parse(fixtures.pipelineRun),
-    ).not.toThrow();
+    expect(() => AiPipelineRunSchema.parse(fixtures.pipelineRun)).not.toThrow();
   });
 
   it("video-understanding fixture has expected scene count", () => {
@@ -832,7 +907,8 @@ function workflowScenePlan(route: (typeof routeValues)[number]) {
         ? ["asset-product-demo"]
         : [],
     params: {
-      prompt: route === "seedance-video" ? "生成一个城市夜景开场镜头" : undefined,
+      prompt:
+        route === "seedance-video" ? "生成一个城市夜景开场镜头" : undefined,
       subtitleStyle:
         route === "subtitle-packaging" ? "强节奏大字幕" : undefined,
       htmlTemplate: route === "hyperframes-html" ? "text-card" : undefined,
@@ -878,13 +954,21 @@ describe("PRO-01 shared workflow protocol", () => {
       expect(() => GenerationRouteSchema.parse(route)).not.toThrow();
     }
 
-    for (const legacyRoute of ["reuse", "crop", "packaging", "aigc", "compose"]) {
+    for (const legacyRoute of [
+      "reuse",
+      "crop",
+      "packaging",
+      "aigc",
+      "compose",
+    ]) {
       expect(() => GenerationRouteSchema.parse(legacyRoute)).toThrow();
     }
   });
 
   it("SceneGenerationPlanSchema requires route rationale, assets, params, expected output, fallback, and display label", () => {
-    const plan = SceneGenerationPlanSchema.parse(workflowScenePlan("seedance-video"));
+    const plan = SceneGenerationPlanSchema.parse(
+      workflowScenePlan("seedance-video"),
+    );
 
     expect(plan.route).toBe("seedance-video");
     expect(plan.params.prompt).toContain("城市夜景");
@@ -897,12 +981,16 @@ describe("PRO-01 shared workflow protocol", () => {
       reason: "缺少必填路线字段",
     };
 
-    expect(() => SceneGenerationPlanSchema.parse(missingRequiredFields)).toThrow();
+    expect(() =>
+      SceneGenerationPlanSchema.parse(missingRequiredFields),
+    ).toThrow();
   });
 
   it("SceneGenerationPlanSchema covers every route type including hybrid subroutes", () => {
     for (const route of routeValues) {
-      expect(() => SceneGenerationPlanSchema.parse(workflowScenePlan(route))).not.toThrow();
+      expect(() =>
+        SceneGenerationPlanSchema.parse(workflowScenePlan(route)),
+      ).not.toThrow();
     }
 
     const hybrid = SceneGenerationPlanSchema.parse(workflowScenePlan("hybrid"));
@@ -1050,15 +1138,14 @@ describe("PRO-01 shared workflow protocol", () => {
       expect(() => SceneGenerationPlanSchema.parse(plan)).not.toThrow();
     }
 
-    expect(() =>
-      WorkflowJobSchema.parse(protocol.workflowJob),
-    ).not.toThrow();
+    expect(() => WorkflowJobSchema.parse(protocol.workflowJob)).not.toThrow();
     expect(protocol.workflowJob.status.status).toBe("fallback");
-    expect(protocol.workflowJob.status.failureReason).toContain("Seedance 未配置");
-    expect(protocol.workflowJob.artifacts.map((artifact) => artifact.type)).toEqual([
-      "preview",
-      "download",
-    ]);
+    expect(protocol.workflowJob.status.failureReason).toContain(
+      "Seedance 未配置",
+    );
+    expect(
+      protocol.workflowJob.artifacts.map((artifact) => artifact.type),
+    ).toEqual(["preview", "download"]);
 
     expect(() =>
       SceneGenerationPlanSchema.parse(
@@ -1066,16 +1153,16 @@ describe("PRO-01 shared workflow protocol", () => {
       ),
     ).toThrow();
     expect(() =>
-      SceneGenerationPlanSchema.parse(protocol.invalidScenePlans.externalFallback),
+      SceneGenerationPlanSchema.parse(
+        protocol.invalidScenePlans.externalFallback,
+      ),
     ).toThrow();
     expect(() =>
       SceneGenerationPlanSchema.parse(
         protocol.invalidScenePlans.hybridWithoutSubroutes,
       ),
     ).toThrow();
-    expect(() =>
-      JobStatusSchema.parse(protocol.invalidJobStatus),
-    ).toThrow();
+    expect(() => JobStatusSchema.parse(protocol.invalidJobStatus)).toThrow();
     expect(() =>
       WorkflowJobSchema.parse(protocol.invalidWorkflowJob),
     ).toThrow();

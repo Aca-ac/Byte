@@ -132,7 +132,9 @@ interface WorkspaceContextValue {
   setVersionLabel: (label: VersionLabel) => void;
   setSelectedSceneId: (id: string | null) => void;
   updateBrief: (patch: Partial<ContentBrief>) => void;
-  handleGenerate: (briefPatch?: Partial<ContentBrief>) => Promise<CreativeGenerationResult>;
+  handleGenerate: (
+    briefPatch?: Partial<ContentBrief>,
+  ) => Promise<CreativeGenerationResult>;
   handleSampleUpload: (file: File) => Promise<void>;
   handleMaterialUpload: (files: File[]) => Promise<void>;
   handleAdjust: (adjustments: Adjustments) => Promise<void>;
@@ -149,27 +151,33 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { activeProject } = useProject();
   const [templateId, setTemplateIdState] =
     useState<TemplateId>("local-life-record");
-  const [versionLabel, setVersionLabel] =
-    useState<VersionLabel>("稳态展示版");
+  const [versionLabel, setVersionLabel] = useState<VersionLabel>("稳态展示版");
   const [generatedTimeline, setGeneratedTimeline] =
     useState<GeneratedTimeline | null>(null);
-  const [storyboardDraft, setStoryboardDraft] = useState<StoryboardDraft | null>(null);
-  const [materialDiagnosis, setMaterialDiagnosis] = useState<MaterialDiagnosis | null>(null);
-  const [executablePlan, setExecutablePlan] = useState<ExecutablePlan | null>(null);
+  const [storyboardDraft, setStoryboardDraft] =
+    useState<StoryboardDraft | null>(null);
+  const [materialDiagnosis, setMaterialDiagnosis] =
+    useState<MaterialDiagnosis | null>(null);
+  const [executablePlan, setExecutablePlan] = useState<ExecutablePlan | null>(
+    null,
+  );
   const [creativeRun, setCreativeRun] = useState<CreativeRun | null>(null);
-  const [statusKey, setStatusKey] =
-    useState<WorkspaceStatusKey>("status.idle");
+  const [statusKey, setStatusKey] = useState<WorkspaceStatusKey>("status.idle");
 
-  const [activeStructure, setActiveStructure] =
-    useState<ViralStructure | null>(null);
-  const [activeMaterials, setActiveMaterials] =
-    useState<MaterialAsset[] | null>(null);
+  const [activeStructure, setActiveStructure] = useState<ViralStructure | null>(
+    null,
+  );
+  const [activeMaterials, setActiveMaterials] = useState<
+    MaterialAsset[] | null
+  >(null);
 
   // Upload state tracking
   const [sampleStatus, setSampleStatus] = useState<SampleStatus>("idle");
   const [sampleError, setSampleError] = useState<string | null>(null);
   const [sampleProgress, setSampleProgress] = useState(0);
-  const [currentSampleName, setCurrentSampleName] = useState<string | null>(null);
+  const [currentSampleName, setCurrentSampleName] = useState<string | null>(
+    null,
+  );
   const [materialsState, setMaterialsState] = useState<MaterialsState>({
     status: "idle",
     errors: [],
@@ -186,10 +194,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [briefDirty, setBriefDirty] = useState(false);
   const [usedDemoFallback, setUsedDemoFallback] = useState(false);
 
-  const activeDemo = useMemo(
-    () => getDemoByTemplate(templateId),
-    [templateId],
-  );
+  const activeDemo = useMemo(() => getDemoByTemplate(templateId), [templateId]);
   const displayStructure = activeStructure ?? activeDemo.structure;
   const displayMaterials = activeMaterials ?? activeDemo.materials;
   const activeTimeline = generatedTimeline ?? activeDemo.timeline;
@@ -296,16 +301,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     try {
       setStatusKey("status.generating.scene");
       const provisionalScenes: import("@bod/shared").TimelineScene[] = [];
-      const pipeline = await runCreativePipeline({
-        structure: generateInput.structure,
-        brief: generateInput.brief,
-        materials: generateInput.materials,
-        memory: { priorPlan: executablePlan, answers: activeProject?.creativeAnswers ?? [] },
-      }, (event) => {
-        if (event.type !== "scene") return;
-        provisionalScenes.push(event.payload);
-        setGeneratedTimeline({ id: "provisional-timeline", title: effectiveBrief.title, totalDurationSeconds: provisionalScenes.reduce((sum, scene) => sum + scene.durationSeconds, 0), scenes: [...provisionalScenes], packagingSummary: [], validationNotes: ["生成中，最终方案尚未确认"] });
-      });
+      const pipeline = await runCreativePipeline(
+        {
+          structure: generateInput.structure,
+          brief: generateInput.brief,
+          materials: generateInput.materials,
+          memory: {
+            priorPlan: executablePlan,
+            answers: activeProject?.creativeAnswers ?? [],
+          },
+        },
+        (event) => {
+          if (event.type !== "scene") return;
+          provisionalScenes.push(event.payload);
+          setGeneratedTimeline({
+            id: "provisional-timeline",
+            title: effectiveBrief.title,
+            totalDurationSeconds: provisionalScenes.reduce(
+              (sum, scene) => sum + scene.durationSeconds,
+              0,
+            ),
+            scenes: [...provisionalScenes],
+            packagingSummary: [],
+            validationNotes: ["生成中，最终方案尚未确认"],
+          });
+        },
+      );
       setStoryboardDraft(pipeline.storyboard);
       setMaterialDiagnosis(pipeline.diagnosis);
       setExecutablePlan(pipeline.executablePlan);
@@ -534,9 +555,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         adjustments: { pacing: options.pacing },
       });
       const regenerated = result.timeline.scenes.find(
-        (s, i) =>
-          s.id === sceneId ||
-          activeTimeline.scenes[i]?.id === sceneId,
+        (s, i) => s.id === sceneId || activeTimeline.scenes[i]?.id === sceneId,
       );
       if (regenerated) {
         updateScene(sceneId, {

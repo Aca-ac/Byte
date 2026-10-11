@@ -6,8 +6,16 @@ vi.mock("node:child_process", () => ({
   execFile: (
     cmd: string,
     args: string[],
-    callback: (error: Error | null, stdout: string, stderr: string) => void,
-  ) => mockExecFile(cmd, args, callback),
+    optionsOrCallback:
+      | object
+      | ((error: Error | null, stdout: string, stderr: string) => void),
+    callback?: (error: Error | null, stdout: string, stderr: string) => void,
+  ) =>
+    mockExecFile(
+      cmd,
+      args,
+      typeof optionsOrCallback === "function" ? optionsOrCallback : callback,
+    ),
 }));
 
 import { detectSilence } from "../src/analysis/audioAnalysis";
@@ -17,7 +25,11 @@ import { detectSceneBoundaries } from "../src/analysis/sceneDetection";
 import { recommendSegments } from "../src/analysis/segmentRecommendation";
 import { classifyShots } from "../src/analysis/shotClassification";
 import { FfprobeError } from "../src/analysis/types";
-import type { AudioAnalysisResult, SceneBoundary, ShotClassification } from "../src/analysis/types";
+import type {
+  AudioAnalysisResult,
+  SceneBoundary,
+  ShotClassification,
+} from "../src/analysis/types";
 
 describe("getVideoMetadata", () => {
   it("parses valid ffprobe JSON correctly", async () => {
@@ -66,11 +78,7 @@ describe("getVideoMetadata", () => {
       stderr: "ffprobe: not found",
     });
     mockExecFile.mockImplementationOnce(
-      (
-        _cmd: string,
-        _args: string[],
-        callback: (error: Error) => void,
-      ) => {
+      (_cmd: string, _args: string[], callback: (error: Error) => void) => {
         callback(err);
       },
     );
@@ -145,11 +153,7 @@ describe("detectSceneBoundaries", () => {
 
     const err = Object.assign(new Error("ffmpeg exited"), { stderr });
     mockExecFile.mockImplementationOnce(
-      (
-        _cmd: string,
-        _args: string[],
-        callback: (error: Error) => void,
-      ) => {
+      (_cmd: string, _args: string[], callback: (error: Error) => void) => {
         callback(err);
       },
     );
@@ -173,11 +177,7 @@ describe("detectSceneBoundaries", () => {
       stderr: "[Parsed_showinfo_1 @ 0x7f] n:0 pts:0 pts_time:0\n",
     });
     mockExecFile.mockImplementationOnce(
-      (
-        _cmd: string,
-        _args: string[],
-        callback: (error: Error) => void,
-      ) => {
+      (_cmd: string, _args: string[], callback: (error: Error) => void) => {
         callback(err);
       },
     );
@@ -220,11 +220,7 @@ describe("detectSilence", () => {
     ].join("\n");
     const err = Object.assign(new Error("ffmpeg"), { stderr: silentStderr });
     mockExecFile.mockImplementationOnce(
-      (
-        _cmd: string,
-        _args: string[],
-        callback: (error: Error) => void,
-      ) => {
+      (_cmd: string, _args: string[], callback: (error: Error) => void) => {
         callback(err);
       },
     );
@@ -299,9 +295,33 @@ describe("scoreHighlights", () => {
   ];
 
   const classifications: ShotClassification[] = [
-    { sceneIndex: 0, startTimeSeconds: 0, endTimeSeconds: 2, durationSeconds: 2, shotType: "fast_cut", motionScore: 0.85, brightnessMean: 140 },
-    { sceneIndex: 1, startTimeSeconds: 2, endTimeSeconds: 6, durationSeconds: 4, shotType: "medium", motionScore: 0.45, brightnessMean: 180 },
-    { sceneIndex: 2, startTimeSeconds: 6, endTimeSeconds: 10, durationSeconds: 4, shotType: "wide_static", motionScore: 0.2, brightnessMean: 90 },
+    {
+      sceneIndex: 0,
+      startTimeSeconds: 0,
+      endTimeSeconds: 2,
+      durationSeconds: 2,
+      shotType: "fast_cut",
+      motionScore: 0.85,
+      brightnessMean: 140,
+    },
+    {
+      sceneIndex: 1,
+      startTimeSeconds: 2,
+      endTimeSeconds: 6,
+      durationSeconds: 4,
+      shotType: "medium",
+      motionScore: 0.45,
+      brightnessMean: 180,
+    },
+    {
+      sceneIndex: 2,
+      startTimeSeconds: 6,
+      endTimeSeconds: 10,
+      durationSeconds: 4,
+      shotType: "wide_static",
+      motionScore: 0.2,
+      brightnessMean: 90,
+    },
   ];
 
   it("scores all scenes between 0-1", () => {
@@ -343,15 +363,72 @@ describe("scoreHighlights", () => {
 
 describe("recommendSegments", () => {
   const highlights = [
-    { sceneIndex: 0, startTimeSeconds: 0, endTimeSeconds: 2, score: 0.82, factors: { motionIntensity: 0.9, audioPresence: 0.7, visualVariety: 0.6, positionBonus: 0.3 } },
-    { sceneIndex: 1, startTimeSeconds: 2, endTimeSeconds: 6, score: 0.55, factors: { motionIntensity: 0.5, audioPresence: 0.5, visualVariety: 0.5, positionBonus: 0.2 } },
-    { sceneIndex: 2, startTimeSeconds: 6, endTimeSeconds: 10, score: 0.35, factors: { motionIntensity: 0.2, audioPresence: 0.4, visualVariety: 0.3, positionBonus: 0.05 } },
+    {
+      sceneIndex: 0,
+      startTimeSeconds: 0,
+      endTimeSeconds: 2,
+      score: 0.82,
+      factors: {
+        motionIntensity: 0.9,
+        audioPresence: 0.7,
+        visualVariety: 0.6,
+        positionBonus: 0.3,
+      },
+    },
+    {
+      sceneIndex: 1,
+      startTimeSeconds: 2,
+      endTimeSeconds: 6,
+      score: 0.55,
+      factors: {
+        motionIntensity: 0.5,
+        audioPresence: 0.5,
+        visualVariety: 0.5,
+        positionBonus: 0.2,
+      },
+    },
+    {
+      sceneIndex: 2,
+      startTimeSeconds: 6,
+      endTimeSeconds: 10,
+      score: 0.35,
+      factors: {
+        motionIntensity: 0.2,
+        audioPresence: 0.4,
+        visualVariety: 0.3,
+        positionBonus: 0.05,
+      },
+    },
   ];
 
   const classifications: ShotClassification[] = [
-    { sceneIndex: 0, startTimeSeconds: 0, endTimeSeconds: 2, durationSeconds: 2, shotType: "fast_cut", motionScore: 0.85, brightnessMean: 140 },
-    { sceneIndex: 1, startTimeSeconds: 2, endTimeSeconds: 6, durationSeconds: 4, shotType: "medium", motionScore: 0.45, brightnessMean: 180 },
-    { sceneIndex: 2, startTimeSeconds: 6, endTimeSeconds: 10, durationSeconds: 4, shotType: "wide_static", motionScore: 0.2, brightnessMean: 90 },
+    {
+      sceneIndex: 0,
+      startTimeSeconds: 0,
+      endTimeSeconds: 2,
+      durationSeconds: 2,
+      shotType: "fast_cut",
+      motionScore: 0.85,
+      brightnessMean: 140,
+    },
+    {
+      sceneIndex: 1,
+      startTimeSeconds: 2,
+      endTimeSeconds: 6,
+      durationSeconds: 4,
+      shotType: "medium",
+      motionScore: 0.45,
+      brightnessMean: 180,
+    },
+    {
+      sceneIndex: 2,
+      startTimeSeconds: 6,
+      endTimeSeconds: 10,
+      durationSeconds: 4,
+      shotType: "wide_static",
+      motionScore: 0.2,
+      brightnessMean: 90,
+    },
   ];
 
   it("recommends hook-adjacent phases for early high-energy shots", () => {
@@ -367,15 +444,21 @@ describe("recommendSegments", () => {
     // late wide_static shot should be recommended for cta
     const last = result.find((r) => r.sceneIndex === 2);
     expect(last).toBeDefined();
-    expect(last!.suitableFor.some((s) => s === "cta" || s === "transition")).toBe(true);
+    expect(
+      last!.suitableFor.some((s) => s === "cta" || s === "transition"),
+    ).toBe(true);
   });
 
   it("sorts results with hook candidates first", () => {
     const result = recommendSegments(highlights, classifications);
     expect(result.length).toBe(3);
     // hook candidates should appear before non-hook
-    const firstHookIdx = result.findIndex((r) => r.suitableFor.includes("hook"));
-    const firstNonHookIdx = result.findIndex((r) => !r.suitableFor.includes("hook"));
+    const firstHookIdx = result.findIndex((r) =>
+      r.suitableFor.includes("hook"),
+    );
+    const firstNonHookIdx = result.findIndex(
+      (r) => !r.suitableFor.includes("hook"),
+    );
     if (firstHookIdx >= 0 && firstNonHookIdx >= 0) {
       expect(firstHookIdx).toBeLessThan(firstNonHookIdx);
     }

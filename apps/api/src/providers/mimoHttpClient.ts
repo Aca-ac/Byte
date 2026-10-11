@@ -44,7 +44,9 @@ export function normalizeMiMoFps(fps: number): number {
   return Math.max(0.1, fps);
 }
 
-export function normalizeMiMoMediaResolution(value: string): MiMoMediaResolution {
+export function normalizeMiMoMediaResolution(
+  value: string,
+): MiMoMediaResolution {
   return value === "max" ? "max" : "default";
 }
 
@@ -100,6 +102,12 @@ async function requestMimoCompletionInner(
   return content;
 }
 
-export function requestMimoCompletion(...args: Parameters<typeof requestMimoCompletionInner>): Promise<string> {
-  return ioQueue.run(() => measureOperation("mimo", () => requestMimoCompletionInner(...args)));
+export function requestMimoCompletion(
+  ...args: Parameters<typeof requestMimoCompletionInner>
+): Promise<string> {
+  return ioQueue.run(
+    () => measureOperation("mimo", () => requestMimoCompletionInner(...args)),
+    providerRequestContext.getStore()?.signal,
+  );
 }
+import { providerRequestContext } from "./requestContext";

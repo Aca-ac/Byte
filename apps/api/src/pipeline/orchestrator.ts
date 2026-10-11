@@ -37,11 +37,17 @@ import {
 
 // ── Step 5: Video Generation Prep ───────────────────────────────
 
-function buildVideoGenerationPrep(timeline: GeneratedTimeline): VideoGenerationPrep {
+function buildVideoGenerationPrep(
+  timeline: GeneratedTimeline,
+): VideoGenerationPrep {
   const scenesForGeneration = timeline.scenes.map((scene) => ({
     sceneId: scene.id,
     sceneTitle: scene.title,
-    prompt: buildSeedanceScenePrompt(scene.script, scene.visualDirection, scene.packaging),
+    prompt: buildSeedanceScenePrompt(
+      scene.script,
+      scene.visualDirection,
+      scene.packaging,
+    ),
     durationSeconds: scene.durationSeconds,
     ratio: "16:9",
     sourceSlotPhase: scene.id.split("-").slice(1).join("-"),
@@ -181,7 +187,9 @@ export async function runOrchestrator(options: {
     templateId: input.templateId,
     contentTags: contentTags(input),
     goal: input.brief.goal,
-    materialTypes: [...new Set(input.materials.map((material) => material.type))],
+    materialTypes: [
+      ...new Set(input.materials.map((material) => material.type)),
+    ],
     limit: 3,
   });
 

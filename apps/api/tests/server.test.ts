@@ -363,7 +363,10 @@ describe("HTTP API", () => {
       payload: parts.join("\r\n") + "\r\n",
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json()).toMatchObject({ error: expect.stringContaining("Unsupported"), code: "BAD_REQUEST" });
+    expect(res.json()).toMatchObject({
+      error: expect.stringContaining("Unsupported"),
+      code: "BAD_REQUEST",
+    });
   });
 
   // ---- upload happy path --------------------------------------------------
@@ -457,7 +460,9 @@ describe("HTTP API", () => {
     expect(body.timeline.scenes.length).toBeGreaterThan(2);
     expect(body.gapReport).toBeDefined();
     // hook scene should reflect the override
-    const hookScene = body.timeline.scenes.find((s: { title: string }) => s.title === demoCase.structure.slots[0].role);
+    const hookScene = body.timeline.scenes.find(
+      (s: { title: string }) => s.title === demoCase.structure.slots[0].role,
+    );
     expect(hookScene?.script).toBe("悬念式开场");
   });
 
@@ -540,8 +545,12 @@ describe("HTTP API", () => {
     });
     expect(res.statusCode).toBe(200);
     // "done" must be the last event type
-    const chunks = res.body.split("\n").filter((l: string) => l.startsWith("data: "));
-    const lastChunk = JSON.parse(chunks[chunks.length - 1].replace("data: ", ""));
+    const chunks = res.body
+      .split("\n")
+      .filter((l: string) => l.startsWith("data: "));
+    const lastChunk = JSON.parse(
+      chunks[chunks.length - 1].replace("data: ", ""),
+    );
     expect(lastChunk.type).toBe("done");
   });
 
@@ -634,7 +643,10 @@ describe("HTTP API", () => {
       payload: parts.join("\r\n") + "\r\n",
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json()).toMatchObject({ error: expect.stringContaining("rejected"), code: "BAD_REQUEST" });
+    expect(res.json()).toMatchObject({
+      error: expect.stringContaining("rejected"),
+      code: "BAD_REQUEST",
+    });
     expect(res.json().details).toBeDefined();
     expect(res.json().details.length).toBeGreaterThan(0);
   });
@@ -651,7 +663,9 @@ describe("HTTP API", () => {
     });
     expect(res.statusCode).toBe(200);
     const data = res.json();
-    expect(data.publicUrl).toMatch(/^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/i);
+    expect(data.publicUrl).toMatch(
+      /^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/i,
+    );
     expect(data.analysisStatus).toBe("pending");
   });
 
@@ -817,9 +831,7 @@ describe("HTTP API", () => {
   };
 
   describe("Admin AI Config API", () => {
-    const adminConfigDataDir = mkdtempSync(
-      join(tmpdir(), "bod-admin-config-"),
-    );
+    const adminConfigDataDir = mkdtempSync(join(tmpdir(), "bod-admin-config-"));
 
     beforeAll(() => {
       process.env.RUNTIME_CONFIG_DATA_DIR = adminConfigDataDir;
@@ -927,7 +939,11 @@ describe("HTTP API", () => {
       expect(res.statusCode).toBe(200);
       const body = res.json();
       // Keys should contain asterisks after masking
-      for (const key of [body.mimo.apiKey, body.deepseek.apiKey, body.seedance.apiKey]) {
+      for (const key of [
+        body.mimo.apiKey,
+        body.deepseek.apiKey,
+        body.seedance.apiKey,
+      ]) {
         if (key.length > 0) {
           expect(key).toContain("****");
         }

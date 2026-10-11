@@ -1,4 +1,7 @@
-import { CreativePipelineResultSchema, CreativeStreamEventSchema } from "@bod/shared";
+import {
+  CreativePipelineResultSchema,
+  CreativeStreamEventSchema,
+} from "@bod/shared";
 import type {
   ContentBrief,
   CreativeRun,
@@ -43,7 +46,10 @@ export interface UploadError {
   details?: string;
 }
 
-export function parseUploadError(status: number, body?: { error?: string; details?: string }): UploadError {
+export function parseUploadError(
+  status: number,
+  body?: { error?: string; details?: string },
+): UploadError {
   const fallbackMessages: Record<number, string> = {
     400: "upload.error.400",
     413: "upload.error.413",
@@ -78,7 +84,10 @@ export interface StreamHandlers {
 export async function uploadFile(file: File): Promise<UploadAssetResponse> {
   const form = new FormData();
   form.append("file", file);
-  const response = await apiFetch("/api/upload", { method: "POST", body: form });
+  const response = await apiFetch("/api/upload", {
+    method: "POST",
+    body: form,
+  });
   if (!response.ok) {
     let body: { error?: string; details?: string } | undefined;
     try {
@@ -201,7 +210,9 @@ export interface AdjustResponse {
   timeline: GeneratedTimeline;
 }
 
-export async function adjustTimeline(input: AdjustInput): Promise<AdjustResponse> {
+export async function adjustTimeline(
+  input: AdjustInput,
+): Promise<AdjustResponse> {
   const response = await apiFetch("/api/generate/adjust", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -237,15 +248,20 @@ export async function completeBrief(input: {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
   });
-  return parseProjectResponse<{ brief: ContentBrief; assumptions: string[] }>(response);
+  return parseProjectResponse<{ brief: ContentBrief; assumptions: string[] }>(
+    response,
+  );
 }
 
-export async function runCreativePipeline(input: {
-  structure: ViralStructure;
-  brief: ContentBrief;
-  materials: MaterialAsset[];
-  memory?: import("@bod/shared").PlanningMemory;
-}, onEvent?: (event: import("@bod/shared").CreativeStreamEvent) => void): Promise<{
+export async function runCreativePipeline(
+  input: {
+    structure: ViralStructure;
+    brief: ContentBrief;
+    materials: MaterialAsset[];
+    memory?: import("@bod/shared").PlanningMemory;
+  },
+  onEvent?: (event: import("@bod/shared").CreativeStreamEvent) => void,
+): Promise<{
   storyboard: StoryboardDraft;
   diagnosis: MaterialDiagnosis;
   executablePlan: ExecutablePlan;
@@ -265,40 +281,94 @@ export async function runCreativePipeline(input: {
   }>(response);
 }
 
-async function streamCreativePipeline(input: { structure: ViralStructure; brief: ContentBrief; materials: MaterialAsset[]; memory?: import("@bod/shared").PlanningMemory }, onEvent: (event: import("@bod/shared").CreativeStreamEvent) => void): Promise<import("@bod/shared").CreativePipelineResult> {
+async function streamCreativePipeline(
+  input: {
+    structure: ViralStructure;
+    brief: ContentBrief;
+    materials: MaterialAsset[];
+    memory?: import("@bod/shared").PlanningMemory;
+  },
+  onEvent: (event: import("@bod/shared").CreativeStreamEvent) => void,
+): Promise<import("@bod/shared").CreativePipelineResult> {
   const controller = new AbortController();
-  const response = await apiFetch("/api/creative/pipeline/stream", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input), signal: controller.signal });
-  if (!response.ok || !response.body) throw new Error(`Creative stream failed: ${response.status}`);
+  const handshake = setTimeout(
+    () => controller.abort(new Error("Creative stream connection timeout")),
+    30_000,
+  );
+  let response: Response;
+  try {
+    response = await apiFetch("/api/creative/pipeline/stream", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(handshake);
+  }
+  if (!response.ok || !response.body)
+    throw new Error(`Creative stream failed: ${response.status}`);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let result: import("@bod/shared").CreativePipelineResult | undefined;
   let completed = false;
   let idle: ReturnType<typeof setTimeout>;
-  const reset = () => { clearTimeout(idle); idle = setTimeout(() => controller.abort(new Error("Creative stream idle timeout")), 180_000); };
-  const total = setTimeout(() => controller.abort(new Error("Creative stream total timeout")), 15 * 60_000);
+  const reset = () => {
+    clearTimeout(idle);
+    idle = setTimeout(
+      () => controller.abort(new Error("Creative stream idle timeout")),
+      180_000,
+    );
+  };
+  const total = setTimeout(
+    () => controller.abort(new Error("Creative stream total timeout")),
+    15 * 60_000,
+  );
+  const abortRead = () => {
+    void reader.cancel(controller.signal.reason).catch(() => undefined);
+  };
+  controller.signal.addEventListener("abort", abortRead, { once: true });
   const processLine = (line: string) => {
     if (!line.startsWith("data:")) return;
-    const event = CreativeStreamEventSchema.parse(JSON.parse(line.slice(5).trim()));
+    const event = CreativeStreamEventSchema.parse(
+      JSON.parse(line.slice(5).trim()),
+    );
     if (event.type === "error") throw new Error(event.payload);
-    if (event.type === "result") result = CreativePipelineResultSchema.parse(event.payload);
+    if (event.type === "result")
+      result = CreativePipelineResultSchema.parse(event.payload);
     if (event.type === "done") completed = true;
     onEvent(event);
   };
   reset();
   try {
     for (;;) {
-      const item = await reader.read(); if (item.done) break;
-      reset(); buffer += decoder.decode(item.value, { stream: true });
-      if (buffer.length > 2_000_000) throw new Error("Creative event exceeded size budget");
+      const item = await reader.read();
+      controller.signal.throwIfAborted();
+      if (item.done) break;
+      reset();
+      buffer += decoder.decode(item.value, { stream: true });
+      if (buffer.length > 2_000_000)
+        throw new Error("Creative event exceeded size budget");
       let newline: number;
-      while ((newline = buffer.indexOf("\n")) >= 0) { const line = buffer.slice(0, newline).trim(); buffer = buffer.slice(newline + 1); processLine(line); }
+      while ((newline = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        processLine(line);
+      }
       if (completed) break;
     }
     if (buffer.trim()) processLine(buffer.trim());
-    if (!completed || !result) throw new Error("Creative stream ended before final result");
+    if (!completed || !result)
+      throw new Error("Creative stream ended before final result");
     return result;
-  } finally { clearTimeout(idle!); clearTimeout(total); await reader.cancel().catch(() => undefined); reader.releaseLock(); }
+  } finally {
+    clearTimeout(idle!);
+    clearTimeout(total);
+    controller.signal.removeEventListener("abort", abortRead);
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
 }
 
 export async function createStoryboardDraft(input: {
@@ -451,7 +521,9 @@ export async function createVideoJob(
 export async function fetchVideoJob(
   jobId: string,
 ): Promise<VideoJobStatusResponse> {
-  const response = await apiFetch(`/api/video/jobs/${encodeURIComponent(jobId)}`);
+  const response = await apiFetch(
+    `/api/video/jobs/${encodeURIComponent(jobId)}`,
+  );
   return parseProjectResponse<VideoJobStatusResponse>(response);
 }
 
@@ -473,7 +545,10 @@ export async function createWorkflowJob(
 ): Promise<WorkflowJob> {
   const response = await apiFetch("/api/video/workflows", {
     method: "POST",
-    headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
+    headers: {
+      "content-type": "application/json",
+      "idempotency-key": idempotencyKey,
+    },
     body: JSON.stringify(input),
   });
   return parseProjectResponse<WorkflowJob>(response);
@@ -635,7 +710,10 @@ export async function updateMiMoConfig(
 ): Promise<AdminMiMoConfig> {
   const body: Record<string, unknown> = { ...config };
   // Never send empty or masked key — only send if user provided a new full key
-  if (!body.apiKey || (typeof body.apiKey === "string" && body.apiKey.includes("****"))) {
+  if (
+    !body.apiKey ||
+    (typeof body.apiKey === "string" && body.apiKey.includes("****"))
+  ) {
     delete body.apiKey;
   }
   const response = await apiFetch("/api/admin/config/mimo", {
@@ -655,7 +733,10 @@ export async function updateDeepSeekConfig(
   config: Omit<AdminDeepSeekConfig, "apiKey"> & { apiKey?: string },
 ): Promise<AdminDeepSeekConfig> {
   const body: Record<string, unknown> = { ...config };
-  if (!body.apiKey || (typeof body.apiKey === "string" && body.apiKey.includes("****"))) {
+  if (
+    !body.apiKey ||
+    (typeof body.apiKey === "string" && body.apiKey.includes("****"))
+  ) {
     delete body.apiKey;
   }
   const response = await apiFetch("/api/admin/config/deepseek", {
@@ -691,7 +772,10 @@ export async function updateSeedanceConfig(
   config: Omit<AdminSeedanceConfig, "apiKey"> & { apiKey?: string },
 ): Promise<AdminSeedanceConfig> {
   const body: Record<string, unknown> = { ...config };
-  if (!body.apiKey || (typeof body.apiKey === "string" && body.apiKey.includes("****"))) {
+  if (
+    !body.apiKey ||
+    (typeof body.apiKey === "string" && body.apiKey.includes("****"))
+  ) {
     delete body.apiKey;
   }
   const response = await apiFetch("/api/admin/config/seedance", {
@@ -722,7 +806,9 @@ export async function testConnection(
   return response.json();
 }
 
-export async function fetchAdminPrompts(token: string): Promise<AdminPromptListResponse> {
+export async function fetchAdminPrompts(
+  token: string,
+): Promise<AdminPromptListResponse> {
   const response = await apiFetch("/api/admin/prompts", {
     headers: adminHeaders(token),
   });
@@ -733,9 +819,12 @@ export async function fetchAdminPrompt(
   token: string,
   id: string,
 ): Promise<AdminPromptResponse> {
-  const response = await apiFetch(`/api/admin/prompts/${encodeURIComponent(id)}`, {
-    headers: adminHeaders(token),
-  });
+  const response = await apiFetch(
+    `/api/admin/prompts/${encodeURIComponent(id)}`,
+    {
+      headers: adminHeaders(token),
+    },
+  );
   return parseProjectResponse<AdminPromptResponse>(response);
 }
 
@@ -744,11 +833,14 @@ export async function createAdminPromptVersion(
   id: string,
   input: CreatePromptVersionInput,
 ): Promise<AdminPromptResponse> {
-  const response = await apiFetch(`/api/admin/prompts/${encodeURIComponent(id)}/versions`, {
-    method: "POST",
-    headers: adminHeaders(token),
-    body: JSON.stringify(input),
-  });
+  const response = await apiFetch(
+    `/api/admin/prompts/${encodeURIComponent(id)}/versions`,
+    {
+      method: "POST",
+      headers: adminHeaders(token),
+      body: JSON.stringify(input),
+    },
+  );
   return parseProjectResponse<AdminPromptResponse>(response);
 }
 
@@ -757,11 +849,14 @@ export async function activateAdminPromptVersion(
   id: string,
   version: string,
 ): Promise<AdminPromptResponse> {
-  const response = await apiFetch(`/api/admin/prompts/${encodeURIComponent(id)}/active-version`, {
-    method: "PUT",
-    headers: adminHeaders(token),
-    body: JSON.stringify({ version }),
-  });
+  const response = await apiFetch(
+    `/api/admin/prompts/${encodeURIComponent(id)}/active-version`,
+    {
+      method: "PUT",
+      headers: adminHeaders(token),
+      body: JSON.stringify({ version }),
+    },
+  );
   return parseProjectResponse<AdminPromptResponse>(response);
 }
 
@@ -769,18 +864,27 @@ export async function rollbackAdminPrompt(
   token: string,
   id: string,
 ): Promise<AdminPromptResponse> {
-  const response = await apiFetch(`/api/admin/prompts/${encodeURIComponent(id)}/rollback`, {
-    method: "POST",
-    headers: adminHeaders(token),
-  });
+  const response = await apiFetch(
+    `/api/admin/prompts/${encodeURIComponent(id)}/rollback`,
+    {
+      method: "POST",
+      headers: adminHeaders(token),
+    },
+  );
   return parseProjectResponse<AdminPromptResponse>(response);
 }
 async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
   let username: string | null = null;
-  try { username = localStorage.getItem("bod-username")?.trim() ?? null; } catch { username = null; }
+  try {
+    username = localStorage.getItem("bod-username")?.trim() ?? null;
+  } catch {
+    username = null;
+  }
   if (!username) return init === undefined ? fetch(input) : fetch(input, init);
   const headers = new Headers(init?.headers);
   headers.set("x-user-id", encodeURIComponent(username));
-  return fetch(input, { ...init, headers: Object.fromEntries(headers.entries()) });
+  return fetch(input, {
+    ...init,
+    headers: Object.fromEntries(headers.entries()),
+  });
 }
-

@@ -514,3 +514,11 @@
 - Updated product scope to reflect existing P1 rendering implementation with runtime limitations.
 - Verification: 25 selected API tests and API typecheck passed.
 
+## Final integration verification
+
+- Independent code review found IO/admission bypasses, streaming prompt override compatibility and cancellation boundaries; fixed them and added regression coverage.
+- Live localhost HTTP tests verify provider SSE chunk handling and canonical workbench scenes arriving before the final model timeline. Stream DONE releases the IO permit; activated admin prompts remain applied.
+- Queue cancellation, saturated route admission, nested Agent submission cancellation, active Remotion cancellation and signed-image contracts are covered. Logs correlate request/run/job IDs, IO/render gauges expose capacity, and legacy polling joins concurrent requests.
+- Final required commands passed: lint, typecheck, test, test:contracts and build. Full suites: shared 81, API 323, web 104, renderer 7 (515 total). Contract-only suite: 64 (already included in shared tests).
+- Build reports a non-blocking frontend chunk-size warning (~564 kB minified). Real paid providers and production media quality were not exercised; no Redis/DB or unverified webhook implementation was added.
+

@@ -83,10 +83,29 @@ export function createDeepSeekProvider(): DeepSeekProvider {
     name: "deepseek",
     async *planTransferStream(input) {
       const config = buildConfig();
-      const prompt = buildTransferPlanningPrompt(compactContext(input));
-      const ndjson = "输出 NDJSON，每行一个严格 JSON 事件，不用 Markdown。事件：{type:'gapReport',payload:GapReport}、每个 {type:'scene',payload:TimelineScene}、最后 {type:'timeline',payload:GeneratedTimeline}。将单引号写成 JSON 双引号。最后 timeline.scenes 必须完全等于已输出 scenes。scene 从 0 秒连续排列，totalDurationSeconds 为时长之和。不输出 done。";
-      const materials = input.materialUnderstanding.analyzedMaterials.map((material) => ({ id: material.assetId })) as import("@bod/shared").MaterialAsset[];
-      yield* parsePlanStream(requestTextStream(config, getDeepSeekConfig().model, ndjson, `${prompt}\n\n${ndjson}`), input.structure, materials);
+      const promptInput = compactContext(input);
+      const prompt = await resolveRuntimePrompt({
+        provider: "deepseek",
+        step: "planTransfer",
+        fallbackSystemPrompt: getSystemPrompt("deepseek", "planTransfer"),
+        fallbackUserPrompt: buildTransferPlanningPrompt(promptInput),
+        input: promptInput,
+      });
+      const ndjson =
+        "输出 NDJSON，每行一个严格 JSON 事件，不用 Markdown。事件：{type:'gapReport',payload:GapReport}、每个 {type:'scene',payload:TimelineScene}、最后 {type:'timeline',payload:GeneratedTimeline}。将单引号写成 JSON 双引号。最后 timeline.scenes 必须完全等于已输出 scenes。scene 从 0 秒连续排列，totalDurationSeconds 为时长之和。不输出 done。";
+      const materials = input.materialUnderstanding.analyzedMaterials.map(
+        (material) => ({ id: material.assetId }),
+      ) as import("@bod/shared").MaterialAsset[];
+      yield* parsePlanStream(
+        requestTextStream(
+          config,
+          getDeepSeekConfig().model,
+          `${prompt.systemPrompt}\n${ndjson}`,
+          `${prompt.userPrompt}\n\n${ndjson}`,
+        ),
+        input.structure,
+        materials,
+      );
     },
 
     async understandMaterials(
@@ -105,7 +124,10 @@ export function createDeepSeekProvider(): DeepSeekProvider {
       const runtimePrompt = await resolveRuntimePrompt({
         provider: "deepseek",
         step: "understandMaterials",
-        fallbackSystemPrompt: getSystemPrompt("deepseek", "understandMaterials"),
+        fallbackSystemPrompt: getSystemPrompt(
+          "deepseek",
+          "understandMaterials",
+        ),
         fallbackUserPrompt: fallbackPrompt,
         input: promptInput,
       });

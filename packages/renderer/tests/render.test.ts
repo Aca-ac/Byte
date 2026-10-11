@@ -17,11 +17,40 @@ import { renderTimeline, clearRenderCache } from "../src/render";
 import { demoCases } from "@bod/shared";
 
 describe("renderTimeline", () => {
+  it("propagates cancellation to an active Remotion render", async () => {
+    const controller = new AbortController();
+    mockBundle.mockResolvedValue("/fake/bundle");
+    mockSelectComposition.mockResolvedValue({ durationInFrames: 300 });
+    mockRenderMedia.mockImplementationOnce(
+      (input: { cancelSignal: (callback: () => void) => void }) =>
+        new Promise((_resolve, reject) => {
+          input.cancelSignal(() => reject(new Error("render cancelled")));
+          controller.abort(new Error("shutdown"));
+        }),
+    );
+    await expect(
+      renderTimeline({
+        timeline: demoCases[0].timeline,
+        outputPath: "/tmp/cancelled.mp4",
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow("render cancelled");
+  });
   it("bundles once when renders start concurrently", async () => {
-    mockBundle.mockImplementation(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); return "/fake/bundle"; });
+    mockBundle.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return "/fake/bundle";
+    });
     mockSelectComposition.mockResolvedValue({ durationInFrames: 300 });
     mockRenderMedia.mockResolvedValue(undefined);
-    await Promise.all(["a", "b"].map((name) => renderTimeline({ timeline: demoCases[0].timeline, outputPath: `/tmp/${name}.mp4` })));
+    await Promise.all(
+      ["a", "b"].map((name) =>
+        renderTimeline({
+          timeline: demoCases[0].timeline,
+          outputPath: `/tmp/${name}.mp4`,
+        }),
+      ),
+    );
     expect(mockBundle).toHaveBeenCalledTimes(1);
   });
 

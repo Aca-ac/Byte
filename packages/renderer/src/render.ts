@@ -6,9 +6,6 @@ import { TIMELINE_COMPOSITION_ID } from "./compositions/TimelineComposition";
 import { FILM_COMPOSITION_ID } from "./compositions/FilmComposition";
 import type { RenderSceneInput } from "./types";
 
-// P1 — interface reserved. Full MP4 export pending issue #8 decision.
-// The render pipeline is wired and testable, but not part of the P0 demo scope.
-
 let cachedBundleUrl: string | null = null;
 let pendingBundle: Promise<string> | null = null;
 let rendererModule: Promise<typeof import("@remotion/renderer")> | null = null;
@@ -22,12 +19,13 @@ export function clearRenderCache(): void {
 async function getBundleUrl(): Promise<string> {
   if (cachedBundleUrl) return cachedBundleUrl;
   if (pendingBundle) return pendingBundle;
-  pendingBundle = buildBundle().finally(() => { pendingBundle = null; });
+  pendingBundle = buildBundle().finally(() => {
+    pendingBundle = null;
+  });
   return pendingBundle;
 }
 
 async function buildBundle(): Promise<string> {
-
   const { bundle } = await (bundlerModule ??= import("@remotion/bundler"));
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -53,6 +51,7 @@ async function buildBundle(): Promise<string> {
 }
 
 export interface RenderTimelineInput {
+  signal?: AbortSignal;
   timeline: GeneratedTimeline;
   outputPath: string;
   onProgress?: (percent: number) => void;
@@ -65,10 +64,37 @@ export interface RenderTimelineOutput {
   durationSeconds: number;
 }
 
+async function withRenderCancellation<Result>(
+  signal: AbortSignal | undefined,
+  operation: (
+    cancelSignal?: import("@remotion/renderer").CancelSignal,
+  ) => Promise<Result>,
+): Promise<Result> {
+  signal?.throwIfAborted();
+  const callbacks = new Set<() => void>();
+  const cancelSignal = signal
+    ? (callback: () => void) => {
+        if (signal.aborted) callback();
+        else {
+          callbacks.add(callback);
+          signal.addEventListener("abort", callback, { once: true });
+        }
+      }
+    : undefined;
+  try {
+    return await operation(cancelSignal);
+  } finally {
+    for (const callback of callbacks)
+      signal?.removeEventListener("abort", callback);
+  }
+}
+
 export async function renderTimeline(
   input: RenderTimelineInput,
 ): Promise<RenderTimelineOutput> {
-  const { renderMedia, selectComposition } = await (rendererModule ??= import("@remotion/renderer"));
+  input.signal?.throwIfAborted();
+  const { renderMedia, selectComposition } = await (rendererModule ??=
+    import("@remotion/renderer"));
 
   const serveUrl = await getBundleUrl();
   const fps = input.fps ?? 30;
@@ -79,17 +105,23 @@ export async function renderTimeline(
     inputProps: { timeline: input.timeline, fps },
   });
 
-  await renderMedia({
-    concurrency: Math.max(1, Math.min(8, Number(process.env.REMOTION_CONCURRENCY) || 1)),
-    composition,
-    serveUrl,
-    codec: input.codec ?? "h264",
-    outputLocation: input.outputPath,
-    inputProps: { timeline: input.timeline, fps },
-    onProgress: ({ progress }) => {
-      input.onProgress?.(Math.round(progress * 100));
-    },
-  });
+  await withRenderCancellation(input.signal, (cancelSignal) =>
+    renderMedia({
+      cancelSignal,
+      concurrency: Math.max(
+        1,
+        Math.min(8, Number(process.env.REMOTION_CONCURRENCY) || 1),
+      ),
+      composition,
+      serveUrl,
+      codec: input.codec ?? "h264",
+      outputLocation: input.outputPath,
+      inputProps: { timeline: input.timeline, fps },
+      onProgress: ({ progress }) => {
+        input.onProgress?.(Math.round(progress * 100));
+      },
+    }),
+  );
 
   return {
     outputPath: input.outputPath,
@@ -98,6 +130,7 @@ export async function renderTimeline(
 }
 
 export interface RenderFilmInput {
+  signal?: AbortSignal;
   scenes: RenderSceneInput[];
   outputPath: string;
   onProgress?: (percent: number) => void;
@@ -112,7 +145,9 @@ export interface RenderFilmInput {
 export async function renderFilm(
   input: RenderFilmInput,
 ): Promise<RenderTimelineOutput> {
-  const { renderMedia, selectComposition } = await (rendererModule ??= import("@remotion/renderer"));
+  input.signal?.throwIfAborted();
+  const { renderMedia, selectComposition } = await (rendererModule ??=
+    import("@remotion/renderer"));
 
   const serveUrl = await getBundleUrl();
   const fps = input.fps ?? 30;
@@ -124,17 +159,23 @@ export async function renderFilm(
     inputProps,
   });
 
-  await renderMedia({
-    concurrency: Math.max(1, Math.min(8, Number(process.env.REMOTION_CONCURRENCY) || 1)),
-    composition,
-    serveUrl,
-    codec: input.codec ?? "h264",
-    outputLocation: input.outputPath,
-    inputProps,
-    onProgress: ({ progress }) => {
-      input.onProgress?.(Math.round(progress * 100));
-    },
-  });
+  await withRenderCancellation(input.signal, (cancelSignal) =>
+    renderMedia({
+      cancelSignal,
+      concurrency: Math.max(
+        1,
+        Math.min(8, Number(process.env.REMOTION_CONCURRENCY) || 1),
+      ),
+      composition,
+      serveUrl,
+      codec: input.codec ?? "h264",
+      outputLocation: input.outputPath,
+      inputProps,
+      onProgress: ({ progress }) => {
+        input.onProgress?.(Math.round(progress * 100));
+      },
+    }),
+  );
 
   return {
     outputPath: input.outputPath,

@@ -31,18 +31,33 @@ function basePayload(materials: MaterialAsset[] = demo.materials) {
     structure: demo.structure,
     brief: brief(),
     materials,
-    options: { pacing: "balanced", subtitleDensity: "medium", versionLabel: "稳态展示版" },
+    options: {
+      pacing: "balanced",
+      subtitleDensity: "medium",
+      versionLabel: "稳态展示版",
+    },
   };
 }
 
 describe("Creative staged API", () => {
   const app = createApp();
   it("streams a validated canonical result and explicit completion", async () => {
-    const response = await app.inject({ method: "POST", url: "/api/creative/pipeline/stream", payload: basePayload() });
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/creative/pipeline/stream",
+      payload: basePayload(),
+    });
     expect(response.headers["content-type"]).toContain("text/event-stream");
-    const events = response.body.split("\n").filter((line) => line.startsWith("data:")).map((line) => JSON.parse(line.slice(5)));
+    const events = response.body
+      .split("\n")
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => JSON.parse(line.slice(5)));
     expect(events.at(-1).type).toBe("done");
-    expect(CreativeRunSchema.parse(events.find((event) => event.type === "result").payload.run).status).toBe("fallback");
+    expect(
+      CreativeRunSchema.parse(
+        events.find((event) => event.type === "result").payload.run,
+      ).status,
+    ).toBe("fallback");
   });
 
   it("returns key creative questions only when the brief is incomplete", async () => {
@@ -65,7 +80,9 @@ describe("Creative staged API", () => {
       payload: basePayload(),
     });
     expect(complete.statusCode).toBe(200);
-    expect(CreativeQuestionSetSchema.parse(complete.json()).questions).toHaveLength(0);
+    expect(
+      CreativeQuestionSetSchema.parse(complete.json()).questions,
+    ).toHaveLength(0);
   });
 
   it("completes missing brief fields from a topic without overwriting user input", async () => {
@@ -139,11 +156,15 @@ describe("Creative staged API", () => {
   });
 
   it("diagnoses material coverage from storyboard requirements", async () => {
-    const storyboard = StoryboardDraftSchema.parse((await app.inject({
-      method: "POST",
-      url: "/api/creative/storyboard",
-      payload: basePayload([]),
-    })).json());
+    const storyboard = StoryboardDraftSchema.parse(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/creative/storyboard",
+          payload: basePayload([]),
+        })
+      ).json(),
+    );
 
     const noMaterials = await app.inject({
       method: "POST",
@@ -151,7 +172,9 @@ describe("Creative staged API", () => {
       payload: { storyboard, materials: [] },
     });
     const emptyDiagnosis = MaterialDiagnosisSchema.parse(noMaterials.json());
-    expect(emptyDiagnosis.items.some((item) => item.status === "missing")).toBe(true);
+    expect(emptyDiagnosis.items.some((item) => item.status === "missing")).toBe(
+      true,
+    );
 
     const textOnly = await app.inject({
       method: "POST",
@@ -172,20 +195,30 @@ describe("Creative staged API", () => {
       },
     });
     const textDiagnosis = MaterialDiagnosisSchema.parse(textOnly.json());
-    expect(textDiagnosis.coverageScore).toBeGreaterThan(emptyDiagnosis.coverageScore);
+    expect(textDiagnosis.coverageScore).toBeGreaterThan(
+      emptyDiagnosis.coverageScore,
+    );
   });
 
   it("turns storyboard and diagnosis into an executable plan", async () => {
-    const storyboard = StoryboardDraftSchema.parse((await app.inject({
-      method: "POST",
-      url: "/api/creative/storyboard",
-      payload: basePayload(),
-    })).json());
-    const diagnosis = MaterialDiagnosisSchema.parse((await app.inject({
-      method: "POST",
-      url: "/api/creative/diagnosis",
-      payload: { storyboard, materials: demo.materials },
-    })).json());
+    const storyboard = StoryboardDraftSchema.parse(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/creative/storyboard",
+          payload: basePayload(),
+        })
+      ).json(),
+    );
+    const diagnosis = MaterialDiagnosisSchema.parse(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/creative/diagnosis",
+          payload: { storyboard, materials: demo.materials },
+        })
+      ).json(),
+    );
 
     const res = await app.inject({
       method: "POST",
@@ -207,21 +240,33 @@ describe("Creative staged API", () => {
   });
 
   it("regenerates only the target scene", async () => {
-    const storyboard = StoryboardDraftSchema.parse((await app.inject({
-      method: "POST",
-      url: "/api/creative/storyboard",
-      payload: basePayload(),
-    })).json());
-    const diagnosis = MaterialDiagnosisSchema.parse((await app.inject({
-      method: "POST",
-      url: "/api/creative/diagnosis",
-      payload: { storyboard, materials: demo.materials },
-    })).json());
-    const plan = ExecutablePlanSchema.parse((await app.inject({
-      method: "POST",
-      url: "/api/creative/executable-plan",
-      payload: { storyboard, diagnosis, materials: demo.materials },
-    })).json());
+    const storyboard = StoryboardDraftSchema.parse(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/creative/storyboard",
+          payload: basePayload(),
+        })
+      ).json(),
+    );
+    const diagnosis = MaterialDiagnosisSchema.parse(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/creative/diagnosis",
+          payload: { storyboard, materials: demo.materials },
+        })
+      ).json(),
+    );
+    const plan = ExecutablePlanSchema.parse(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/creative/executable-plan",
+          payload: { storyboard, diagnosis, materials: demo.materials },
+        })
+      ).json(),
+    );
 
     const target = plan.timeline.scenes[0];
     const res = await app.inject({
@@ -236,7 +281,9 @@ describe("Creative staged API", () => {
     expect(res.statusCode).toBe(200);
     const updated = ExecutablePlanSchema.parse(res.json());
     expect(updated.timeline.scenes[0].script).toContain("换一个更抓人的开头");
-    expect(updated.timeline.scenes.slice(1)).toEqual(plan.timeline.scenes.slice(1));
+    expect(updated.timeline.scenes.slice(1)).toEqual(
+      plan.timeline.scenes.slice(1),
+    );
     expect(updated.status).toBe("needs-regeneration");
   });
 });

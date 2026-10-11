@@ -4,19 +4,25 @@ import { FfprobeError, type VideoMetadata } from "./types";
 function execFileAsync(
   cmd: string,
   args: string[],
+  signal?: AbortSignal,
 ): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    execFile(cmd, args, (error, stdout, stderr) => {
-      if (error) {
-        const enriched = error as Error & { stderr?: string };
-        if (enriched.stderr == null) {
-          enriched.stderr = stderr;
+    execFile(
+      cmd,
+      args,
+      { signal, timeout: 30_000, maxBuffer: 4 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        if (error) {
+          const enriched = error as Error & { stderr?: string };
+          if (enriched.stderr == null) {
+            enriched.stderr = stderr;
+          }
+          reject(enriched);
+        } else {
+          resolve({ stdout, stderr });
         }
-        reject(enriched);
-      } else {
-        resolve({ stdout, stderr });
-      }
-    });
+      },
+    );
   });
 }
 
@@ -45,25 +51,33 @@ function parseFps(rFrameRate: string): number {
   if (parts.length === 2) {
     const numerator = Number(parts[0]);
     const denominator = Number(parts[1]);
-    if (denominator !== 0) return Math.round((numerator / denominator) * 100) / 100;
+    if (denominator !== 0)
+      return Math.round((numerator / denominator) * 100) / 100;
   }
   return Number(rFrameRate) || 0;
 }
 
-export async function getVideoMetadata(filePath: string): Promise<VideoMetadata> {
+export async function getVideoMetadata(
+  filePath: string,
+  signal?: AbortSignal,
+): Promise<VideoMetadata> {
   let stdout: string;
   let stderr: string;
 
   try {
-    const result = await execFileAsync("ffprobe", [
-      "-v",
-      "quiet",
-      "-print_format",
-      "json",
-      "-show_format",
-      "-show_streams",
-      filePath,
-    ]);
+    const result = await execFileAsync(
+      "ffprobe",
+      [
+        "-v",
+        "quiet",
+        "-print_format",
+        "json",
+        "-show_format",
+        "-show_streams",
+        filePath,
+      ],
+      signal,
+    );
     stdout = result.stdout;
     stderr = result.stderr;
   } catch (error) {
@@ -79,7 +93,11 @@ export async function getVideoMetadata(filePath: string): Promise<VideoMetadata>
   try {
     parsed = JSON.parse(stdout) as FfprobeOutput;
   } catch {
-    throw new FfprobeError("ffprobe returned invalid JSON", "PARSE_ERROR", stderr);
+    throw new FfprobeError(
+      "ffprobe returned invalid JSON",
+      "PARSE_ERROR",
+      stderr,
+    );
   }
 
   const videoStream = parsed.streams?.find((s) => s.codec_type === "video");
@@ -91,13 +109,9 @@ export async function getVideoMetadata(filePath: string): Promise<VideoMetadata>
     );
   }
 
-  const fps = videoStream.r_frame_rate
-    ? parseFps(videoStream.r_frame_rate)
-    : 0;
+  const fps = videoStream.r_frame_rate ? parseFps(videoStream.r_frame_rate) : 0;
 
-  const duration = parsed.format?.duration
-    ? Number(parsed.format.duration)
-    : 0;
+  const duration = parsed.format?.duration ? Number(parsed.format.duration) : 0;
 
   const bitrate = videoStream.bit_rate
     ? Number(videoStream.bit_rate)

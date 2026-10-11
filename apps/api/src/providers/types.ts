@@ -44,7 +44,9 @@ export interface MiMoProvider {
   understandVideo(
     input: import("@bod/shared").VideoUnderstandingInput,
   ): Promise<import("@bod/shared").VideoUnderstandingOutput>;
-  analyzeStructure(input: import("@bod/shared").StructureAnalysisInput): Promise<ViralStructure>;
+  analyzeStructure(
+    input: import("@bod/shared").StructureAnalysisInput,
+  ): Promise<ViralStructure>;
   /**
    * Optional: multimodal material understanding — the model actually looks at
    * the user's uploaded covers/images. Optional so the mock provider can omit
@@ -98,14 +100,14 @@ export interface DeepSeekProvider {
   planTransfer(
     input: import("@bod/shared").TransferPlanningInput,
   ): Promise<TransferPlanningOutput>;
-  planTransferStream?(input: import("@bod/shared").TransferPlanningInput): AsyncIterable<import("@bod/shared").PlanStreamEvent>;
+  planTransferStream?(
+    input: import("@bod/shared").TransferPlanningInput,
+  ): AsyncIterable<import("@bod/shared").PlanStreamEvent>;
   /**
    * Optional: act as the workflow director, choosing a generation route per
    * scene. Optional so deterministic/mock providers degrade gracefully.
    */
-  planSceneRoutes?(
-    input: SceneRoutePlanningInput,
-  ): Promise<SceneRoutePlan[]>;
+  planSceneRoutes?(input: SceneRoutePlanningInput): Promise<SceneRoutePlan[]>;
 }
 
 /** 分析样本视频的输入：样本名 + 模板类型 + 可选时长 + FFmpeg 分析数据 */
@@ -232,6 +234,8 @@ export type {
 export interface SeedanceProvider {
   name: string;
   cacheIdentity?: string;
-  createTask(input: import("@bod/shared").SeedanceGenerationInput): Promise<import("@bod/shared").SeedanceTaskStatus>;
+  createTask(
+    input: import("@bod/shared").SeedanceGenerationInput,
+  ): Promise<import("@bod/shared").SeedanceTaskStatus>;
   pollTask(taskId: string): Promise<import("@bod/shared").SeedanceTaskStatus>;
 }

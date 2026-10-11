@@ -16,6 +16,7 @@ Remotion 当前实现时间线和多场景合成导出，但运行依赖浏览�
 
 - `AI_IO_CONCURRENCY=8`、`AI_IO_QUEUE_SIZE=32`：外部模型 IO 容量。
 - `WORKFLOW_CONCURRENCY=2`、`WORKFLOW_QUEUE_SIZE=8`：异步工作流容量。
+- 旧视频生成同时最多 4 个活跃任务、16 个等待提交；后台完成或超时后释放名额。查询与后台轮询共享在途请求，避免同时重复查询。
 - `RENDER_CONCURRENCY=1`、`RENDER_QUEUE_SIZE=8`：渲染任务池；`REMOTION_CONCURRENCY=1` 控制帧渲染并行度（上限 8）。满载返回 503；调用方应退避并复用幂等键。
 - `EXPERIMENTAL_AGENT_ENABLED=true` 开启实验端点，需已配置 DeepSeek。请求示例：`{"objective":"查找适合知识讲解的开头案例","allowVideoGeneration":false}`。请求允许生成时工具可能产生供应商费用；默认禁止生成。
 - `x-user-id` 是 URI 编码用户名。缺省属于 `demo`；项目路径用户名必须匹配。它是演示分区，任何调用者都能声明他人的用户名，不能作为生产鉴权。

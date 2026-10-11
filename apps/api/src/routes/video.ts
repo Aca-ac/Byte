@@ -16,7 +16,11 @@ import {
   type SceneGenerationPlan,
   type WorkflowArtifact,
 } from "@bod/shared";
-import { renderTimeline, renderFilm, type RenderSceneInput } from "@bod/renderer";
+import {
+  renderTimeline,
+  renderFilm,
+  type RenderSceneInput,
+} from "@bod/renderer";
 import type { SeedanceProvider } from "../providers/types";
 import {
   VideoGenerateRequestSchema,
@@ -43,10 +47,21 @@ import {
 } from "../services/generatedVideoStore";
 import { resolveAbsoluteMediaUrl } from "../utils/mediaUrl";
 import { incrementMetric, measureOperation } from "../services/observability";
-import { CapacityError, createWorkflowQueue, renderQueue } from "../services/workQueue";
+import {
+  CapacityError,
+  createWorkflowQueue,
+  renderQueue,
+  BoundedQueue,
+} from "../services/workQueue";
+import { providerRequestContext } from "../providers/requestContext";
+import { abortableDelay } from "../providers/httpClient";
 import { beginSse } from "../services/sse";
 import { requestOwner } from "../services/ownership";
-import { registerMediaOwner, mediaCapability, canAccessMedia } from "../services/mediaAccess";
+import {
+  registerMediaOwner,
+  mediaCapability,
+  canAccessMedia,
+} from "../services/mediaAccess";
 
 // ── Video Generation Routes ──────────────────────────────────────
 // Seedance 视频生成 API 路由。
@@ -58,6 +73,7 @@ import { registerMediaOwner, mediaCapability, canAccessMedia } from "../services
 // 当 Seedance 不可用或创建失败时，自动回退到 Remotion 渲染。
 
 const RENDER_DIR = join(process.cwd(), "renders");
+const videoBodySchema = { type: "object", additionalProperties: true } as const;
 
 // 允许 job-{uuid}.mp4（最终成片）和 clip-{uuid}.mp4（下载的 Seedance 片段）
 // 两种文件名，拒绝路径穿越攻击。
@@ -75,7 +91,9 @@ interface CachedClip {
   createdAt: number;
 }
 const seedanceClipCache = new Map<string, CachedClip>();
-type ClipResult = { ok: true; url: string; taskId: string; deduped: boolean } | { ok: false; reason: string };
+type ClipResult =
+  | { ok: true; url: string; taskId: string; deduped: boolean }
+  | { ok: false; reason: string };
 const pendingClips = new Map<string, Promise<ClipResult>>();
 const SEEDANCE_CLIP_TTL_MS = 60 * 60 * 1000;
 
@@ -131,9 +149,17 @@ function buildFallbackTimeline(input: {
         id: `fallback-scene-${input.sceneId}`,
         startSeconds: 0,
         durationSeconds: input.durationSeconds,
-        title: toCaptionText(input.prompt, { maxLength: 16, fallback: "创作镜头" }),
-        script: toCaptionText(input.prompt, { maxLength: 40, fallback: "创作镜头" }),
-        visualDirection: cleanDisplayText(input.prompt, { fallback: "创作镜头" }),
+        title: toCaptionText(input.prompt, {
+          maxLength: 16,
+          fallback: "创作镜头",
+        }),
+        script: toCaptionText(input.prompt, {
+          maxLength: 40,
+          fallback: "创作镜头",
+        }),
+        visualDirection: cleanDisplayText(input.prompt, {
+          fallback: "创作镜头",
+        }),
         sourceSlotIds: ["fallback-slot"],
         materialAssetIds: [],
         packaging: ["标准包装"],
@@ -149,23 +175,32 @@ function buildFallbackTimeline(input: {
 async function renderWithRemotion(
   jobId: string,
   input: { sceneId: string; prompt: string; durationSeconds: number },
+  signal?: AbortSignal,
 ): Promise<string> {
   await mkdir(RENDER_DIR, { recursive: true });
 
   const timeline = buildFallbackTimeline(input);
   const outputPath = join(RENDER_DIR, `${jobId}.mp4`);
 
-  const result = await renderQueue.run(() => renderTimeline({
-    timeline,
-    outputPath,
-    fps: 24,
-    onProgress: (percent: number) => {
-      remotionProgress.set(jobId, percent);
-    },
-  }));
+  const result = await renderQueue.run(
+    () =>
+      renderTimeline({
+        signal,
+        timeline,
+        outputPath,
+        fps: 24,
+        onProgress: (percent: number) => {
+          remotionProgress.set(jobId, percent);
+        },
+      }),
+    signal,
+  );
 
   remotionProgress.set(jobId, 100);
-  await registerMediaOwner(result.outputPath, getVideoJob(jobId)?.ownerId ?? "demo");
+  await registerMediaOwner(
+    result.outputPath,
+    getVideoJob(jobId)?.ownerId ?? "demo",
+  );
   return result.outputPath;
 }
 
@@ -215,6 +250,7 @@ function scenePlanDuration(plan: SceneGenerationPlan): number {
 // subtitle/packaging overlays.
 
 interface WorkflowExecContext {
+  signal?: AbortSignal;
   ownerId: string;
   seedance: SeedanceProvider;
   downloadClip: (url: string, filepath: string) => Promise<void>;
@@ -228,10 +264,6 @@ interface SceneMedia {
   fallbackReason?: string;
   usedSeedance?: boolean;
   seedanceTaskId?: string;
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function internalMediaBase(): string {
@@ -284,12 +316,16 @@ function resolveReusableMedia(
   plan: SceneGenerationPlan,
 ): { url: string; kind: "clip" | "image" } | null {
   const mediaUrl =
-    stringParam(plan.params, "mediaUrl") ?? stringParam(plan.params, "imageUrl");
+    stringParam(plan.params, "mediaUrl") ??
+    stringParam(plan.params, "imageUrl");
   if (!mediaUrl) return null;
   const mediaType = stringParam(plan.params, "mediaType");
   const isVideo =
     mediaType === "video" || /\.(mp4|mov|webm|m4v)(\?|$)/i.test(mediaUrl);
-  return { url: toAbsoluteMediaUrl(mediaUrl), kind: isVideo ? "clip" : "image" };
+  return {
+    url: toAbsoluteMediaUrl(mediaUrl),
+    kind: isVideo ? "clip" : "image",
+  };
 }
 
 async function pollSeedanceToCompletion(
@@ -298,14 +334,19 @@ async function pollSeedanceToCompletion(
 ): Promise<import("../providers/types").SeedanceTaskStatus> {
   const deadline = Date.now() + ctx.pollTimeoutMs;
   for (;;) {
+    ctx.signal?.throwIfAborted();
     const status = await ctx.seedance.pollTask(taskId);
     if (status.status === "succeeded" || status.status === "failed") {
       return status;
     }
     if (Date.now() >= deadline) {
-      return { ...status, status: "failed", error: "Seedance generation timed out" };
+      return {
+        ...status,
+        status: "failed",
+        error: "Seedance generation timed out",
+      };
     }
-    await delay(ctx.pollIntervalMs);
+    await abortableDelay(ctx.pollIntervalMs, ctx.signal);
   }
 }
 
@@ -313,7 +354,10 @@ async function pollSeedanceToCompletion(
 async function acquireSeedanceClip(
   ctx: WorkflowExecContext,
   plan: SceneGenerationPlan,
-): Promise<{ ok: true; url: string; taskId: string; deduped: boolean } | { ok: false; reason: string }> {
+): Promise<
+  | { ok: true; url: string; taskId: string; deduped: boolean }
+  | { ok: false; reason: string }
+> {
   const ratio = stringParam(plan.params, "ratio") ?? "16:9";
   const duration = scenePlanDuration(plan);
   const imageUrl = stringParam(plan.params, "imageUrl");
@@ -333,39 +377,50 @@ async function acquireSeedanceClip(
   }
   const generation = (async (): Promise<ClipResult> => {
     try {
-    const created = await ctx.seedance.createTask({
-      sceneId: plan.sceneId,
-      prompt,
-      durationSeconds: duration,
-      ratio,
-      imageUrl: absoluteImage?.startsWith("http") ? absoluteImage : undefined,
-    });
+      const created = await ctx.seedance.createTask({
+        sceneId: plan.sceneId,
+        prompt,
+        durationSeconds: duration,
+        ratio,
+        imageUrl: absoluteImage?.startsWith("http") ? absoluteImage : undefined,
+      });
 
-    let status = created;
-    if (status.status !== "succeeded" && status.status !== "failed") {
-      status = await pollSeedanceToCompletion(ctx, created.taskId);
-    }
+      let status = created;
+      if (status.status !== "succeeded" && status.status !== "failed") {
+        status = await pollSeedanceToCompletion(ctx, created.taskId);
+      }
 
-    if (status.status !== "succeeded" || !status.resultUrl) {
-      return { ok: false, reason: seedanceFallbackReason(status.error ?? "Seedance did not return a video") };
-    }
+      if (status.status !== "succeeded" || !status.resultUrl) {
+        return {
+          ok: false,
+          reason: seedanceFallbackReason(
+            status.error ?? "Seedance did not return a video",
+          ),
+        };
+      }
 
-    await mkdir(RENDER_DIR, { recursive: true });
-    const filename = `clip-${randomUUID()}.mp4`;
-    const filepath = join(RENDER_DIR, filename);
-    await ctx.downloadClip(toAbsoluteMediaUrl(status.resultUrl), filepath);
-    await registerMediaOwner(filepath, ctx.ownerId);
-    const url = mediaCapability(`${internalMediaBase()}/api/renders/${filename}`, ctx.ownerId);
-    seedanceClipCache.set(key, { url, createdAt: Date.now() });
-    return { ok: true, url, taskId: created.taskId, deduped: false };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { ok: false, reason: seedanceFallbackReason(message) };
+      await mkdir(RENDER_DIR, { recursive: true });
+      const filename = `clip-${randomUUID()}.mp4`;
+      const filepath = join(RENDER_DIR, filename);
+      await ctx.downloadClip(toAbsoluteMediaUrl(status.resultUrl), filepath);
+      await registerMediaOwner(filepath, ctx.ownerId);
+      const url = mediaCapability(
+        `${internalMediaBase()}/api/renders/${filename}`,
+        ctx.ownerId,
+      );
+      seedanceClipCache.set(key, { url, createdAt: Date.now() });
+      return { ok: true, url, taskId: created.taskId, deduped: false };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return { ok: false, reason: seedanceFallbackReason(message) };
     }
   })();
   pendingClips.set(key, generation);
-  try { return await generation; }
-  finally { pendingClips.delete(key); }
+  try {
+    return await generation;
+  } finally {
+    pendingClips.delete(key);
+  }
 }
 
 async function resolveSceneMedia(
@@ -400,7 +455,11 @@ async function resolveSceneMedia(
 }
 
 function accentForRoute(route: GenerationRoute): string | undefined {
-  if (route === "seedance-video" || route === "material-reuse" || route === "crop-zoom") {
+  if (
+    route === "seedance-video" ||
+    route === "material-reuse" ||
+    route === "crop-zoom"
+  ) {
     return "#38bdf8";
   }
   if (route === "hyperframes-html") return "#22d3ee";
@@ -408,7 +467,10 @@ function accentForRoute(route: GenerationRoute): string | undefined {
   return "#2563eb";
 }
 
-function buildRenderScene(plan: SceneGenerationPlan, media: SceneMedia): RenderSceneInput {
+function buildRenderScene(
+  plan: SceneGenerationPlan,
+  media: SceneMedia,
+): RenderSceneInput {
   // Keep on-screen text short, single-language Chinese, and free of the
   // production metadata (视觉方向/包装) the prompt builders append. At most one
   // packaging chip so the lower-third stays clean instead of cluttered.
@@ -445,7 +507,10 @@ async function processWorkflowJob(input: {
     for (let i = 0; i < scenePlans.length; i += 1) {
       const plan = scenePlans[i];
       const media = await resolveSceneMedia(ctx, plan);
-      if (media.fallbackReason) { fallbackReasons.push(media.fallbackReason); incrementMetric("fallbacks"); }
+      if (media.fallbackReason) {
+        fallbackReasons.push(media.fallbackReason);
+        incrementMetric("fallbacks");
+      }
       if (media.usedSeedance) {
         usedRealSeedance = true;
         if (media.seedanceTaskId) {
@@ -462,7 +527,11 @@ async function processWorkflowJob(input: {
 
       const progress = Math.round(10 + ((i + 1) / scenePlans.length) * 55);
       updateWorkflowJob(jobId, {
-        status: { status: "rendering", progress, updatedAt: new Date().toISOString() },
+        status: {
+          status: "rendering",
+          progress,
+          updatedAt: new Date().toISOString(),
+        },
       });
       appendWorkflowJobEvent(jobId, {
         status: "rendering",
@@ -473,27 +542,51 @@ async function processWorkflowJob(input: {
 
     await mkdir(RENDER_DIR, { recursive: true });
     const outputPath = join(RENDER_DIR, `${jobId}.mp4`);
-    await renderQueue.run(() => measureOperation("render", () => renderFilm({
-      scenes: renderScenes,
-      outputPath,
-      fps: 30,
-      onProgress: (percent: number) => {
-        const progress = Math.min(99, 70 + Math.round(percent * 0.29));
-        remotionProgress.set(jobId, progress);
-        appendWorkflowJobEvent(jobId, {
-          status: "rendering",
-          progress,
-          message: "合成最终视频",
-        });
-      },
-    })));
+    await renderQueue.run(
+      () =>
+        measureOperation("render", () =>
+          renderFilm({
+            signal: ctx.signal,
+            scenes: renderScenes,
+            outputPath,
+            fps: 30,
+            onProgress: (percent: number) => {
+              const progress = Math.min(99, 70 + Math.round(percent * 0.29));
+              remotionProgress.set(jobId, progress);
+              appendWorkflowJobEvent(jobId, {
+                status: "rendering",
+                progress,
+                message: "合成最终视频",
+              });
+            },
+          }),
+        ),
+      ctx.signal,
+    );
+    ctx.signal?.throwIfAborted();
     remotionProgress.set(jobId, 100);
 
     await registerMediaOwner(outputPath, ctx.ownerId);
-    const persisted = await persistGeneratedVideo({ jobId, sourcePath: outputPath, ownerId: ctx.ownerId });
+    const persisted = await persistGeneratedVideo({
+      jobId,
+      sourcePath: outputPath,
+      ownerId: ctx.ownerId,
+    });
     const artifacts: WorkflowArtifact[] = [
-      { id: `${jobId}-preview`, type: "preview", url: persisted.url, label: "Preview MP4", mimeType: "video/mp4" },
-      { id: `${jobId}-download`, type: "download", url: persisted.url, label: "Download MP4", mimeType: "video/mp4" },
+      {
+        id: `${jobId}-preview`,
+        type: "preview",
+        url: persisted.url,
+        label: "Preview MP4",
+        mimeType: "video/mp4",
+      },
+      {
+        id: `${jobId}-download`,
+        type: "download",
+        url: persisted.url,
+        label: "Download MP4",
+        mimeType: "video/mp4",
+      },
       ...metadataArtifacts,
     ];
 
@@ -508,28 +601,50 @@ async function processWorkflowJob(input: {
               : "字幕卡兜底",
             updatedAt: new Date().toISOString(),
           }
-        : { status: "succeeded" as const, progress: 100, updatedAt: new Date().toISOString() };
+        : {
+            status: "succeeded" as const,
+            progress: 100,
+            updatedAt: new Date().toISOString(),
+          };
 
     updateWorkflowJob(jobId, { status, artifacts });
     appendWorkflowJobEvent(jobId, {
       status: status.status,
       progress: 100,
-      message: status.status === "fallback" ? status.failureReason : "视频合成完成",
+      message:
+        status.status === "fallback" ? status.failureReason : "视频合成完成",
     });
   } catch (error) {
-    const failureReason = error instanceof Error ? error.message : "Workflow render failed";
+    const failureReason =
+      error instanceof Error ? error.message : "Workflow render failed";
     updateWorkflowJob(jobId, {
-      status: { status: "failed", progress: 0, failureReason, updatedAt: new Date().toISOString() },
+      status: {
+        status: "failed",
+        progress: 0,
+        failureReason,
+        updatedAt: new Date().toISOString(),
+      },
     });
-    appendWorkflowJobEvent(jobId, { status: "failed", progress: 0, message: failureReason });
+    appendWorkflowJobEvent(jobId, {
+      status: "failed",
+      progress: 0,
+      message: failureReason,
+    });
   }
 }
 
-async function defaultDownloadClip(url: string, filepath: string): Promise<void> {
+async function defaultDownloadClip(
+  url: string,
+  filepath: string,
+): Promise<void> {
   const controller = new AbortController();
+  const caller = providerRequestContext.getStore()?.signal;
+  const signal = caller
+    ? AbortSignal.any([caller, controller.signal])
+    : controller.signal;
   const timeout = setTimeout(() => controller.abort(), 120_000);
   try {
-    const response = await fetch(url, { signal: controller.signal, redirect: "follow" });
+    const response = await fetch(url, { signal, redirect: "follow" });
     if (!response.ok) {
       throw new Error(`Clip download failed: ${response.status}`);
     }
@@ -556,7 +671,7 @@ async function safeSeedanceCreate(
     imageUrl?: string;
   },
 ): Promise<
-  | { ok: true; taskId: string; initialStatus: string }
+  | { ok: true; taskId: string; initialStatus: string; resultUrl?: string }
   | { ok: false; failureReason: string }
 > {
   try {
@@ -567,10 +682,19 @@ async function safeSeedanceCreate(
       ratio: input.ratio,
       imageUrl: input.imageUrl,
     });
-    return { ok: true, taskId: result.taskId, initialStatus: result.status };
+    return {
+      ok: true,
+      taskId: result.taskId,
+      initialStatus: result.status,
+      resultUrl: result.resultUrl,
+    };
   } catch (error) {
+    if (error instanceof CapacityError) throw error;
+    providerRequestContext.getStore()?.signal.throwIfAborted();
     const message = error instanceof Error ? error.message : String(error);
-    console.warn(`Seedance createTask failed, falling back to Remotion: ${message}`);
+    console.warn(
+      `Seedance createTask failed, falling back to Remotion: ${message}`,
+    );
     return {
       ok: false,
       failureReason: seedanceFallbackReason(message),
@@ -579,7 +703,11 @@ async function safeSeedanceCreate(
 }
 
 function seedanceFallbackReason(message: string): string {
-  if (/SEEDANCE_API_KEY|ARK API Key|api key|required|configured|config/i.test(message)) {
+  if (
+    /SEEDANCE_API_KEY|ARK API Key|api key|required|configured|config/i.test(
+      message,
+    )
+  ) {
     return "AI video generation is not configured; rendered Remotion fallback";
   }
   return "AI video generation unavailable; rendered Remotion fallback";
@@ -607,93 +735,209 @@ function buildExecContext(options: VideoRoutesOptions): WorkflowExecContext {
     ownerId: "demo",
     seedance: getSeedanceProvider(options),
     downloadClip: options.downloadClip ?? defaultDownloadClip,
-    pollIntervalMs: options.seedancePollIntervalMs ?? DEFAULT_SEEDANCE_POLL_INTERVAL_MS,
-    pollTimeoutMs: options.seedancePollTimeoutMs ?? DEFAULT_SEEDANCE_POLL_TIMEOUT_MS,
+    pollIntervalMs:
+      options.seedancePollIntervalMs ?? DEFAULT_SEEDANCE_POLL_INTERVAL_MS,
+    pollTimeoutMs:
+      options.seedancePollTimeoutMs ?? DEFAULT_SEEDANCE_POLL_TIMEOUT_MS,
   };
 }
 
-export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOptions) {
+export async function videoRoutes(
+  app: FastifyInstance,
+  options: VideoRoutesOptions,
+) {
   const workflowQueue = createWorkflowQueue();
+  const legacyQueue = new BoundedQueue(4, 16);
+  const lifecycle = new AbortController();
+  const legacyReservations = new Map<string, () => void>();
+  const pendingPolls = new Map<
+    string,
+    Promise<import("../providers/types").SeedanceTaskStatus>
+  >();
+  const pollTask = (taskId: string, ownerId: string) => {
+    const pending = pendingPolls.get(taskId);
+    if (pending) return pending;
+    const polling = providerRequestContext.run(
+      { signal: lifecycle.signal, ownerId },
+      () => getSeedanceProvider(options).pollTask(taskId),
+    );
+    pendingPolls.set(taskId, polling);
+    void polling
+      .finally(() => {
+        pendingPolls.delete(taskId);
+      })
+      .catch(() => undefined);
+    return polling;
+  };
   const pollTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const activeStreams = new Set<() => void>();
   let closed = false;
-  app.addHook("onClose", async () => {
-    closed = true; workflowQueue.close();
+  app.addHook("preClose", async () => {
+    closed = true;
+    lifecycle.abort(new Error("Server shutting down"));
+    workflowQueue.close();
+    legacyQueue.close();
+    for (const release of legacyReservations.values()) release();
+    legacyReservations.clear();
     for (const timer of pollTimers.values()) clearTimeout(timer);
     pollTimers.clear();
     for (const end of activeStreams) end();
   });
   const startPolling = (jobId: string) => {
-    const deadline = Date.now() + (options.seedancePollTimeoutMs ?? DEFAULT_SEEDANCE_POLL_TIMEOUT_MS);
+    const deadline =
+      Date.now() +
+      (options.seedancePollTimeoutMs ?? DEFAULT_SEEDANCE_POLL_TIMEOUT_MS);
     const poll = async () => {
       pollTimers.delete(jobId);
       const job = getVideoJob(jobId);
-      if (closed || !job?.seedanceTaskId || ["succeeded", "failed", "fallback"].includes(job.status)) return;
-      if (Date.now() >= deadline) { updateVideoJob(jobId, { status: "failed", error: "Seedance generation timed out" }); return; }
-      try { syncSeedanceStatus(job, await getSeedanceProvider(options).pollTask(job.seedanceTaskId)); }
-      catch { incrementMetric("retries"); }
-      if (!closed && !["succeeded", "failed", "fallback"].includes(job.status)) {
-        const timer = setTimeout(() => { void poll(); }, options.seedancePollIntervalMs ?? DEFAULT_SEEDANCE_POLL_INTERVAL_MS);
-        timer.unref(); pollTimers.set(jobId, timer);
+      if (
+        closed ||
+        !job?.seedanceTaskId ||
+        ["succeeded", "failed", "fallback"].includes(job.status)
+      ) {
+        legacyReservations.get(jobId)?.();
+        legacyReservations.delete(jobId);
+        return;
+      }
+      if (Date.now() >= deadline) {
+        updateVideoJob(jobId, {
+          status: "failed",
+          error: "Seedance generation timed out",
+        });
+        legacyReservations.get(jobId)?.();
+        legacyReservations.delete(jobId);
+        return;
+      }
+      try {
+        const status = await pollTask(job.seedanceTaskId, job.ownerId);
+        if (!closed) syncSeedanceStatus(job, status);
+      } catch {
+        incrementMetric("retries");
+      }
+      if (
+        !closed &&
+        !["succeeded", "failed", "fallback"].includes(job.status)
+      ) {
+        const timer = setTimeout(() => {
+          void poll();
+        }, options.seedancePollIntervalMs ?? DEFAULT_SEEDANCE_POLL_INTERVAL_MS);
+        timer.unref();
+        pollTimers.set(jobId, timer);
+      } else {
+        legacyReservations.get(jobId)?.();
+        legacyReservations.delete(jobId);
       }
     };
-    const timer = setTimeout(() => { void poll(); }, 10);
-    timer.unref(); pollTimers.set(jobId, timer);
+    const timer = setTimeout(() => {
+      void poll();
+    }, 10);
+    timer.unref();
+    pollTimers.set(jobId, timer);
   };
 
-  app.post("/api/video/workflows", async (request, reply) => {
-    const parsed = WorkflowGenerateRequestSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply.status(400).send({
-        error: "Request validation failed",
-        code: "ZOD_VALIDATION_ERROR",
-        details: parsed.error.issues.map((issue) => ({
-          path: issue.path.join("."),
-          message: issue.message,
-        })),
+  app.post(
+    "/api/video/workflows",
+    { schema: { body: videoBodySchema } },
+    async (request, reply) => {
+      const parsed = WorkflowGenerateRequestSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({
+          error: "Request validation failed",
+          code: "ZOD_VALIDATION_ERROR",
+          details: parsed.error.issues.map((issue) => ({
+            path: issue.path.join("."),
+            message: issue.message,
+          })),
+        });
+      }
+
+      const input = parsed.data;
+      const selectedScenePlans =
+        input.mode === "scene-regeneration"
+          ? input.scenePlans.filter(
+              (plan) => plan.sceneId === input.targetSceneId,
+            )
+          : input.scenePlans;
+
+      if (
+        input.mode === "scene-regeneration" &&
+        selectedScenePlans.length === 0
+      ) {
+        return reply
+          .status(400)
+          .send(
+            zodErrorResponse("targetSceneId must reference one of scenePlans", [
+              "targetSceneId",
+            ]),
+          );
+      }
+
+      if (!workflowQueue.hasCapacity()) throw new CapacityError();
+      const job = createWorkflowJob({
+        ownerId: requestOwner(request),
+        planId: input.planId,
+        mode: input.mode,
+        targetSceneId: input.targetSceneId,
+        scenePlans: selectedScenePlans,
+        versionVariant: input.versionVariant,
       });
-    }
-
-    const input = parsed.data;
-    const selectedScenePlans =
-      input.mode === "scene-regeneration"
-        ? input.scenePlans.filter((plan) => plan.sceneId === input.targetSceneId)
-        : input.scenePlans;
-
-    if (input.mode === "scene-regeneration" && selectedScenePlans.length === 0) {
-      return reply.status(400).send(
-        zodErrorResponse(
-          "targetSceneId must reference one of scenePlans",
-          ["targetSceneId"],
-        ),
+      request.log.info(
+        { jobId: job.jobId, planId: job.planId, requestId: request.id },
+        "Workflow admitted",
       );
-    }
 
-    if (!workflowQueue.hasCapacity()) throw new CapacityError();
-    const job = createWorkflowJob({
-      ownerId: requestOwner(request),
-      planId: input.planId,
-      mode: input.mode,
-      targetSceneId: input.targetSceneId,
-      scenePlans: selectedScenePlans,
-      versionVariant: input.versionVariant,
-    });
+      // Mark as rendering and start background processing. Seedance generation can
+      // take minutes, so we return the job immediately and let the front end poll
+      // GET /api/video/workflows/:id (and SSE events) until terminal.
+      const ctx = buildExecContext(options);
+      ctx.ownerId = requestOwner(request);
+      ctx.signal = lifecycle.signal;
+      void workflowQueue
+        .run(async () => {
+          updateWorkflowJob(job.jobId, {
+            status: {
+              status: "rendering",
+              progress: 5,
+              updatedAt: new Date().toISOString(),
+            },
+          });
+          appendWorkflowJobEvent(job.jobId, {
+            status: "rendering",
+            progress: 5,
+            message: "工作流已开始",
+          });
+          await providerRequestContext.run(
+            { signal: lifecycle.signal, ownerId: ctx.ownerId },
+            () =>
+              measureOperation("workflow", () =>
+                processWorkflowJob({
+                  jobId: job.jobId,
+                  scenePlans: selectedScenePlans,
+                  ctx,
+                }),
+              ),
+          );
+        })
+        .catch((error: unknown) => {
+          updateWorkflowJob(job.jobId, {
+            status: {
+              status: "failed",
+              progress: 0,
+              failureReason:
+                error instanceof Error ? error.message : "Queue closed",
+              updatedAt: new Date().toISOString(),
+            },
+          });
+          appendWorkflowJobEvent(job.jobId, {
+            status: "failed",
+            progress: 0,
+            message: "工作流停止",
+          });
+        });
 
-    // Mark as rendering and start background processing. Seedance generation can
-    // take minutes, so we return the job immediately and let the front end poll
-    // GET /api/video/workflows/:id (and SSE events) until terminal.
-    const ctx = buildExecContext(options);
-    ctx.ownerId = requestOwner(request);
-    void workflowQueue.run(async () => {
-      updateWorkflowJob(job.jobId, { status: { status: "rendering", progress: 5, updatedAt: new Date().toISOString() } });
-      appendWorkflowJobEvent(job.jobId, { status: "rendering", progress: 5, message: "工作流已开始" });
-      await measureOperation("workflow", () => processWorkflowJob({ jobId: job.jobId, scenePlans: selectedScenePlans, ctx }));
-    }).catch((error: unknown) => {
-      updateWorkflowJob(job.jobId, { status: { status: "failed", progress: 0, failureReason: error instanceof Error ? error.message : "Queue closed", updatedAt: new Date().toISOString() } });
-    });
-
-    return WorkflowJobSchema.parse(getWorkflowJob(job.jobId) ?? job);
-  });
+      return WorkflowJobSchema.parse(getWorkflowJob(job.jobId) ?? job);
+    },
+  );
 
   app.get("/api/video/workflows/:id", async (request, reply) => {
     const { id } = request.params as { id: string };
@@ -720,15 +964,32 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
     const stream = beginSse(reply);
     activeStreams.add(stream.end);
     let pending = Promise.resolve();
-    const send = (event: import("../services/videoJobStore").WorkflowJobEvent) => {
-      pending = pending.then(async () => {
-        await stream.send(event);
-        if (["succeeded", "failed", "fallback"].includes(event.status)) stream.end();
-      }).catch(() => { stream.end(); });
+    const send = (
+      event: import("../services/videoJobStore").WorkflowJobEvent,
+    ) => {
+      pending = pending
+        .then(async () => {
+          await stream.send(event);
+          if (["succeeded", "failed", "fallback"].includes(event.status))
+            stream.end();
+        })
+        .catch(() => {
+          stream.end();
+        });
     };
     const unsubscribe = subscribeWorkflowJob(id, send);
-    stream.signal.addEventListener("abort", () => { unsubscribe(); activeStreams.delete(stream.end); }, { once: true });
-    reply.raw.once("finish", () => { unsubscribe(); activeStreams.delete(stream.end); });
+    stream.signal.addEventListener(
+      "abort",
+      () => {
+        unsubscribe();
+        activeStreams.delete(stream.end);
+      },
+      { once: true },
+    );
+    reply.raw.once("finish", () => {
+      unsubscribe();
+      activeStreams.delete(stream.end);
+    });
     for (const event of listWorkflowJobEvents(id)) send(event);
   });
 
@@ -743,7 +1004,16 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
     }
 
     const filepath = join(generatedVideoDir(), filename);
-    if (!await canAccessMedia(filepath, requestOwner(request), (request.query as { access?: string }).access)) return reply.code(404).send({ error: "Generated video not found", code: "NOT_FOUND" });
+    if (
+      !(await canAccessMedia(
+        filepath,
+        requestOwner(request),
+        (request.query as { access?: string }).access,
+      ))
+    )
+      return reply
+        .code(404)
+        .send({ error: "Generated video not found", code: "NOT_FOUND" });
 
     try {
       const fileStat = await stat(filepath);
@@ -770,92 +1040,134 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
 
   // ── POST /api/video/generate ───────────────────────────────────
 
-  app.post("/api/video/generate", async (request, reply) => {
-    const parsed = VideoGenerateRequestSchema.safeParse(request.body);
+  app.post(
+    "/api/video/generate",
+    { schema: { body: videoBodySchema } },
+    async (request, reply) => {
+      const parsed = VideoGenerateRequestSchema.safeParse(request.body);
 
-    if (!parsed.success) {
-      return reply.status(400).send({
-        error: "Request validation failed",
-        code: "ZOD_VALIDATION_ERROR",
-        details: parsed.error.issues.map((issue) => ({
-          path: issue.path.join("."),
-          message: issue.message,
-        })),
-      });
-    }
-
-    const input = parsed.data;
-
-    // 创建 job 记录
-    const job = createVideoJob(input, requestOwner(request));
-
-    // 尝试 Seedance
-    const imageUrl = input.imageUrl
-      ? resolveAbsoluteMediaUrl(input.imageUrl)
-      : undefined;
-
-    const seedanceResult = await safeSeedanceCreate(getSeedanceProvider(options), {
-      sceneId: input.sceneId,
-      prompt: input.prompt,
-      durationSeconds: input.durationSeconds,
-      ratio: input.ratio,
-      imageUrl: imageUrl?.startsWith("http") ? imageUrl : undefined,
-    });
-
-    if (seedanceResult.ok) {
-      // Seedance 任务创建成功，记录 taskId 并使用 API 返回的实际状态
-      const initialStatus = seedanceResult.initialStatus === "failed"
-        ? "failed" as const
-        : "queued" as const;
-      updateVideoJob(job.jobId, {
-        status: initialStatus,
-        seedanceTaskId: seedanceResult.taskId,
-      });
-      if (initialStatus !== "failed") startPolling(job.jobId);
-      if (initialStatus === "failed") {
-        updateVideoJob(job.jobId, {
-          error: "Seedance task creation returned failed status",
+      if (!parsed.success) {
+        return reply.status(400).send({
+          error: "Request validation failed",
+          code: "ZOD_VALIDATION_ERROR",
+          details: parsed.error.issues.map((issue) => ({
+            path: issue.path.join("."),
+            message: issue.message,
+          })),
         });
       }
-    } else {
-      // Seedance 不可用，使用 Remotion fallback
+
+      const input = parsed.data;
+      if (!legacyQueue.hasCapacity() || !renderQueue.hasCapacity())
+        throw new CapacityError();
+      const caller = providerRequestContext.getStore()?.signal;
+      const submissionSignal = caller
+        ? AbortSignal.any([caller, lifecycle.signal])
+        : lifecycle.signal;
+      const release = await legacyQueue.acquire(submissionSignal);
+
+      // 尝试 Seedance
+      const imageUrl = input.imageUrl
+        ? resolveAbsoluteMediaUrl(input.imageUrl)
+        : undefined;
+
+      let seedanceResult: Awaited<ReturnType<typeof safeSeedanceCreate>>;
       try {
-        updateVideoJob(job.jobId, { status: "running" });
-
-        const outputPath = await renderWithRemotion(job.jobId, {
-          sceneId: input.sceneId,
-          prompt: input.prompt,
-          durationSeconds: input.durationSeconds,
-        });
-
-        updateVideoJob(job.jobId, {
-          status: "fallback",
-          resultUrl: outputPath,
-          fallbackUsed: true,
-        });
+        seedanceResult = await providerRequestContext.run(
+          { signal: submissionSignal, ownerId: requestOwner(request) },
+          () =>
+            safeSeedanceCreate(getSeedanceProvider(options), {
+              sceneId: input.sceneId,
+              prompt: input.prompt,
+              durationSeconds: input.durationSeconds,
+              ratio: input.ratio,
+              imageUrl: imageUrl?.startsWith("http") ? imageUrl : undefined,
+            }),
+        );
       } catch (error) {
+        release();
+        throw error;
+      }
+      const job = createVideoJob(input, requestOwner(request));
+      request.log.info(
+        { jobId: job.jobId, requestId: request.id },
+        "Video task submitted",
+      );
+      legacyReservations.set(job.jobId, release);
+
+      if (seedanceResult.ok) {
+        // Seedance 任务创建成功，记录 taskId 并使用 API 返回的实际状态
+        const initialStatus =
+          seedanceResult.initialStatus === "failed"
+            ? ("failed" as const)
+            : seedanceResult.initialStatus === "succeeded" &&
+                seedanceResult.resultUrl
+              ? ("succeeded" as const)
+              : ("queued" as const);
         updateVideoJob(job.jobId, {
-          status: "failed",
-          error: error instanceof Error ? error.message : "Remotion fallback failed",
-          fallbackUsed: true,
+          status: initialStatus,
+          seedanceTaskId: seedanceResult.taskId,
+          resultUrl: seedanceResult.resultUrl,
+          error:
+            initialStatus === "failed"
+              ? "Seedance task creation returned failed status"
+              : undefined,
+        });
+        if (initialStatus === "queued") startPolling(job.jobId);
+      } else {
+        // Seedance 不可用，使用 Remotion fallback
+        try {
+          updateVideoJob(job.jobId, { status: "running" });
+
+          const outputPath = await renderWithRemotion(
+            job.jobId,
+            {
+              sceneId: input.sceneId,
+              prompt: input.prompt,
+              durationSeconds: input.durationSeconds,
+            },
+            submissionSignal,
+          );
+
+          updateVideoJob(job.jobId, {
+            status: "fallback",
+            resultUrl: outputPath,
+            fallbackUsed: true,
+          });
+        } catch (error) {
+          updateVideoJob(job.jobId, {
+            status: "failed",
+            error:
+              error instanceof Error
+                ? error.message
+                : "Remotion fallback failed",
+            fallbackUsed: true,
+          });
+        }
+      }
+
+      const updated = getVideoJob(job.jobId);
+      if (
+        updated &&
+        ["succeeded", "failed", "fallback"].includes(updated.status)
+      ) {
+        release();
+        legacyReservations.delete(job.jobId);
+      }
+      if (!updated) {
+        return reply.status(500).send({
+          error: "Job created but could not be retrieved",
+          code: "INTERNAL_ERROR",
         });
       }
-    }
 
-    const updated = getVideoJob(job.jobId);
-    if (!updated) {
-      return reply.status(500).send({
-        error: "Job created but could not be retrieved",
-        code: "INTERNAL_ERROR",
+      return VideoGenerateResponseSchema.parse({
+        jobId: updated.jobId,
+        status: updated.status,
+        createdAt: updated.createdAt,
       });
-    }
-
-    return VideoGenerateResponseSchema.parse({
-      jobId: updated.jobId,
-      status: updated.status,
-      createdAt: updated.createdAt,
-    });
-  });
+    },
+  );
 
   // ── GET /api/video/jobs ──────────────────────────────────────
 
@@ -870,7 +1182,8 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
 
     // 按创建时间倒序（最新的在前）
     filtered.sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
 
     return {
@@ -907,12 +1220,15 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
       job.status !== "fallback"
     ) {
       try {
-        const seedanceStatus = await getSeedanceProvider(options).pollTask(job.seedanceTaskId);
+        const seedanceStatus = await pollTask(job.seedanceTaskId, job.ownerId);
         const response = syncSeedanceStatus(job, seedanceStatus);
         return VideoJobStatusResponseSchema.parse(response);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        request.log.warn({ jobId: job.jobId, err: message }, "Seedance pollTask failed, returning stale job state");
+        request.log.warn(
+          { jobId: job.jobId, err: message },
+          "Seedance pollTask failed, returning stale job state",
+        );
         // 轮询失败时返回当前已知状态
       }
     }
@@ -929,7 +1245,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
     // Remotion 渲染中的任务使用实际进度
     const progress =
       job.fallbackUsed && job.status === "running"
-        ? remotionProgress.get(job.jobId) ?? fallbackProgress[job.status]
+        ? (remotionProgress.get(job.jobId) ?? fallbackProgress[job.status])
         : fallbackProgress[job.status];
 
     return VideoJobStatusResponseSchema.parse({
@@ -960,7 +1276,16 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
     }
 
     const filepath = join(RENDER_DIR, filename);
-    if (!await canAccessMedia(filepath, requestOwner(request), (request.query as { access?: string }).access)) return reply.code(404).send({ error: "Render not found", code: "NOT_FOUND" });
+    if (
+      !(await canAccessMedia(
+        filepath,
+        requestOwner(request),
+        (request.query as { access?: string }).access,
+      ))
+    )
+      return reply
+        .code(404)
+        .send({ error: "Render not found", code: "NOT_FOUND" });
 
     try {
       const fileStat = await stat(filepath);
@@ -972,7 +1297,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
       }
 
       reply.type("video/mp4");
-      reply.header("cache-control", "public, max-age=3600");
+      reply.header("cache-control", "private, no-store");
       return reply.send(createReadStream(filepath));
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
@@ -988,59 +1313,69 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
   // ── POST /api/video/render ──────────────────────────────────
   // 独立 Remotion 渲染端点（不依赖 Seedance）
 
-  app.post("/api/video/render", async (request, reply) => {
-    const parsed = VideoGenerateRequestSchema.safeParse(request.body);
+  app.post(
+    "/api/video/render",
+    { schema: { body: videoBodySchema } },
+    async (request, reply) => {
+      const parsed = VideoGenerateRequestSchema.safeParse(request.body);
 
-    if (!parsed.success) {
-      return reply.status(400).send({
-        error: "Request validation failed",
-        code: "ZOD_VALIDATION_ERROR",
-        details: parsed.error.issues.map((issue) => ({
-          path: issue.path.join("."),
-          message: issue.message,
-        })),
+      if (!parsed.success) {
+        return reply.status(400).send({
+          error: "Request validation failed",
+          code: "ZOD_VALIDATION_ERROR",
+          details: parsed.error.issues.map((issue) => ({
+            path: issue.path.join("."),
+            message: issue.message,
+          })),
+        });
+      }
+
+      const input = parsed.data;
+      if (!renderQueue.hasCapacity()) throw new CapacityError();
+      const job = createVideoJob(input, requestOwner(request));
+
+      try {
+        updateVideoJob(job.jobId, { status: "running", fallbackUsed: true });
+
+        const outputPath = await renderWithRemotion(
+          job.jobId,
+          {
+            sceneId: input.sceneId,
+            prompt: input.prompt,
+            durationSeconds: input.durationSeconds,
+          },
+          lifecycle.signal,
+        );
+
+        updateVideoJob(job.jobId, {
+          status: "fallback",
+          resultUrl: outputPath,
+          fallbackUsed: true,
+        });
+      } catch (error) {
+        updateVideoJob(job.jobId, {
+          status: "failed",
+          error:
+            error instanceof Error ? error.message : "Remotion render failed",
+          fallbackUsed: true,
+        });
+      }
+
+      const updated = getVideoJob(job.jobId);
+      if (!updated) {
+        return reply.status(500).send({
+          error: "Job created but could not be retrieved",
+          code: "INTERNAL_ERROR",
+        });
+      }
+
+      return VideoGenerateResponseSchema.parse({
+        jobId: updated.jobId,
+        status: updated.status,
+        createdAt: updated.createdAt,
       });
-    }
-
-    const input = parsed.data;
-    const job = createVideoJob(input, requestOwner(request));
-
-    try {
-      updateVideoJob(job.jobId, { status: "running", fallbackUsed: true });
-
-      const outputPath = await renderWithRemotion(job.jobId, {
-        sceneId: input.sceneId,
-        prompt: input.prompt,
-        durationSeconds: input.durationSeconds,
-      });
-
-      updateVideoJob(job.jobId, {
-        status: "fallback",
-        resultUrl: outputPath,
-        fallbackUsed: true,
-      });
-    } catch (error) {
-      updateVideoJob(job.jobId, {
-        status: "failed",
-        error: error instanceof Error ? error.message : "Remotion render failed",
-        fallbackUsed: true,
-      });
-    }
-
-    const updated = getVideoJob(job.jobId);
-    if (!updated) {
-      return reply.status(500).send({
-        error: "Job created but could not be retrieved",
-        code: "INTERNAL_ERROR",
-      });
-    }
-
-    return VideoGenerateResponseSchema.parse({
-      jobId: updated.jobId,
-      status: updated.status,
-      createdAt: updated.createdAt,
-    });
-  });
+    },
+  );
 
   // ── GET /api/video/jobs/:id/download ───────────────────────────
 
@@ -1063,14 +1398,17 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
       job.status !== "fallback"
     ) {
       try {
-        const seedanceStatus = await getSeedanceProvider(options).pollTask(job.seedanceTaskId);
+        const seedanceStatus = await pollTask(job.seedanceTaskId, job.ownerId);
         syncSeedanceStatus(job, seedanceStatus);
         // 重新读取更新后的 job
         const refreshed = getVideoJob(id);
         if (refreshed) job = refreshed;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        request.log.warn({ jobId: id, err: message }, "Seedance pollTask failed in download handler");
+        request.log.warn(
+          { jobId: id, err: message },
+          "Seedance pollTask failed in download handler",
+        );
       }
     }
 
@@ -1125,8 +1463,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
           });
         }
 
-        const contentType =
-          upstream.headers.get("content-type") ?? "video/mp4";
+        const contentType = upstream.headers.get("content-type") ?? "video/mp4";
         const contentLength = upstream.headers.get("content-length");
 
         void reply.header("content-type", contentType);
@@ -1142,7 +1479,10 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
         return { downloadUrl: resultUrl };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        request.log.warn({ jobId: id, err: message }, "Seedance download proxy failed");
+        request.log.warn(
+          { jobId: id, err: message },
+          "Seedance download proxy failed",
+        );
         return reply.status(502).send({
           error: "Failed to proxy Seedance download",
           code: "UPSTREAM_ERROR",

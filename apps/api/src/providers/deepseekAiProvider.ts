@@ -78,12 +78,14 @@ function buildAnalyzeUserPrompt(input: AnalyzeSampleInput): string {
     extras.push(
       [
         "Human-curated knowledge cases for structure reference (not RAG or vector retrieval).",
-        ...input.knowledgeMatches.slice(0, 3).map((match) =>
-          [
-            summarizeKnowledgeCaseForPrompt(match.case),
-            `Match reason: ${match.reason}`,
-          ].join("\n"),
-        ),
+        ...input.knowledgeMatches
+          .slice(0, 3)
+          .map((match) =>
+            [
+              summarizeKnowledgeCaseForPrompt(match.case),
+              `Match reason: ${match.reason}`,
+            ].join("\n"),
+          ),
         "Use these cases only as auxiliary transfer-pattern references. Cite relevant case IDs in explainabilityNotes when they influenced the structure.",
       ].join("\n\n"),
     );
@@ -175,8 +177,30 @@ export function createDeepSeekAiProvider(): AiProvider {
     ): AsyncIterable<GeneratePlanStreamChunk> {
       try {
         if (deepseek.planTransferStream) {
-          const materialUnderstanding = await deepseek.understandMaterials({ materials: input.materials, structure: input.structure, brief: input.brief });
-          yield* deepseek.planTransferStream({ structure: input.structure, brief: input.brief, materialUnderstanding, options: input.options, knowledgeMatches: [] });
+          const materialUnderstanding = await deepseek.understandMaterials({
+            materials: input.materials,
+            structure: input.structure,
+            brief: input.brief,
+          });
+          const knowledgeMatches = rankKnowledgeCases(
+            await loadKnowledgeCases(),
+            {
+              templateId: input.structure.templateId,
+              contentTags: [input.brief.title, input.brief.keyMessage],
+              goal: input.brief.goal,
+              materialTypes: [
+                ...new Set(input.materials.map((material) => material.type)),
+              ],
+              limit: 3,
+            },
+          );
+          yield* deepseek.planTransferStream({
+            structure: input.structure,
+            brief: input.brief,
+            materialUnderstanding,
+            options: input.options,
+            knowledgeMatches,
+          });
           return;
         }
         const result = await planWithDeepSeek(input);

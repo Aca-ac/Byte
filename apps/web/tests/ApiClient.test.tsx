@@ -183,6 +183,7 @@ const workflowJob: WorkflowJob = {
 describe("project API client", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    localStorage.removeItem("bod-username");
   });
 
   it("fetches projects for an encoded username", async () => {
@@ -194,8 +195,25 @@ describe("project API client", () => {
 
     const result = await fetchUserProjects("Vincent Ctrl");
 
-    expect(fetchMock).toHaveBeenCalledWith("/api/users/Vincent%20Ctrl/projects");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/users/Vincent%20Ctrl/projects",
+    );
     expect(result.projects).toHaveLength(1);
+  });
+  it("carries a Chinese demo identity as safe HTTP header bytes", async () => {
+    localStorage.setItem("bod-username", "张三");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue({
+        ok: true,
+        json: async () => ({ username: "张三", projects: [] }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    await fetchUserProjects("张三");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/users/%E5%BC%A0%E4%B8%89/projects",
+      { headers: { "x-user-id": "%E5%BC%A0%E4%B8%89" } },
+    );
   });
 
   it("saves a project with POST for new projects and PUT for existing projects", async () => {
@@ -208,30 +226,45 @@ describe("project API client", () => {
     await saveUserProject("Vincent", project, { create: true });
     await saveUserProject("Vincent", project);
 
-    expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/users/Vincent/projects", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ project }),
-    });
-    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/users/Vincent/projects/project-alpha", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ project }),
-    });
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/users/Vincent/projects",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ project }),
+      },
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/users/Vincent/projects/project-alpha",
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ project }),
+      },
+    );
   });
 
   it("deletes a user project", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({ username: "Vincent", projectId: "project-alpha", deleted: true }),
+      json: async () => ({
+        username: "Vincent",
+        projectId: "project-alpha",
+        deleted: true,
+      }),
     });
     vi.stubGlobal("fetch", fetchMock);
 
     await deleteUserProject("Vincent", "project-alpha");
 
-    expect(fetchMock).toHaveBeenCalledWith("/api/users/Vincent/projects/project-alpha", {
-      method: "DELETE",
-    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/users/Vincent/projects/project-alpha",
+      {
+        method: "DELETE",
+      },
+    );
   });
 });
 
@@ -406,7 +439,10 @@ describe("video job API client", () => {
 
     expect(fetchMock).toHaveBeenCalledWith("/api/video/workflows", {
       method: "POST",
-      headers: { "content-type": "application/json", "idempotency-key": expect.any(String) },
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": expect.any(String),
+      },
       body: JSON.stringify({
         planId: "timeline-1",
         mode: "full-video",
@@ -426,7 +462,9 @@ describe("video job API client", () => {
 
     const result = await fetchWorkflowJob("job/workflow");
 
-    expect(fetchMock).toHaveBeenCalledWith("/api/video/workflows/job%2Fworkflow");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/video/workflows/job%2Fworkflow",
+    );
     expect(result.status.status).toBe("succeeded");
   });
 });

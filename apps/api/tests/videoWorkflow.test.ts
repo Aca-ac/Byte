@@ -11,7 +11,10 @@ import {
 import { renderFilm } from "@bod/renderer";
 import { videoRoutes, resetSeedanceClipCache } from "../src/routes/video";
 import { resetVideoJobStore } from "../src/services/videoJobStore";
-import { createMockSeedanceProvider, resetMockSeedanceStore } from "../src/providers";
+import {
+  createMockSeedanceProvider,
+  resetMockSeedanceStore,
+} from "../src/providers";
 import type {
   SeedanceGenerationInput,
   SeedanceProvider,
@@ -22,18 +25,20 @@ import type {
 // write a real MP4 so the *real* persistGeneratedVideo can copy + serve it.
 vi.mock("@bod/renderer", () => ({
   renderTimeline: vi.fn(),
-  renderFilm: vi.fn(async (input: {
-    outputPath: string;
-    onProgress?: (percent: number) => void;
-  }) => {
-    const { mkdir, writeFile } = await import("node:fs/promises");
-    const { dirname } = await import("node:path");
-    input.onProgress?.(25);
-    input.onProgress?.(100);
-    await mkdir(dirname(input.outputPath), { recursive: true });
-    await writeFile(input.outputPath, "mock mp4");
-    return { outputPath: input.outputPath, durationSeconds: 12 };
-  }),
+  renderFilm: vi.fn(
+    async (input: {
+      outputPath: string;
+      onProgress?: (percent: number) => void;
+    }) => {
+      const { mkdir, writeFile } = await import("node:fs/promises");
+      const { dirname } = await import("node:path");
+      input.onProgress?.(25);
+      input.onProgress?.(100);
+      await mkdir(dirname(input.outputPath), { recursive: true });
+      await writeFile(input.outputPath, "mock mp4");
+      return { outputPath: input.outputPath, durationSeconds: 12 };
+    },
+  ),
 }));
 
 const NOW = new Date().toISOString();
@@ -128,15 +133,22 @@ async function buildApp(opts: {
   return app;
 }
 
-async function startWorkflow(app: FastifyInstance, payload: Record<string, unknown>) {
+async function startWorkflow(
+  app: FastifyInstance,
+  payload: Record<string, unknown>,
+) {
   return app.inject({ method: "POST", url: "/api/video/workflows", payload });
 }
 
 async function waitForTerminal(app: FastifyInstance, jobId: string) {
   for (let attempt = 0; attempt < 300; attempt += 1) {
-    const res = await app.inject({ method: "GET", url: `/api/video/workflows/${jobId}` });
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/video/workflows/${jobId}`,
+    });
     const job = WorkflowJobSchema.parse(res.json());
-    if (["succeeded", "fallback", "failed"].includes(job.status.status)) return job;
+    if (["succeeded", "fallback", "failed"].includes(job.status.status))
+      return job;
     await new Promise((resolve) => setTimeout(resolve, 8));
   }
   throw new Error("workflow did not reach a terminal state");
@@ -152,7 +164,10 @@ function renderFilmScenes() {
 }
 
 function cleanupGeneratedFiles() {
-  for (const dir of [join(process.cwd(), "renders"), join(process.cwd(), "data", "generated-videos")]) {
+  for (const dir of [
+    join(process.cwd(), "renders"),
+    join(process.cwd(), "data", "generated-videos"),
+  ]) {
     if (!existsSync(dir)) continue;
     for (const file of readdirSync(dir)) {
       if (/^(job|clip)-/.test(file)) {
@@ -176,16 +191,29 @@ describe("Video workflow jobs (async multi-engine)", () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
         return seedanceSuccess("one-task");
       },
-      async pollTask() { return seedanceSuccess("one-task"); },
+      async pollTask() {
+        return seedanceSuccess("one-task");
+      },
     };
     const app = await buildApp({ seedance });
     try {
-      const payload = workflowPayload({ scenePlans: [scenePlan("seedance-video")] });
-      const responses = await Promise.all([startWorkflow(app, payload), startWorkflow(app, payload)]);
-      const jobs = await Promise.all(responses.map((response) => waitForTerminal(app, response.json().jobId)));
+      const payload = workflowPayload({
+        scenePlans: [scenePlan("seedance-video")],
+      });
+      const responses = await Promise.all([
+        startWorkflow(app, payload),
+        startWorkflow(app, payload),
+      ]);
+      const jobs = await Promise.all(
+        responses.map((response) =>
+          waitForTerminal(app, response.json().jobId),
+        ),
+      );
       expect(jobs.every((job) => job.status.status === "succeeded")).toBe(true);
       expect(creations).toBe(1);
-    } finally { await app.close(); }
+    } finally {
+      await app.close();
+    }
   });
 
   afterEach(() => {
@@ -228,13 +256,18 @@ describe("Video workflow jobs (async multi-engine)", () => {
     try {
       const res = await startWorkflow(
         app,
-        workflowPayload({ mode: "scene-regeneration", targetSceneId: "scene-2" }),
+        workflowPayload({
+          mode: "scene-regeneration",
+          targetSceneId: "scene-2",
+        }),
       );
       expect(res.statusCode).toBe(200);
       const created = WorkflowJobSchema.parse(res.json());
       expect(created.mode).toBe("scene-regeneration");
       expect(created.targetSceneId).toBe("scene-2");
-      expect(created.scenePlans.map((plan) => plan.sceneId)).toEqual(["scene-2"]);
+      expect(created.scenePlans.map((plan) => plan.sceneId)).toEqual([
+        "scene-2",
+      ]);
 
       await waitForTerminal(app, created.jobId);
       expect(renderFilmScenes().map((scene) => scene.id)).toEqual(["scene-2"]);
@@ -248,7 +281,10 @@ describe("Video workflow jobs (async multi-engine)", () => {
     try {
       const res = await startWorkflow(
         app,
-        workflowPayload({ mode: "scene-regeneration", targetSceneId: "missing-scene" }),
+        workflowPayload({
+          mode: "scene-regeneration",
+          targetSceneId: "missing-scene",
+        }),
       );
       expect(res.statusCode).toBe(400);
       expect(res.json()).toMatchObject({ code: "ZOD_VALIDATION_ERROR" });
@@ -274,19 +310,26 @@ describe("Video workflow jobs (async multi-engine)", () => {
         ...workflowPayload(),
         scenePlans: [scenePlan("seedance-video", { sceneId: "scene-ai" })],
       });
-      const job = await waitForTerminal(app, WorkflowJobSchema.parse(res.json()).jobId);
+      const job = await waitForTerminal(
+        app,
+        WorkflowJobSchema.parse(res.json()).jobId,
+      );
 
       expect(job.status.status).toBe("succeeded");
       expect(downloadClip).toHaveBeenCalledTimes(1);
 
-      const aiScene = renderFilmScenes().find((scene) => scene.id === "scene-ai");
+      const aiScene = renderFilmScenes().find(
+        (scene) => scene.id === "scene-ai",
+      );
       expect(aiScene?.kind).toBe("clip");
       expect(aiScene?.mediaUrl).toContain("/api/renders/clip-");
 
       // Provenance: a metadata artifact records the real Seedance task.
       expect(
         job.artifacts.some(
-          (artifact) => artifact.type === "metadata" && artifact.label.includes("Seedance task"),
+          (artifact) =>
+            artifact.type === "metadata" &&
+            artifact.label.includes("Seedance task"),
         ),
       ).toBe(true);
     } finally {
@@ -322,7 +365,10 @@ describe("Video workflow jobs (async multi-engine)", () => {
           }),
         ],
       });
-      const job = await waitForTerminal(app, WorkflowJobSchema.parse(res.json()).jobId);
+      const job = await waitForTerminal(
+        app,
+        WorkflowJobSchema.parse(res.json()).jobId,
+      );
 
       expect(job.status.status).toBe("succeeded");
       // Identical prompt/duration → generated once, reused for the duplicate.
@@ -345,7 +391,10 @@ describe("Video workflow jobs (async multi-engine)", () => {
         return seedanceSuccess("seedance-task");
       },
     };
-    const app = await buildApp({ seedance, downloadClip: vi.fn(async () => {}) });
+    const app = await buildApp({
+      seedance,
+      downloadClip: vi.fn(async () => {}),
+    });
     try {
       const res = await startWorkflow(app, {
         ...workflowPayload(),
@@ -388,13 +437,20 @@ describe("Video workflow jobs (async multi-engine)", () => {
         ...workflowPayload(),
         scenePlans: [scenePlan("seedance-video", { sceneId: "scene-ai" })],
       });
-      const job = await waitForTerminal(app, WorkflowJobSchema.parse(res.json()).jobId);
+      const job = await waitForTerminal(
+        app,
+        WorkflowJobSchema.parse(res.json()).jobId,
+      );
 
       // The whole job still completes — it just falls back for that scene.
       expect(job.status.status).toBe("fallback");
-      expect(job.status.failureReason).toContain("AI video generation unavailable");
+      expect(job.status.failureReason).toContain(
+        "AI video generation unavailable",
+      );
       expect(job.status.fallbackLabel).toBeTruthy();
-      expect(renderFilmScenes().find((scene) => scene.id === "scene-ai")?.kind).toBe("card");
+      expect(
+        renderFilmScenes().find((scene) => scene.id === "scene-ai")?.kind,
+      ).toBe("card");
     } finally {
       await app.close();
     }
@@ -416,10 +472,15 @@ describe("Video workflow jobs (async multi-engine)", () => {
         ...workflowPayload(),
         scenePlans: [scenePlan("seedance-video", { sceneId: "scene-ai" })],
       });
-      const job = await waitForTerminal(app, WorkflowJobSchema.parse(res.json()).jobId);
+      const job = await waitForTerminal(
+        app,
+        WorkflowJobSchema.parse(res.json()).jobId,
+      );
 
       expect(job.status.status).toBe("fallback");
-      expect(job.status.failureReason).toContain("AI video generation is not configured");
+      expect(job.status.failureReason).toContain(
+        "AI video generation is not configured",
+      );
     } finally {
       await app.close();
     }
@@ -431,16 +492,23 @@ describe("Video workflow jobs (async multi-engine)", () => {
       const res = await startWorkflow(app, {
         ...workflowPayload(),
         scenePlans: [
-          scenePlan("material-reuse", { sceneId: "scene-missing-asset", inputAssets: [] }),
+          scenePlan("material-reuse", {
+            sceneId: "scene-missing-asset",
+            inputAssets: [],
+          }),
         ],
       });
-      const job = await waitForTerminal(app, WorkflowJobSchema.parse(res.json()).jobId);
+      const job = await waitForTerminal(
+        app,
+        WorkflowJobSchema.parse(res.json()).jobId,
+      );
 
       expect(job.status.status).toBe("fallback");
       expect(job.status.failureReason).toContain("缺少可用素材");
-      expect(renderFilmScenes().find((scene) => scene.id === "scene-missing-asset")?.kind).toBe(
-        "card",
-      );
+      expect(
+        renderFilmScenes().find((scene) => scene.id === "scene-missing-asset")
+          ?.kind,
+      ).toBe("card");
     } finally {
       await app.close();
     }
@@ -450,10 +518,16 @@ describe("Video workflow jobs (async multi-engine)", () => {
     const app = await buildApp({ seedance: createMockSeedanceProvider() });
     try {
       const res = await startWorkflow(app, workflowPayload());
-      const job = await waitForTerminal(app, WorkflowJobSchema.parse(res.json()).jobId);
+      const job = await waitForTerminal(
+        app,
+        WorkflowJobSchema.parse(res.json()).jobId,
+      );
 
       const mediaUrls = job.artifacts
-        .filter((artifact) => artifact.type === "preview" || artifact.type === "download")
+        .filter(
+          (artifact) =>
+            artifact.type === "preview" || artifact.type === "download",
+        )
         .map((artifact) => artifact.url);
       expect(mediaUrls).toEqual([
         `/api/generated-videos/${job.jobId}.mp4`,
@@ -468,7 +542,10 @@ describe("Video workflow jobs (async multi-engine)", () => {
     const app = await buildApp({ seedance: createMockSeedanceProvider() });
     try {
       const res = await startWorkflow(app, workflowPayload());
-      const job = await waitForTerminal(app, WorkflowJobSchema.parse(res.json()).jobId);
+      const job = await waitForTerminal(
+        app,
+        WorkflowJobSchema.parse(res.json()).jobId,
+      );
       // The job record is volatile; the persisted MP4 on disk is the durable record.
       resetVideoJobStore();
 

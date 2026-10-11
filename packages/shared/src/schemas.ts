@@ -4,9 +4,9 @@ import { z } from "zod";
 // 每新增一个模板，需同步更新 templates.ts 的 structureTemplates 列表
 
 export const TemplateIdSchema = z.enum([
-  "local-life-record",     // 家乡记录 / 生活探店
-  "emotional-minimal",     // 情感共鸣 / 极简治愈
-  "knowledge-explainer",   // 知识科普 / 职场技能
+  "local-life-record", // 家乡记录 / 生活探店
+  "emotional-minimal", // 情感共鸣 / 极简治愈
+  "knowledge-explainer", // 知识科普 / 职场技能
 ]);
 
 export const AssetTypeSchema = z.enum(["video", "image", "text", "audio"]);
@@ -566,34 +566,42 @@ export const PromptTemplateVersionSchema = z.object({
   updatedAt: z.string().min(1),
 });
 
-export const PromptTemplateSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  provider: PromptProviderSchema,
-  step: z.string().min(1),
-  inputSchema: z.string().min(1),
-  outputSchema: z.string().min(1),
-  versions: z.array(PromptTemplateVersionSchema).min(1),
-  activeVersion: z.string().min(1),
-  createdAt: z.string().min(1),
-  updatedAt: z.string().min(1),
-}).superRefine((template, ctx) => {
-  const activeVersions = template.versions.filter((version) => version.isActive);
-  if (activeVersions.length !== 1) {
-    ctx.addIssue({
-      code: "custom",
-      message: "Exactly one prompt version must be active",
-      path: ["versions"],
-    });
-  }
-  if (!template.versions.some((version) => version.version === template.activeVersion)) {
-    ctx.addIssue({
-      code: "custom",
-      message: "activeVersion must reference an existing version",
-      path: ["activeVersion"],
-    });
-  }
-});
+export const PromptTemplateSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    provider: PromptProviderSchema,
+    step: z.string().min(1),
+    inputSchema: z.string().min(1),
+    outputSchema: z.string().min(1),
+    versions: z.array(PromptTemplateVersionSchema).min(1),
+    activeVersion: z.string().min(1),
+    createdAt: z.string().min(1),
+    updatedAt: z.string().min(1),
+  })
+  .superRefine((template, ctx) => {
+    const activeVersions = template.versions.filter(
+      (version) => version.isActive,
+    );
+    if (activeVersions.length !== 1) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Exactly one prompt version must be active",
+        path: ["versions"],
+      });
+    }
+    if (
+      !template.versions.some(
+        (version) => version.version === template.activeVersion,
+      )
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "activeVersion must reference an existing version",
+        path: ["activeVersion"],
+      });
+    }
+  });
 
 export const PromptTemplateOverrideStoreSchema = z.object({
   templates: z.array(PromptTemplateSchema),
@@ -632,10 +640,7 @@ export const DeepSeekConfigSchema = z.object({
 });
 
 export const SeedanceConfigSchema = z.object({
-  baseUrl: z
-    .string()
-    .url()
-    .default("https://ark.cn-beijing.volces.com/api/v3"),
+  baseUrl: z.string().url().default("https://ark.cn-beijing.volces.com/api/v3"),
   apiKey: z.string().min(1),
   model: z.string().min(1).default("doubao-seedance-1-5-pro-251215"),
   duration: z.number().int().min(4).max(12).default(5),
@@ -651,10 +656,9 @@ export const PublicBaseUrlConfigSchema = z.object({
   publicBaseUrl: z
     .string()
     .transform((value) => value.trim().replace(/\/+$/, ""))
-    .refine(
-      (value) => value === "" || /^https?:\/\/.+/i.test(value),
-      { message: "publicBaseUrl must be http(s) URL or empty" },
-    ),
+    .refine((value) => value === "" || /^https?:\/\/.+/i.test(value), {
+      message: "publicBaseUrl must be http(s) URL or empty",
+    }),
 });
 
 export const AiConfigSchema = z.object({
@@ -672,14 +676,13 @@ export const SeedanceImageUrlSchema = z.union([
   z
     .string()
     .url()
-    .refine(
-      (value) => /^https?:\/\//i.test(value),
-      { message: "imageUrl must be an http(s) URL" },
-    ),
+    .refine((value) => /^https?:\/\//i.test(value), {
+      message: "imageUrl must be an http(s) URL",
+    }),
   z
     .string()
     .regex(
-      /^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|jpeg|png|webp)$/i,
+      /^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|jpeg|png|webp)(?:\?access=[A-Za-z0-9_.-]+)?$/i,
       "imageUrl must be an absolute URL or an uploaded /media image path",
     ),
 ]);
@@ -1080,7 +1083,8 @@ export const MaterialUnderstandingOutputSchema = z.object({
 });
 
 /** 别名 — 与 MaterialUnderstandingOutputSchema 相同，用于强调"结果"语义 */
-export const MaterialUnderstandingResultSchema = MaterialUnderstandingOutputSchema;
+export const MaterialUnderstandingResultSchema =
+  MaterialUnderstandingOutputSchema;
 
 /** DeepSeek 迁移规划的输入：结构 + 简报 + 素材理解结果 + 生成选项 */
 export const PlanningMemorySchema = z.object({
@@ -1311,7 +1315,9 @@ export type GeneratedTimeline = z.infer<typeof GeneratedTimelineSchema>;
 export type AnalysisStatus = z.infer<typeof AnalysisStatusSchema>;
 export type GenerationOptions = z.infer<typeof GenerationOptionsSchema>;
 export type CreativeQuestion = z.infer<typeof CreativeQuestionSchema>;
-export type CreativeQuestionOption = z.infer<typeof CreativeQuestionOptionSchema>;
+export type CreativeQuestionOption = z.infer<
+  typeof CreativeQuestionOptionSchema
+>;
 export type CreativeAnswer = z.infer<typeof CreativeAnswerSchema>;
 export type CreativeQuestionSet = z.infer<typeof CreativeQuestionSetSchema>;
 export type KnowledgeCaseCategory = z.infer<typeof KnowledgeCaseCategorySchema>;
@@ -1322,10 +1328,14 @@ export type KnowledgeCase = z.infer<typeof KnowledgeCaseSchema>;
 export type KnowledgeCaseQuery = z.infer<typeof KnowledgeCaseQuerySchema>;
 export type KnowledgeCaseMatch = z.infer<typeof KnowledgeCaseMatchSchema>;
 export type PromptTemplateProvider = z.infer<typeof PromptProviderSchema>;
-export type PromptTemplateVersionStatus = z.infer<typeof PromptTemplateVersionStatusSchema>;
+export type PromptTemplateVersionStatus = z.infer<
+  typeof PromptTemplateVersionStatusSchema
+>;
 export type PromptTemplateVersion = z.infer<typeof PromptTemplateVersionSchema>;
 export type PromptTemplate = z.infer<typeof PromptTemplateSchema>;
-export type PromptTemplateOverrideStore = z.infer<typeof PromptTemplateOverrideStoreSchema>;
+export type PromptTemplateOverrideStore = z.infer<
+  typeof PromptTemplateOverrideStoreSchema
+>;
 export type VideoMetadata = z.infer<typeof VideoMetadataSchema>;
 export type SceneBoundary = z.infer<typeof SceneBoundarySchema>;
 export type MiMoConfig = z.infer<typeof MiMoConfigSchema>;
@@ -1333,7 +1343,9 @@ export type DeepSeekConfig = z.infer<typeof DeepSeekConfigSchema>;
 export type SeedanceConfig = z.infer<typeof SeedanceConfigSchema>;
 export type PublicBaseUrlConfig = z.infer<typeof PublicBaseUrlConfigSchema>;
 export type AiConfig = z.infer<typeof AiConfigSchema>;
-export type SeedanceGenerationInput = z.infer<typeof SeedanceGenerationInputSchema>;
+export type SeedanceGenerationInput = z.infer<
+  typeof SeedanceGenerationInputSchema
+>;
 export type SeedanceTaskStatusEnum = z.infer<typeof SeedanceTaskStatusEnum>;
 export type SeedanceTaskStatus = z.infer<typeof SeedanceTaskStatusSchema>;
 export type JobStatusState = z.infer<typeof JobStatusStateSchema>;
@@ -1344,17 +1356,25 @@ export type VideoJobStatusEnum = z.infer<typeof VideoJobStatusEnum>;
 export type VideoJob = z.infer<typeof VideoJobSchema>;
 export type VideoGenerateRequest = z.infer<typeof VideoGenerateRequestSchema>;
 export type VideoGenerateResponse = z.infer<typeof VideoGenerateResponseSchema>;
-export type VideoJobStatusResponse = z.infer<typeof VideoJobStatusResponseSchema>;
+export type VideoJobStatusResponse = z.infer<
+  typeof VideoJobStatusResponseSchema
+>;
 export type KnowledgeMatchSummary = z.infer<typeof KnowledgeMatchSummarySchema>;
 export type StoryboardSceneDraft = z.infer<typeof StoryboardSceneDraftSchema>;
 export type StoryboardDraft = z.infer<typeof StoryboardDraftSchema>;
-export type MaterialDiagnosisStatus = z.infer<typeof MaterialDiagnosisStatusSchema>;
+export type MaterialDiagnosisStatus = z.infer<
+  typeof MaterialDiagnosisStatusSchema
+>;
 export type DiagnosisAction = z.infer<typeof DiagnosisActionSchema>;
 export type MaterialDiagnosisItem = z.infer<typeof MaterialDiagnosisItemSchema>;
 export type MaterialDiagnosis = z.infer<typeof MaterialDiagnosisSchema>;
 export type GenerationRoute = z.infer<typeof GenerationRouteSchema>;
-export type FallbackGenerationRoute = z.infer<typeof FallbackGenerationRouteSchema>;
-export type ExpectedGenerationOutput = z.infer<typeof ExpectedGenerationOutputSchema>;
+export type FallbackGenerationRoute = z.infer<
+  typeof FallbackGenerationRouteSchema
+>;
+export type ExpectedGenerationOutput = z.infer<
+  typeof ExpectedGenerationOutputSchema
+>;
 export type PackagingAtomKind = z.infer<typeof PackagingAtomKindSchema>;
 export type PackagingAtom = z.infer<typeof PackagingAtomSchema>;
 export type VersionVariant = z.infer<typeof VersionVariantSchema>;
@@ -1362,24 +1382,46 @@ export type HybridSubRoute = z.infer<typeof HybridSubRouteSchema>;
 export type SceneGenerationParams = z.infer<typeof SceneGenerationParamsSchema>;
 export type SceneGenerationPlan = z.infer<typeof SceneGenerationPlanSchema>;
 export type ExecutablePlan = z.infer<typeof ExecutablePlanSchema>;
-export type StructureExperienceCase = z.infer<typeof StructureExperienceCaseSchema>;
-export type StructureExperienceQuery = z.infer<typeof StructureExperienceQuerySchema>;
-export type StructureExperienceMatch = z.infer<typeof StructureExperienceMatchSchema>;
+export type StructureExperienceCase = z.infer<
+  typeof StructureExperienceCaseSchema
+>;
+export type StructureExperienceQuery = z.infer<
+  typeof StructureExperienceQuerySchema
+>;
+export type StructureExperienceMatch = z.infer<
+  typeof StructureExperienceMatchSchema
+>;
 export type PipelineStage = z.infer<typeof PipelineStageSchema>;
 export type PipelineRunStatus = z.infer<typeof PipelineRunStatusSchema>;
 export type CreativeRunStatus = z.infer<typeof CreativeRunStatusSchema>;
 export type ShotType = z.infer<typeof ShotTypeSchema>;
 export type RhythmPattern = z.infer<typeof RhythmPatternSchema>;
-export type VideoUnderstandingInput = z.infer<typeof VideoUnderstandingInputSchema>;
+export type VideoUnderstandingInput = z.infer<
+  typeof VideoUnderstandingInputSchema
+>;
 export type VideoSceneDescription = z.infer<typeof VideoSceneDescriptionSchema>;
-export type VideoUnderstandingOutput = z.infer<typeof VideoUnderstandingOutputSchema>;
-export type VideoUnderstandingResult = z.infer<typeof VideoUnderstandingResultSchema>;
+export type VideoUnderstandingOutput = z.infer<
+  typeof VideoUnderstandingOutputSchema
+>;
+export type VideoUnderstandingResult = z.infer<
+  typeof VideoUnderstandingResultSchema
+>;
 export type VideoSourceInput = z.infer<typeof VideoSourceInputSchema>;
-export type StructureAnalysisInput = z.infer<typeof StructureAnalysisInputSchema>;
-export type MaterialUnderstandingItem = z.infer<typeof MaterialUnderstandingItemSchema>;
-export type MaterialUnderstandingOutput = z.infer<typeof MaterialUnderstandingOutputSchema>;
-export type MaterialUnderstandingInput = z.infer<typeof MaterialUnderstandingInputSchema>;
-export type MaterialUnderstandingResult = z.infer<typeof MaterialUnderstandingResultSchema>;
+export type StructureAnalysisInput = z.infer<
+  typeof StructureAnalysisInputSchema
+>;
+export type MaterialUnderstandingItem = z.infer<
+  typeof MaterialUnderstandingItemSchema
+>;
+export type MaterialUnderstandingOutput = z.infer<
+  typeof MaterialUnderstandingOutputSchema
+>;
+export type MaterialUnderstandingInput = z.infer<
+  typeof MaterialUnderstandingInputSchema
+>;
+export type MaterialUnderstandingResult = z.infer<
+  typeof MaterialUnderstandingResultSchema
+>;
 export type TransferPlanningInput = z.infer<typeof TransferPlanningInputSchema>;
 export type OrchestratorInput = z.infer<typeof OrchestratorInputSchema>;
 export type StepTiming = z.infer<typeof StepTimingSchema>;
@@ -1390,7 +1432,9 @@ export type CreativeRun = z.infer<typeof CreativeRunSchema>;
 export type ProjectStatus = z.infer<typeof ProjectStatusSchema>;
 export type ReferenceVideo = z.infer<typeof ReferenceVideoSchema>;
 export type ProjectGapSummary = z.infer<typeof ProjectGapSummarySchema>;
-export type ProjectVideoJobSummary = z.infer<typeof ProjectVideoJobSummarySchema>;
+export type ProjectVideoJobSummary = z.infer<
+  typeof ProjectVideoJobSummarySchema
+>;
 export type ProjectVersion = z.infer<typeof ProjectVersionSchema>;
 export type ProjectRecord = z.input<typeof ProjectRecordSchema>;
 export type UserProjectStore = z.infer<typeof UserProjectStoreSchema>;

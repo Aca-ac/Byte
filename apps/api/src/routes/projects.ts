@@ -38,24 +38,35 @@ export async function projectRoutes(app: FastifyInstance) {
     } catch (error) {
       return reply
         .status(400)
-        .send(badRequest(error instanceof Error ? error.message : "Invalid username"));
+        .send(
+          badRequest(
+            error instanceof Error ? error.message : "Invalid username",
+          ),
+        );
     }
   });
 
-  app.get("/api/users/:username/projects/:projectId", async (request, reply) => {
-    try {
-      const { username, projectId } = readParams(request);
-      const project = await projectRepository.get(username, projectId ?? "");
-      if (!project) {
-        return reply.status(404).send(notFound("Project not found"));
+  app.get(
+    "/api/users/:username/projects/:projectId",
+    async (request, reply) => {
+      try {
+        const { username, projectId } = readParams(request);
+        const project = await projectRepository.get(username, projectId ?? "");
+        if (!project) {
+          return reply.status(404).send(notFound("Project not found"));
+        }
+        return { username, project };
+      } catch (error) {
+        return reply
+          .status(400)
+          .send(
+            badRequest(
+              error instanceof Error ? error.message : "Invalid username",
+            ),
+          );
       }
-      return { username, project };
-    } catch (error) {
-      return reply
-        .status(400)
-        .send(badRequest(error instanceof Error ? error.message : "Invalid username"));
-    }
-  });
+    },
+  );
 
   app.post(
     "/api/users/:username/projects",
@@ -70,7 +81,11 @@ export async function projectRoutes(app: FastifyInstance) {
         if (error instanceof ZodError) throw error;
         return reply
           .status(400)
-          .send(badRequest(error instanceof Error ? error.message : "Invalid project"));
+          .send(
+            badRequest(
+              error instanceof Error ? error.message : "Invalid project",
+            ),
+          );
       }
     },
   );
@@ -93,23 +108,37 @@ export async function projectRoutes(app: FastifyInstance) {
         if (error instanceof ZodError) throw error;
         return reply
           .status(400)
-          .send(badRequest(error instanceof Error ? error.message : "Invalid project"));
+          .send(
+            badRequest(
+              error instanceof Error ? error.message : "Invalid project",
+            ),
+          );
       }
     },
   );
 
-  app.delete("/api/users/:username/projects/:projectId", async (request, reply) => {
-    try {
-      const { username, projectId } = readParams(request);
-      const deleted = await projectRepository.delete(username, projectId ?? "");
-      if (!deleted) {
-        return reply.status(404).send(notFound("Project not found"));
+  app.delete(
+    "/api/users/:username/projects/:projectId",
+    async (request, reply) => {
+      try {
+        const { username, projectId } = readParams(request);
+        const deleted = await projectRepository.delete(
+          username,
+          projectId ?? "",
+        );
+        if (!deleted) {
+          return reply.status(404).send(notFound("Project not found"));
+        }
+        return { username, projectId, deleted: true };
+      } catch (error) {
+        return reply
+          .status(400)
+          .send(
+            badRequest(
+              error instanceof Error ? error.message : "Invalid username",
+            ),
+          );
       }
-      return { username, projectId, deleted: true };
-    } catch (error) {
-      return reply
-        .status(400)
-        .send(badRequest(error instanceof Error ? error.message : "Invalid username"));
-    }
-  });
+    },
+  );
 }

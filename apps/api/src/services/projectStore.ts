@@ -13,13 +13,17 @@ const USERNAME_RE = /^[\p{L}\p{N}_ -]{1,64}$/u;
 const userWriteQueues = new Map<string, Promise<void>>();
 
 function projectDataDir(): string {
-  return process.env.PROJECT_DATA_DIR ?? join(process.cwd(), "data", "projects");
+  return (
+    process.env.PROJECT_DATA_DIR ?? join(process.cwd(), "data", "projects")
+  );
 }
 
 export function normalizeProjectUsername(username: string): string {
   const normalized = username.trim();
   if (!USERNAME_RE.test(normalized)) {
-    throw new Error("Username must be 1-64 letters, numbers, spaces, hyphens, or underscores.");
+    throw new Error(
+      "Username must be 1-64 letters, numbers, spaces, hyphens, or underscores.",
+    );
   }
   return normalized;
 }
@@ -95,13 +99,13 @@ function extractCompleteJsonValues(raw: string): unknown[] {
         escaped = false;
       } else if (char === "\\") {
         escaped = true;
-      } else if (char === "\"") {
+      } else if (char === '"') {
         inString = false;
       }
       continue;
     }
 
-    if (char === "\"") {
+    if (char === '"') {
       inString = true;
       continue;
     }
@@ -174,10 +178,18 @@ async function readStore(username: string): Promise<UserProjectStore> {
     const parsed = parseStore(raw, normalized);
     return parsed.username === normalized
       ? parsed
-      : { username: normalized, projects: [], updatedAt: new Date().toISOString() };
+      : {
+          username: normalized,
+          projects: [],
+          updatedAt: new Date().toISOString(),
+        };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { username: normalized, projects: [], updatedAt: new Date().toISOString() };
+      return {
+        username: normalized,
+        projects: [],
+        updatedAt: new Date().toISOString(),
+      };
     }
     throw error;
   }
@@ -218,7 +230,11 @@ export async function upsertProject(
     const store = await readStore(normalized);
     const nextProjects = store.projects.filter((item) => item.id !== parsed.id);
     nextProjects.unshift(parsed);
-    await writeStore({ username: normalized, projects: nextProjects, updatedAt: store.updatedAt });
+    await writeStore({
+      username: normalized,
+      projects: nextProjects,
+      updatedAt: store.updatedAt,
+    });
   });
   return parsed;
 }
@@ -230,14 +246,18 @@ export async function deleteProject(
   const normalized = normalizeProjectUsername(username);
   return withUserWriteLock(normalized, async () => {
     const store = await readStore(normalized);
-    const nextProjects = store.projects.filter((project) => project.id !== projectId);
+    const nextProjects = store.projects.filter(
+      (project) => project.id !== projectId,
+    );
     if (nextProjects.length === store.projects.length) return false;
     await writeStore({ ...store, projects: nextProjects });
     return true;
   });
 }
 
-export async function resetProjectStoreForTests(username: string): Promise<void> {
+export async function resetProjectStoreForTests(
+  username: string,
+): Promise<void> {
   const normalized = normalizeProjectUsername(username);
   await withUserWriteLock(normalized, async () => {
     await writeStore({

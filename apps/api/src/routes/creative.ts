@@ -15,7 +15,10 @@ import {
   CreativeStreamEventSchema,
   PlanningMemorySchema,
 } from "@bod/shared";
-import { getDeepSeekConfig, isDeepSeekConfigured } from "../config/runtimeConfigStore";
+import {
+  getDeepSeekConfig,
+  isDeepSeekConfigured,
+} from "../config/runtimeConfigStore";
 import {
   buildCreativePipelineWithOptionalAi,
   buildDiagnosisWithOptionalAi,
@@ -120,7 +123,9 @@ function completeBrief(input: {
     keyMessage,
     sourceText,
     constraints: Array.isArray(input.brief.constraints)
-      ? input.brief.constraints.map((item) => cleanDisplayText(String(item))).filter(Boolean)
+      ? input.brief.constraints
+          .map((item) => cleanDisplayText(String(item)))
+          .filter(Boolean)
       : [],
   });
 
@@ -142,7 +147,7 @@ function buildBriefCompletionPrompt(input: {
   return [
     "你是短视频结构迁移工作台的创作简报补全助手。",
     "请基于参考视频结构、用户已输入字段和已导入素材，补全 ContentBrief。",
-    "必须返回 JSON：{ \"brief\": ContentBrief, \"assumptions\": string[] }。",
+    '必须返回 JSON：{ "brief": ContentBrief, "assumptions": string[] }。',
     "约束：",
     "- 保留用户已经填写的有效字段，不要改写。",
     "- 缺失字段要结合参考结构和素材语义补全，避免通用模板话术。",
@@ -163,14 +168,16 @@ function buildBriefCompletionPrompt(input: {
       })),
     })}`,
     `当前 brief：${JSON.stringify(input.brief)}`,
-    `已导入素材：${JSON.stringify(input.materials.map((material) => ({
-      id: material.id,
-      type: material.type,
-      label: material.label,
-      description: material.description,
-      tags: material.tags,
-      usableForSlotIds: material.usableForSlotIds,
-    })))}`,
+    `已导入素材：${JSON.stringify(
+      input.materials.map((material) => ({
+        id: material.id,
+        type: material.type,
+        label: material.label,
+        description: material.description,
+        tags: material.tags,
+        usableForSlotIds: material.usableForSlotIds,
+      })),
+    )}`,
   ].join("\n");
 }
 
@@ -204,7 +211,8 @@ async function completeBriefWithOptionalAi(input: {
       assumptions: coerced.assumptions,
     };
   } catch (error) {
-    const reason = error instanceof Error ? error.message : "AI completion failed";
+    const reason =
+      error instanceof Error ? error.message : "AI completion failed";
     return {
       ...fallback,
       assumptions: [
@@ -216,19 +224,63 @@ async function completeBriefWithOptionalAi(input: {
 }
 
 export async function creativeRoutes(app: FastifyInstance) {
-  app.post("/api/creative/pipeline/stream", { schema: { body: genericBodySchema } }, async (request, reply) => {
-    const body = request.body as { structure: unknown; brief: unknown; materials?: unknown[]; memory?: unknown };
-    const input = { structure: ViralStructureSchema.parse(body.structure), brief: ContentBriefSchema.parse(body.brief), materials: readMaterials(body.materials), memory: PlanningMemorySchema.optional().parse(body.memory) };
-    const stream = beginSse(reply);
-    const send = async (event: unknown) => stream.send(CreativeStreamEventSchema.parse(event));
-    try {
-      const result = await providerRequestContext.run({ signal: stream.signal }, () => buildCreativePipelineWithOptionalAi(input, send));
-      await send({ type: "result", payload: result });
-      await send({ type: "done" });
-    } catch (error) {
-      if (!stream.signal.aborted) await send({ type: "error", payload: error instanceof Error ? error.message : "Stream failed" });
-    } finally { stream.end(); }
+  const streams = new Set<(reason: Error) => void>();
+  app.addHook("preClose", async () => {
+    for (const abort of streams) abort(new Error("Server shutting down"));
   });
+  app.post(
+    "/api/creative/pipeline/stream",
+    { schema: { body: genericBodySchema } },
+    async (request, reply) => {
+      const body = request.body as {
+        structure: unknown;
+        brief: unknown;
+        materials?: unknown[];
+        memory?: unknown;
+      };
+      const input = {
+        structure: ViralStructureSchema.parse(body.structure),
+        brief: ContentBriefSchema.parse(body.brief),
+        materials: readMaterials(body.materials),
+        memory: PlanningMemorySchema.optional().parse(body.memory),
+      };
+      const stream = beginSse(reply);
+      streams.add(stream.abort);
+      const timer = setTimeout(
+        () => stream.abort(new Error("Creative request total timeout")),
+        15 * 60_000,
+      );
+      timer.unref();
+      const send = async (event: unknown) =>
+        stream.send(CreativeStreamEventSchema.parse(event));
+      try {
+        const result = await providerRequestContext.run(
+          { signal: stream.signal },
+          () => buildCreativePipelineWithOptionalAi(input, send),
+        );
+        request.log.info(
+          {
+            runId: result.run.id,
+            requestId: request.id,
+            status: result.run.status,
+          },
+          "Creative run completed",
+        );
+        await send({ type: "result", payload: result });
+        await send({ type: "done" });
+      } catch (error) {
+        if (!stream.signal.aborted)
+          await send({
+            type: "error",
+            payload: error instanceof Error ? error.message : "Stream failed",
+          });
+      } finally {
+        clearTimeout(timer);
+        streams.delete(stream.abort);
+        stream.end();
+      }
+    },
+  );
   app.post(
     "/api/creative/questions",
     { schema: { body: genericBodySchema } },
@@ -262,7 +314,10 @@ export async function creativeRoutes(app: FastifyInstance) {
           reason: "视频目标决定 CTA 和素材优先级。",
         });
       }
-      if (!body.brief?.keyMessage?.trim() || (body.materials?.length ?? 0) === 0) {
+      if (
+        !body.brief?.keyMessage?.trim() ||
+        (body.materials?.length ?? 0) === 0
+      ) {
         questions.push({
           id: "q-proof",
           question: "哪条素材或卖点最能证明价值？",
@@ -276,9 +331,8 @@ export async function creativeRoutes(app: FastifyInstance) {
       }
       return CreativeQuestionSetSchema.parse({
         questions: questions.slice(0, 3),
-        assumptions: questions.length === 0
-          ? ["信息已足够，可直接进入分镜草案。"]
-          : [],
+        assumptions:
+          questions.length === 0 ? ["信息已足够，可直接进入分镜草案。"] : [],
       });
     },
   );
@@ -299,7 +353,8 @@ export async function creativeRoutes(app: FastifyInstance) {
           materials: readMaterials(body.materials),
         });
       } catch (error) {
-        if (error instanceof ZodError) return reply.status(400).send(formatZodError(error));
+        if (error instanceof ZodError)
+          return reply.status(400).send(formatZodError(error));
         throw error;
       }
     },
@@ -323,7 +378,8 @@ export async function creativeRoutes(app: FastifyInstance) {
           memory: PlanningMemorySchema.optional().parse(body.memory),
         });
       } catch (error) {
-        if (error instanceof ZodError) return reply.status(400).send(formatZodError(error));
+        if (error instanceof ZodError)
+          return reply.status(400).send(formatZodError(error));
         throw error;
       }
     },
@@ -334,14 +390,19 @@ export async function creativeRoutes(app: FastifyInstance) {
     { schema: { body: genericBodySchema } },
     async (request, reply) => {
       try {
-        const body = request.body as { structure: unknown; brief: unknown; materials?: unknown[] };
+        const body = request.body as {
+          structure: unknown;
+          brief: unknown;
+          materials?: unknown[];
+        };
         return await buildStoryboardWithOptionalAi({
           structure: ViralStructureSchema.parse(body.structure),
           brief: ContentBriefSchema.parse(body.brief),
           materials: readMaterials(body.materials),
         });
       } catch (error) {
-        if (error instanceof ZodError) return reply.status(400).send(formatZodError(error));
+        if (error instanceof ZodError)
+          return reply.status(400).send(formatZodError(error));
         throw error;
       }
     },
@@ -363,7 +424,9 @@ export async function creativeRoutes(app: FastifyInstance) {
         const structure = body.structure
           ? ViralStructureSchema.parse(body.structure)
           : undefined;
-        const brief = body.brief ? ContentBriefSchema.parse(body.brief) : undefined;
+        const brief = body.brief
+          ? ContentBriefSchema.parse(body.brief)
+          : undefined;
 
         return await buildDiagnosisWithOptionalAi(
           storyboard,
@@ -371,7 +434,8 @@ export async function creativeRoutes(app: FastifyInstance) {
           structure && brief ? { structure, brief } : undefined,
         );
       } catch (error) {
-        if (error instanceof ZodError) return reply.status(400).send(formatZodError(error));
+        if (error instanceof ZodError)
+          return reply.status(400).send(formatZodError(error));
         throw error;
       }
     },
@@ -394,14 +458,19 @@ export async function creativeRoutes(app: FastifyInstance) {
         const structure = body.structure
           ? ViralStructureSchema.parse(body.structure)
           : undefined;
-        const brief = body.brief ? ContentBriefSchema.parse(body.brief) : undefined;
+        const brief = body.brief
+          ? ContentBriefSchema.parse(body.brief)
+          : undefined;
         const materials = readMaterials(body.materials);
 
-        return await buildExecutablePlanWithOptionalAi(storyboard, diagnosis, structure && brief
-          ? { structure, brief, materials }
-          : undefined);
+        return await buildExecutablePlanWithOptionalAi(
+          storyboard,
+          diagnosis,
+          structure && brief ? { structure, brief, materials } : undefined,
+        );
       } catch (error) {
-        if (error instanceof ZodError) return reply.status(400).send(formatZodError(error));
+        if (error instanceof ZodError)
+          return reply.status(400).send(formatZodError(error));
         throw error;
       }
     },
@@ -427,7 +496,8 @@ export async function creativeRoutes(app: FastifyInstance) {
             script: body.patch?.subtitleDraft
               ? `${body.patch.subtitleDraft}（已重做）`
               : `${scene.script}（已重做）`,
-            visualDirection: body.patch?.visualDirection ?? scene.visualDirection,
+            visualDirection:
+              body.patch?.visualDirection ?? scene.visualDirection,
           };
         });
         if (!found) {
@@ -442,7 +512,8 @@ export async function creativeRoutes(app: FastifyInstance) {
           timeline: { ...plan.timeline, scenes },
         });
       } catch (error) {
-        if (error instanceof ZodError) return reply.status(400).send(formatZodError(error));
+        if (error instanceof ZodError)
+          return reply.status(400).send(formatZodError(error));
         throw error;
       }
     },

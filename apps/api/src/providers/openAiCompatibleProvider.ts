@@ -17,7 +17,10 @@ import type {
   GeneratePlanOutput,
   GeneratePlanStreamChunk,
 } from "./types";
-import { fetchWithRetry, requestTextStream } from "./httpClient";
+import {
+  requestJson as requestSharedJson,
+  requestTextStream,
+} from "./httpClient";
 import { parsePlanStream } from "./planStreaming";
 
 // ---- configuration --------------------------------------------------------
@@ -35,34 +38,7 @@ export interface OpenAiCompatibleConfig {
 
 // ---- low-level fetch with retry & timeout --------------------------------
 
-interface ChatCompletionResponse {
-  choices?: Array<{
-    message?: { content?: string };
-    delta?: { content?: string };
-  }>;
-}
-
 // ---- JSON parsing ---------------------------------------------------------
-
-function extractJson(content: string): unknown {
-  const trimmed = content.trim();
-  if (trimmed.startsWith("{")) {
-    return JSON.parse(trimmed);
-  }
-
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (fenced?.[1]) {
-    return JSON.parse(fenced[1]);
-  }
-
-  const firstBrace = trimmed.indexOf("{");
-  const lastBrace = trimmed.lastIndexOf("}");
-  if (firstBrace >= 0 && lastBrace > firstBrace) {
-    return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1));
-  }
-
-  throw new Error("Model response did not contain JSON.");
-}
 
 // ---- request helpers ------------------------------------------------------
 
@@ -71,45 +47,7 @@ async function requestJson(
   model: string,
   prompt: string,
 ) {
-  const response = await fetchWithRetry(
-    `${config.baseUrl.replace(/\/$/, "")}/chat/completions`,
-    {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        authorization: `Bearer ${config.apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.2,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "system",
-            content:
-              OPENAI_COMPAT_SYSTEM_PROMPT,
-          },
-          { role: "user", content: prompt },
-        ],
-      }),
-    },
-    config,
-  );
-
-  if (!response.ok) {
-    const body = await response.text().catch(() => "(no body)");
-    throw new Error(
-      `OpenAI-compatible request failed: ${response.status} ${body}`,
-    );
-  }
-
-  const payload = (await response.json()) as ChatCompletionResponse;
-  const content = payload.choices?.[0]?.message?.content;
-  if (!content) {
-    throw new Error("OpenAI-compatible response had no message content.");
-  }
-
-  return extractJson(content);
+  return requestSharedJson(config, model, OPENAI_COMPAT_SYSTEM_PROMPT, prompt);
 }
 
 // ---- streaming ------------------------------------------------------------
@@ -159,12 +97,23 @@ export function createOpenAiCompatibleProvider(
       const prompt = buildOpenAiGeneratePrompt(input);
 
       try {
-        const ndjson = 'Output NDJSON events, one strict JSON object per line: {"type":"gapReport","payload":GapReport}, each {"type":"scene","payload":TimelineScene}, finally {"type":"timeline","payload":GeneratedTimeline}. Final scenes must exactly match streamed scenes; contiguous timing from zero; total duration equals scene duration sum. No Markdown or done event.';
-        yield* parsePlanStream(requestTextStream(config, config.textModel, ndjson, `${prompt}\n${ndjson}`), input.structure, input.materials);
+        const ndjson =
+          'Output NDJSON events, one strict JSON object per line: {"type":"gapReport","payload":GapReport}, each {"type":"scene","payload":TimelineScene}, finally {"type":"timeline","payload":GeneratedTimeline}. Final scenes must exactly match streamed scenes; contiguous timing from zero; total duration equals scene duration sum. No Markdown or done event.';
+        yield* parsePlanStream(
+          requestTextStream(
+            config,
+            config.textModel,
+            ndjson,
+            `${prompt}\n${ndjson}`,
+          ),
+          input.structure,
+          input.materials,
+        );
       } catch (error) {
         yield {
           type: "error",
-          payload: error instanceof Error ? error.message : "Stream generation failed",
+          payload:
+            error instanceof Error ? error.message : "Stream generation failed",
         };
       }
     },

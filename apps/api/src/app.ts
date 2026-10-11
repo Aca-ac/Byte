@@ -23,7 +23,10 @@ import {
   type AiProviderMode,
   type SeedanceProviderMode,
 } from "./providers";
-import { resolveAiProvider, resolveSeedanceProvider } from "./providers/resolveProviders";
+import {
+  resolveAiProvider,
+  resolveSeedanceProvider,
+} from "./providers/resolveProviders";
 import { getProviderConfigStatus } from "./config/runtimeConfigStore";
 import { adminConfigRoutes } from "./routes/adminConfig";
 import { creativeRoutes } from "./routes/creative";
@@ -38,6 +41,8 @@ import { registerIdempotency } from "./services/idempotency";
 import { metricsText } from "./services/observability";
 import { randomUUID } from "node:crypto";
 import { renderQueue } from "./services/workQueue";
+import { beginSse } from "./services/sse";
+import { providerRequestContext } from "./providers/requestContext";
 import {
   adjustBodySchema,
   analyzeSampleBodySchema,
@@ -70,7 +75,9 @@ function formatZodError(error: ZodError): ErrorResponse {
 
 interface CreateAppOptions {
   aiProvider?: AiProviderMode | AiProvider;
-  seedanceProvider?: SeedanceProviderMode | import("./providers").SeedanceProvider;
+  seedanceProvider?:
+    | SeedanceProviderMode
+    | import("./providers").SeedanceProvider;
 }
 
 function resolveAppAiProvider(options: CreateAppOptions): AiProvider {
@@ -106,13 +113,33 @@ function resolveAppSeedanceProvider(
 
 export function createApp(options: CreateAppOptions = {}) {
   const app = Fastify({
-    logger: process.env.NODE_ENV === "test" ? false : { level: process.env.LOG_LEVEL ?? "info", redact: ["req.headers.authorization", "req.headers.api-key", "req.headers.cookie", "apiKey", "config.apiKey"] },
+    logger:
+      process.env.NODE_ENV === "test"
+        ? false
+        : {
+            level: process.env.LOG_LEVEL ?? "info",
+            redact: [
+              "req.headers.authorization",
+              "req.headers.api-key",
+              "req.headers.cookie",
+              "apiKey",
+              "config.apiKey",
+            ],
+          },
     genReqId: () => randomUUID(),
   });
-  app.addHook("onRequest", async (request, reply) => { reply.header("x-request-id", request.id); });
-  app.get("/metrics", async (_request, reply) => reply.type("text/plain; version=0.0.4; charset=utf-8").send(metricsText()));
+  app.addHook("onRequest", async (request, reply) => {
+    reply.header("x-request-id", request.id);
+  });
+  app.get("/metrics", async (_request, reply) =>
+    reply.type("text/plain; version=0.0.4; charset=utf-8").send(metricsText()),
+  );
   registerOwnership(app);
   registerIdempotency(app);
+  const streams = new Set<(reason: Error) => void>();
+  app.addHook("preClose", async () => {
+    for (const abort of streams) abort(new Error("Server shutting down"));
+  });
   const useInjectedProviders =
     options.aiProvider !== undefined || options.seedanceProvider !== undefined;
 
@@ -135,41 +162,46 @@ export function createApp(options: CreateAppOptions = {}) {
     seedance: useInjectedProviders
       ? resolveAppSeedanceProvider(options)
       : undefined,
-    resolveSeedance: useInjectedProviders
-      ? undefined
-      : resolveSeedanceProvider,
+    resolveSeedance: useInjectedProviders ? undefined : resolveSeedanceProvider,
   });
 
   // unified error handler
-  app.setErrorHandler((error: FastifyError | ZodError | Error, _request, reply) => {
-    // Fastify schema validation errors
-    if ("validation" in error && error.validation) {
-      return reply.status(400).send({
-        error: "Request validation failed",
-        code: "VALIDATION_ERROR",
-        details: error.validation.map(
-          (e: { instancePath?: string; message?: string }) => ({
-            path: e.instancePath || "/",
-            message: e.message ?? "Invalid input",
-          }),
-        ),
-      } satisfies ErrorResponse);
-    }
+  app.setErrorHandler(
+    (error: FastifyError | ZodError | Error, _request, reply) => {
+      // Fastify schema validation errors
+      if ("validation" in error && error.validation) {
+        return reply.status(400).send({
+          error: "Request validation failed",
+          code: "VALIDATION_ERROR",
+          details: error.validation.map(
+            (e: { instancePath?: string; message?: string }) => ({
+              path: e.instancePath || "/",
+              message: e.message ?? "Invalid input",
+            }),
+          ),
+        } satisfies ErrorResponse);
+      }
 
-    // Zod validation errors thrown from handlers
-    if (error instanceof ZodError) {
-      return reply.status(400).send(formatZodError(error));
-    }
+      // Zod validation errors thrown from handlers
+      if (error instanceof ZodError) {
+        return reply.status(400).send(formatZodError(error));
+      }
 
-    // unexpected errors
-    const statusCode =
-      "statusCode" in error ? (error.statusCode as number) : undefined;
-    const code = statusCode != null && statusCode >= 500 ? "INTERNAL_ERROR" : "BAD_REQUEST";
-    return reply.status(statusCode != null && statusCode >= 400 ? statusCode : 500).send({
-      error: error.message ?? "Internal server error",
-      code,
-    } satisfies ErrorResponse);
-  });
+      // unexpected errors
+      const statusCode =
+        "statusCode" in error ? (error.statusCode as number) : undefined;
+      const code =
+        statusCode != null && statusCode >= 500
+          ? "INTERNAL_ERROR"
+          : "BAD_REQUEST";
+      return reply
+        .status(statusCode != null && statusCode >= 400 ? statusCode : 500)
+        .send({
+          error: error.message ?? "Internal server error",
+          code,
+        } satisfies ErrorResponse);
+    },
+  );
 
   // ---- routes -------------------------------------------------------------
 
@@ -276,30 +308,35 @@ export function createApp(options: CreateAppOptions = {}) {
         options: GenerationOptionsSchema.parse(body.options ?? {}),
       };
 
-      reply.raw.writeHead(200, {
-        "content-type": "text/event-stream",
-        "cache-control": "no-cache",
-        connection: "keep-alive",
-      });
-
-      const send = (chunk: unknown) => {
-        reply.raw.write(`data: ${JSON.stringify(chunk)}\n\n`);
-      };
-
+      const stream = beginSse(reply);
+      streams.add(stream.abort);
+      const timer = setTimeout(
+        () => stream.abort(new Error("Generation total timeout")),
+        15 * 60_000,
+      );
+      timer.unref();
+      const send = stream.send;
       try {
-        for await (const chunk of provider.generatePlanStream(input)) {
-          send(chunk);
-          if (chunk.type === "done" || chunk.type === "error") break;
-        }
+        await providerRequestContext.run(
+          { signal: stream.signal, ownerId: requestOwner(request) },
+          async () => {
+            for await (const chunk of provider.generatePlanStream!(input)) {
+              await send(chunk);
+              if (chunk.type === "done" || chunk.type === "error") break;
+            }
+          },
+        );
       } catch (error) {
-        send({
-          type: "error",
-          payload:
-            error instanceof Error ? error.message : "Stream error",
-        });
+        if (!stream.signal.aborted)
+          await send({
+            type: "error",
+            payload: error instanceof Error ? error.message : "Stream error",
+          });
       }
 
-      reply.raw.end();
+      clearTimeout(timer);
+      streams.delete(stream.abort);
+      stream.end();
     },
   );
 
@@ -376,41 +413,47 @@ export function createApp(options: CreateAppOptions = {}) {
         `render-${timeline.id}-${Date.now()}.mp4`,
       );
 
-      reply.raw.writeHead(200, {
-        "content-type": "text/event-stream",
-        "cache-control": "no-cache",
-        connection: "keep-alive",
-      });
-
-      const send = (chunk: unknown) => {
-        reply.raw.write(`data: ${JSON.stringify(chunk)}\n\n`);
-      };
+      const stream = beginSse(reply);
+      streams.add(stream.abort);
+      const timer = setTimeout(
+        () => stream.abort(new Error("Render total timeout")),
+        15 * 60_000,
+      );
+      timer.unref();
+      const send = stream.send;
 
       try {
-        send({ type: "start", timelineId: timeline.id });
+        await send({ type: "start", timelineId: timeline.id });
 
-        const result = await renderQueue.run(() => renderTimeline({
-          timeline,
-          outputPath,
-          onProgress: (percent: number) => {
-            send({ type: "progress", percent });
-          },
-        }));
+        const result = await renderQueue.run(
+          () =>
+            renderTimeline({
+              signal: stream.signal,
+              timeline,
+              outputPath,
+              onProgress: (percent: number) => {
+                void send({ type: "progress", percent }).catch(() => undefined);
+              },
+            }),
+          stream.signal,
+        );
 
-        send({
+        await send({
           type: "done",
           outputPath: result.outputPath,
           durationSeconds: result.durationSeconds,
         });
       } catch (error) {
-        send({
-          type: "error",
-          payload:
-            error instanceof Error ? error.message : "Render failed",
-        });
+        if (!stream.signal.aborted)
+          await send({
+            type: "error",
+            payload: error instanceof Error ? error.message : "Render failed",
+          });
       }
 
-      reply.raw.end();
+      clearTimeout(timer);
+      streams.delete(stream.abort);
+      stream.end();
     },
   );
 

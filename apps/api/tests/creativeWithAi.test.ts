@@ -55,7 +55,9 @@ describe("creativeWithAi pipeline context", () => {
     resetRuntimeConfig();
     vi.mocked(resolveProviders.resolveDeepSeekProvider).mockReset();
     vi.mocked(resolveProviders.getMiMoProviderIfConfigured).mockReset();
-    vi.mocked(resolveProviders.getMiMoProviderIfConfigured).mockReturnValue(undefined);
+    vi.mocked(resolveProviders.getMiMoProviderIfConfigured).mockReturnValue(
+      undefined,
+    );
   });
 
   afterEach(async () => {
@@ -87,14 +89,20 @@ describe("creativeWithAi pipeline context", () => {
 
     expect(understandMaterials).toHaveBeenCalledTimes(1);
     expect(planTransfer).toHaveBeenCalledTimes(1);
-    expect(planTransfer.mock.calls[0][0].memory?.answers[0].value).toBe("保留到店领取");
+    expect(planTransfer.mock.calls[0][0].memory?.answers[0].value).toBe(
+      "保留到店领取",
+    );
     expect(planTransfer.mock.calls[0][0].materialUnderstanding).toBe(
       await understandMaterials.mock.results[0].value,
     );
-    expect(planTransfer.mock.calls[0][0].knowledgeMatches.length).toBeGreaterThan(0);
+    expect(
+      planTransfer.mock.calls[0][0].knowledgeMatches.length,
+    ).toBeGreaterThan(0);
 
     expect(result.storyboard.knowledgeMatches.length).toBeGreaterThan(0);
-    expect(result.diagnosis.items).toHaveLength(result.storyboard.scenes.length);
+    expect(result.diagnosis.items).toHaveLength(
+      result.storyboard.scenes.length,
+    );
     expect(result.executablePlan.timeline.scenes).toHaveLength(
       result.storyboard.scenes.length,
     );
@@ -110,9 +118,9 @@ describe("creativeWithAi pipeline context", () => {
       "asset-diagnosis",
       "executable-plan",
     ]);
-    expect(
-      run.stages.every((stage) => stage.provider && stage.inputHash),
-    ).toBe(true);
+    expect(run.stages.every((stage) => stage.provider && stage.inputHash)).toBe(
+      true,
+    );
     for (const route of result.executablePlan.generationRoutes) {
       expect(() => SceneGenerationPlanSchema.parse(route)).not.toThrow();
     }
@@ -230,7 +238,9 @@ describe("creativeWithAi pipeline context", () => {
     expect(run.fallbackUsed).toBe(true);
     expect(run.fallbackReason).toContain("planning unavailable for test");
     expect(
-      run.stages.filter((stage) => stage.status === "fallback").map((stage) => stage.stage),
+      run.stages
+        .filter((stage) => stage.status === "fallback")
+        .map((stage) => stage.stage),
     ).toEqual([
       "material-understanding",
       "transfer-planning",

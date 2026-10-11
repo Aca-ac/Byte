@@ -63,7 +63,9 @@ function gapStatusForSlot(
   return "missing";
 }
 
-function routeForDiagnosis(status: MaterialDiagnosisStatus | undefined): GenerationRoute {
+function routeForDiagnosis(
+  status: MaterialDiagnosisStatus | undefined,
+): GenerationRoute {
   if (status === "covered") return "material-reuse";
   if (status === "weak-match") return "crop-zoom";
   if (status === "packaging") return "subtitle-packaging";
@@ -99,7 +101,10 @@ function expectedOutput(route: GenerationRoute): ExpectedGenerationOutput {
   return outputs[route];
 }
 
-function routeParams(route: GenerationRoute, scene: GeneratedTimeline["scenes"][number]) {
+function routeParams(
+  route: GenerationRoute,
+  scene: GeneratedTimeline["scenes"][number],
+) {
   const base = {
     title: scene.title,
     script: scene.script,
@@ -156,7 +161,8 @@ function timelineToStoryboard(
       subtitleDraft: scene.script,
       requiredAssetTypes: slot.requiredAssetTypes,
       referenceSource: `参考结构片段：${slot.role}`,
-      sourceSlotIds: scene.sourceSlotIds.length > 0 ? scene.sourceSlotIds : [slot.id],
+      sourceSlotIds:
+        scene.sourceSlotIds.length > 0 ? scene.sourceSlotIds : [slot.id],
       knowledgeCaseIds: knowledgeMatches.map((match) => match.case.id),
     };
   });
@@ -262,23 +268,28 @@ async function understandMaterialsBestEffort(input: {
   const mimo = getMiMoProviderIfConfigured();
   if (mimo?.understandMaterials && hasImageMaterial) {
     try {
-      const materialUnderstanding = await mimo.understandMaterials(understandingInput);
+      const materialUnderstanding =
+        await mimo.understandMaterials(understandingInput);
       return { materialUnderstanding, provider: "mimo" };
     } catch {
       // Fall through to DeepSeek's text-only understanding.
     }
   }
 
-  const materialUnderstanding = await input.deepseek.understandMaterials(understandingInput);
+  const materialUnderstanding =
+    await input.deepseek.understandMaterials(understandingInput);
   return { materialUnderstanding, provider: "deepseek" };
 }
 
-async function planWithDeepSeek(input: {
-  structure: ViralStructure;
-  brief: ContentBrief;
-  materials: MaterialAsset[];
-  memory?: import("@bod/shared").PlanningMemory;
-}, onEvent?: (event: CreativeStreamEvent) => Promise<void>) {
+async function planWithDeepSeek(
+  input: {
+    structure: ViralStructure;
+    brief: ContentBrief;
+    materials: MaterialAsset[];
+    memory?: import("@bod/shared").PlanningMemory;
+  },
+  onEvent?: (event: CreativeStreamEvent) => Promise<void>,
+) {
   const deepseek = resolveDeepSeekProvider();
   const cases = await loadKnowledgeCases();
   const matches = rankKnowledgeCases(cases, {
@@ -292,12 +303,14 @@ async function planWithDeepSeek(input: {
   const materialStartedAt = new Date().toISOString();
   await onEvent?.({ type: "stage", payload: "material-understanding" });
   const { materialUnderstanding, provider: materialUnderstandingProvider } =
-    await measureOperation("material-understanding", () => understandMaterialsBestEffort({
-      deepseek,
-      structure: input.structure,
-      brief: input.brief,
-      materials: input.materials,
-    }));
+    await measureOperation("material-understanding", () =>
+      understandMaterialsBestEffort({
+        deepseek,
+        structure: input.structure,
+        brief: input.brief,
+        materials: input.materials,
+      }),
+    );
 
   const materialCompletedAt = new Date().toISOString();
   const transferStartedAt = new Date().toISOString();
@@ -311,7 +324,8 @@ async function planWithDeepSeek(input: {
     memory: input.memory,
   };
   const transfer = await measureOperation("transfer-planning", async () => {
-    if (!onEvent || !deepseek.planTransferStream) return deepseek.planTransfer(planningInput);
+    if (!onEvent || !deepseek.planTransferStream)
+      return deepseek.planTransfer(planningInput);
     let gapReport: GapReport | undefined;
     let timeline: GeneratedTimeline | undefined;
     for await (const event of deepseek.planTransferStream(planningInput)) {
@@ -323,11 +337,25 @@ async function planWithDeepSeek(input: {
     return { gapReport, timeline };
   });
 
-  const stageTimes: Partial<Record<AiPipelineRun["stage"], { startedAt: string; completedAt: string }>> = {
-    "material-understanding": { startedAt: materialStartedAt, completedAt: materialCompletedAt },
-    "transfer-planning": { startedAt: transferStartedAt, completedAt: new Date().toISOString() },
+  const stageTimes: Partial<
+    Record<AiPipelineRun["stage"], { startedAt: string; completedAt: string }>
+  > = {
+    "material-understanding": {
+      startedAt: materialStartedAt,
+      completedAt: materialCompletedAt,
+    },
+    "transfer-planning": {
+      startedAt: transferStartedAt,
+      completedAt: new Date().toISOString(),
+    },
   };
-  return { transfer, matches, materialUnderstanding, materialUnderstandingProvider, stageTimes };
+  return {
+    transfer,
+    matches,
+    materialUnderstanding,
+    materialUnderstandingProvider,
+    stageTimes,
+  };
 }
 
 function stableStringify(value: unknown): string {
@@ -339,12 +367,18 @@ function stableStringify(value: unknown): string {
   }
   const entries = Object.entries(value as Record<string, unknown>)
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, entryValue]) => `${JSON.stringify(key)}:${stableStringify(entryValue)}`);
+    .map(
+      ([key, entryValue]) =>
+        `${JSON.stringify(key)}:${stableStringify(entryValue)}`,
+    );
   return `{${entries.join(",")}}`;
 }
 
 function inputHash(input: unknown): string {
-  return createHash("sha256").update(stableStringify(input)).digest("hex").slice(0, 16);
+  return createHash("sha256")
+    .update(stableStringify(input))
+    .digest("hex")
+    .slice(0, 16);
 }
 
 function createRunId(): string {
@@ -372,7 +406,9 @@ function createStage(input: {
     createdAt: timestamp,
     updatedAt: timestamp,
     startedAt: timestamp,
-    completedAt: ["succeeded", "failed", "fallback", "skipped"].includes(input.status)
+    completedAt: ["succeeded", "failed", "fallback", "skipped"].includes(
+      input.status,
+    )
       ? timestamp
       : undefined,
     progress:
@@ -435,7 +471,8 @@ function buildCreativeRun(input: {
   fallbackReason?: string;
 }): CreativeRun {
   const createdAt = input.stages[0]?.createdAt ?? new Date().toISOString();
-  const updatedAt = input.stages[input.stages.length - 1]?.updatedAt ?? createdAt;
+  const updatedAt =
+    input.stages[input.stages.length - 1]?.updatedAt ?? createdAt;
   return CreativeRunSchema.parse({
     id: input.runId,
     status: input.status,
@@ -535,7 +572,10 @@ function successStages(input: {
       },
     }),
   ];
-  return stages.map((stage) => ({ ...stage, ...input.context.stageTimes[stage.stage] }));
+  return stages.map((stage) => ({
+    ...stage,
+    ...input.context.stageTimes[stage.stage],
+  }));
 }
 
 function fallbackStages(input: {
@@ -645,7 +685,8 @@ async function planSceneRoutesWithDeepSeek(input: {
 
   const assetById = new Map(input.materials.map((asset) => [asset.id, asset]));
   const scenes = input.timeline.scenes.map((scene) => {
-    const status = findSceneDiagnosis(input.diagnosis, scene.id)?.status ?? "covered";
+    const status =
+      findSceneDiagnosis(input.diagnosis, scene.id)?.status ?? "covered";
     const availableAssetTypes = [
       ...new Set(
         scene.materialAssetIds
@@ -715,7 +756,9 @@ function transferToExecutablePlan(
         description: `用于「${scene.script}」的${label}包装。`,
         params: {},
       })),
-      knowledgeCaseIds: storyboard.knowledgeMatches.map((match) => match.caseId),
+      knowledgeCaseIds: storyboard.knowledgeMatches.map(
+        (match) => match.caseId,
+      ),
     });
   });
 
@@ -730,8 +773,7 @@ function transferToExecutablePlan(
 }
 
 function messageFromError(error: unknown): string {
-  const message =
-    error instanceof Error ? error.message : "AI planning failed";
+  const message = error instanceof Error ? error.message : "AI planning failed";
   return message
     .replace(/\bDeepSeek\b/gi, "AI planning service")
     .replace(/\bMiMo\b/gi, "video analysis service");
@@ -743,10 +785,7 @@ function withFallbackAssumption(
 ): StoryboardDraft {
   return StoryboardDraftSchema.parse({
     ...storyboard,
-    assumptions: [
-      `AI planning fallback: ${reason}`,
-      ...storyboard.assumptions,
-    ],
+    assumptions: [`AI planning fallback: ${reason}`, ...storyboard.assumptions],
   });
 }
 
@@ -782,12 +821,15 @@ function withFallbackDiagnosisImpact(
   });
 }
 
-export async function buildCreativePipelineWithOptionalAi(input: {
-  structure: ViralStructure;
-  brief: ContentBrief;
-  materials: MaterialAsset[];
-  memory?: import("@bod/shared").PlanningMemory;
-}, onEvent?: (event: CreativeStreamEvent) => Promise<void>): Promise<{
+export async function buildCreativePipelineWithOptionalAi(
+  input: {
+    structure: ViralStructure;
+    brief: ContentBrief;
+    materials: MaterialAsset[];
+    memory?: import("@bod/shared").PlanningMemory;
+  },
+  onEvent?: (event: CreativeStreamEvent) => Promise<void>,
+): Promise<{
   storyboard: StoryboardDraft;
   diagnosis: MaterialDiagnosis;
   executablePlan: ExecutablePlan;
@@ -808,13 +850,20 @@ export async function buildCreativePipelineWithOptionalAi(input: {
         context.transfer.gapReport,
       );
       await onEvent?.({ type: "stage", payload: "scene-routes" });
-      const routePlan = await measureOperation("scene-routes", () => planSceneRoutesWithDeepSeek({
-        structure: input.structure,
-        brief: input.brief,
-        materials: input.materials,
-        timeline: context.transfer.timeline,
-        diagnosis,
-      }));
+      const routesStartedAt = new Date().toISOString();
+      const routePlan = await measureOperation("scene-routes", () =>
+        planSceneRoutesWithDeepSeek({
+          structure: input.structure,
+          brief: input.brief,
+          materials: input.materials,
+          timeline: context.transfer.timeline,
+          diagnosis,
+        }),
+      );
+      context.stageTimes["executable-plan"] = {
+        startedAt: routesStartedAt,
+        completedAt: new Date().toISOString(),
+      };
       const executablePlan = transferToExecutablePlan(
         storyboard,
         diagnosis,
@@ -878,7 +927,8 @@ export async function buildCreativePipelineWithOptionalAi(input: {
     }
   }
 
-  const reason = "AI planning service is not configured; deterministic planner used.";
+  const reason =
+    "AI planning service is not configured; deterministic planner used.";
   const storyboard = await buildStoryboard(input);
   const diagnosis = buildDiagnosis(storyboard, input.materials);
   const executablePlan = buildExecutablePlan(storyboard, diagnosis);
