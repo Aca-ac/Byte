@@ -1,0 +1,51 @@
+import { performance } from "node:perf_hooks";
+
+const operations = new Map<string, { success: number; failure: number; duration: number; count: number; buckets: number[] }>();
+const counters = new Map<string, number>();
+const boundaries = [0.1, 0.5, 1, 5, 30, 120];
+const allowedOperations = new Set(["transfer-planning", "material-understanding", "scene-routes", "llm-json", "llm-stream", "mimo", "workflow", "render", "sampleVideoUnderstanding", "structureAnalysis", "materialUnderstanding", "transferPlanning", "other"]);
+
+export function incrementMetric(name: "retries" | "fallbacks" | "overload" | "input_tokens" | "output_tokens", amount = 1): void {
+  counters.set(name, (counters.get(name) ?? 0) + amount);
+}
+
+export function recordUsage(usage: unknown): void {
+  if (!usage || typeof usage !== "object") return;
+  const values = usage as Record<string, unknown>;
+  for (const [key, field] of [["input_tokens", "prompt_tokens"], ["output_tokens", "completion_tokens"]] as const) {
+    const amount = values[field] ?? values[key];
+    if (typeof amount === "number" && Number.isFinite(amount) && amount >= 0) incrementMetric(key, amount);
+  }
+}
+
+export async function measureOperation<Result>(operation: string, run: () => Promise<Result>): Promise<Result> {
+  const label = allowedOperations.has(operation) ? operation : "other";
+  const entry = operations.get(label) ?? { success: 0, failure: 0, duration: 0, count: 0, buckets: boundaries.map(() => 0) };
+  operations.set(label, entry);
+  const start = performance.now();
+  try { const result = await run(); entry.success += 1; return result; }
+  catch (error) { entry.failure += 1; throw error; }
+  finally {
+    const seconds = (performance.now() - start) / 1000;
+    entry.duration += seconds;
+    entry.count += 1;
+    boundaries.forEach((boundary, index) => { if (seconds <= boundary) entry.buckets[index] += 1; });
+  }
+}
+
+export function metricsText(): string {
+  const lines = ["# TYPE bod_operations_total counter", "# TYPE bod_operation_duration_seconds histogram"];
+  for (const [operation, entry] of operations) {
+    for (const outcome of ["success", "failure"] as const) lines.push(`bod_operations_total{operation="${operation}",outcome="${outcome}"} ${entry[outcome]}`);
+    boundaries.forEach((boundary, index) => lines.push(`bod_operation_duration_seconds_bucket{operation="${operation}",le="${boundary}"} ${entry.buckets[index]}`));
+    lines.push(`bod_operation_duration_seconds_bucket{operation="${operation}",le="+Inf"} ${entry.count}`);
+    lines.push(`bod_operation_duration_seconds_sum{operation="${operation}"} ${entry.duration}`);
+    lines.push(`bod_operation_duration_seconds_count{operation="${operation}"} ${entry.count}`);
+  }
+  for (const name of ["retries", "fallbacks", "overload"]) lines.push(`# TYPE bod_${name}_total counter`, `bod_${name}_total ${counters.get(name) ?? 0}`);
+  lines.push("# TYPE bod_llm_tokens_total counter");
+  lines.push(`bod_llm_tokens_total{kind="input"} ${counters.get("input_tokens") ?? 0}`, `bod_llm_tokens_total{kind="output"} ${counters.get("output_tokens") ?? 0}`);
+  return `${lines.join("\n")}\n`;
+}
+
+export function resetMetrics(): void { operations.clear(); counters.clear(); }

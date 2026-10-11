@@ -21,7 +21,7 @@
 ## Stages
 
 - [x] #4 Reliability: reproduce retry/body-timeout/cancellation and concurrent-dedup gaps; extend httpClient and integrate providers/routes/client; run API regression suites. API 23 and web 17 stage tests passed; API typecheck passed.
-- [ ] #9 Observability: instrument actual provider/creative/workflow boundaries; expose bounded metrics and redacted logs; test timing/retry/usage/fallback behavior.
+- [x] #9 Observability: instrument actual provider/creative/workflow boundaries; expose bounded metrics and redacted logs; test timing/retry/usage/fallback behavior. 41 API stage tests and typecheck passed.
 - [ ] #6 Capacity: add bounded IO/render pools, admission and bundle single-flight; test overload, concurrency and cleanup.
 - [ ] #3 Streaming: shared event schemas first; incremental provider and canonical creative SSE; wire web provisional scenes/final artifacts; test chunks, invalid output, disconnects and real early emission.
 - [ ] #5 Lifecycle: legacy background polling, atomic terminal transitions, replay plus live events and close cleanup; test no-client progress and races.

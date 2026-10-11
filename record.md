@@ -462,3 +462,9 @@
 - Reproduced all five transport failures and concurrent duplicate creation before implementing fixes.
 - Verification: 23 selected API tests, 17 web client/generation tests, and API typecheck passed. Local deduplication does not guarantee upstream exactly-once billing.
 
+## Stage 2: observability
+
+- Added Prometheus-compatible operation counters/duration histograms, provider token usage, retry and fallback counters with bounded labels.
+- Enabled structured redacted API logs and request IDs; measured current creative-pipeline operations and recorded their actual start/completion timestamps.
+- Verification: 41 selected API tests and API typecheck passed. Metrics do not include prompts, user IDs or job IDs as labels.
+

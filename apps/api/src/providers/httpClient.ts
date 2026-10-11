@@ -7,6 +7,8 @@
 
 // ---- types ----------------------------------------------------------------
 
+import { incrementMetric, measureOperation, recordUsage } from "../services/observability";
+
 export interface HttpClientConfig {
   baseUrl: string;
   apiKey: string;
@@ -20,6 +22,7 @@ export interface HttpClientConfig {
 }
 
 export interface ChatCompletionResponse {
+  usage?: unknown;
   choices?: Array<{
     message?: { content?: string };
     delta?: { content?: string };
@@ -150,6 +153,7 @@ export async function fetchWithRetry(
     const backoff = retryDelay(response, attempt);
     if (backoff >= deadline - Date.now()) throw new Error("Retry exceeds request total timeout");
     config.onRetry?.({ attempt: attempt + 1, delayMs: backoff, status: response?.status });
+    incrementMetric("retries");
     await abortableDelay(backoff, init.signal ?? undefined);
   }
 
@@ -180,7 +184,7 @@ export function extractJson(content: string): unknown {
 
 // ---- JSON request helper (non-streaming) ----------------------------------
 
-export async function requestJson(
+async function requestJsonInner(
   config: HttpClientConfig,
   model: string,
   systemPrompt: string,
@@ -221,10 +225,15 @@ export async function requestJson(
   }
 
   const payload = (await response.json()) as ChatCompletionResponse;
+  recordUsage(payload.usage);
   const content = payload.choices?.[0]?.message?.content;
   if (!content) {
     throw new Error("Provider response had no message content.");
   }
 
   return extractJson(content);
+}
+
+export function requestJson(...args: Parameters<typeof requestJsonInner>): Promise<unknown> {
+  return measureOperation("llm-json", () => requestJsonInner(...args));
 }

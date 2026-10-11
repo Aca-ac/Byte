@@ -30,6 +30,7 @@ import {
 } from "../providers/resolveProviders";
 import type { DeepSeekProvider } from "../providers/types";
 import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
+import { incrementMetric, measureOperation } from "../services/observability";
 import {
   buildDiagnosis,
   buildExecutablePlan,
@@ -285,23 +286,30 @@ async function planWithDeepSeek(input: {
     limit: 3,
   });
 
+  const materialStartedAt = new Date().toISOString();
   const { materialUnderstanding, provider: materialUnderstandingProvider } =
-    await understandMaterialsBestEffort({
+    await measureOperation("material-understanding", () => understandMaterialsBestEffort({
       deepseek,
       structure: input.structure,
       brief: input.brief,
       materials: input.materials,
-    });
+    }));
 
-  const transfer = await deepseek.planTransfer({
+  const materialCompletedAt = new Date().toISOString();
+  const transferStartedAt = new Date().toISOString();
+  const transfer = await measureOperation("transfer-planning", () => deepseek.planTransfer({
     structure: input.structure,
     brief: input.brief,
     materialUnderstanding,
     options: GenerationOptionsSchema.parse({}),
     knowledgeMatches: matches,
-  });
+  }));
 
-  return { transfer, matches, materialUnderstanding, materialUnderstandingProvider };
+  const stageTimes: Partial<Record<AiPipelineRun["stage"], { startedAt: string; completedAt: string }>> = {
+    "material-understanding": { startedAt: materialStartedAt, completedAt: materialCompletedAt },
+    "transfer-planning": { startedAt: transferStartedAt, completedAt: new Date().toISOString() },
+  };
+  return { transfer, matches, materialUnderstanding, materialUnderstandingProvider, stageTimes };
 }
 
 function stableStringify(value: unknown): string {
@@ -436,7 +444,7 @@ function successStages(input: {
   diagnosis: MaterialDiagnosis;
   executablePlan: ExecutablePlan;
 }): AiPipelineRun[] {
-  return [
+  const stages: AiPipelineRun[] = [
     ...baseStages(input),
     createStage({
       runId: input.runId,
@@ -509,6 +517,7 @@ function successStages(input: {
       },
     }),
   ];
+  return stages.map((stage) => ({ ...stage, ...input.context.stageTimes[stage.stage] }));
 }
 
 function fallbackStages(input: {
@@ -779,13 +788,13 @@ export async function buildCreativePipelineWithOptionalAi(input: {
         storyboard,
         context.transfer.gapReport,
       );
-      const routePlan = await planSceneRoutesWithDeepSeek({
+      const routePlan = await measureOperation("scene-routes", () => planSceneRoutesWithDeepSeek({
         structure: input.structure,
         brief: input.brief,
         materials: input.materials,
         timeline: context.transfer.timeline,
         diagnosis,
-      });
+      }));
       const executablePlan = transferToExecutablePlan(
         storyboard,
         diagnosis,
@@ -813,6 +822,7 @@ export async function buildCreativePipelineWithOptionalAi(input: {
         }),
       };
     } catch (error) {
+      incrementMetric("fallbacks");
       const reason = messageFromError(error);
       const storyboard = withFallbackAssumption(
         await buildStoryboard(input),

@@ -1,4 +1,5 @@
 import { fetchWithRetry, type HttpClientConfig } from "./httpClient";
+import { measureOperation, recordUsage } from "../services/observability";
 
 export type MiMoMediaResolution = "default" | "max";
 
@@ -25,6 +26,7 @@ export type MiMoUserContentPart =
   | MiMoTextContentPart;
 
 interface ChatCompletionResponse {
+  usage?: unknown;
   choices?: Array<{
     message?: { content?: string };
   }>;
@@ -52,7 +54,7 @@ export function buildMiMoAuthHeaders(apiKey: string): Record<string, string> {
   };
 }
 
-export async function requestMimoCompletion(
+async function requestMimoCompletionInner(
   config: MiMoRequestConfig,
   model: string,
   systemPrompt: string,
@@ -88,10 +90,15 @@ export async function requestMimoCompletion(
   }
 
   const payload = (await response.json()) as ChatCompletionResponse;
+  recordUsage(payload.usage);
   const content = payload.choices?.[0]?.message?.content;
   if (!content) {
     throw new Error("MiMo response had no message content.");
   }
 
   return content;
+}
+
+export function requestMimoCompletion(...args: Parameters<typeof requestMimoCompletionInner>): Promise<string> {
+  return measureOperation("mimo", () => requestMimoCompletionInner(...args));
 }

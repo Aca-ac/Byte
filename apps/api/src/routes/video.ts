@@ -41,6 +41,7 @@ import {
   persistGeneratedVideo,
 } from "../services/generatedVideoStore";
 import { resolveAbsoluteMediaUrl } from "../utils/mediaUrl";
+import { incrementMetric, measureOperation } from "../services/observability";
 
 // ── Video Generation Routes ──────────────────────────────────────
 // Seedance 视频生成 API 路由。
@@ -436,7 +437,7 @@ async function processWorkflowJob(input: {
     for (let i = 0; i < scenePlans.length; i += 1) {
       const plan = scenePlans[i];
       const media = await resolveSceneMedia(ctx, plan);
-      if (media.fallbackReason) fallbackReasons.push(media.fallbackReason);
+      if (media.fallbackReason) { fallbackReasons.push(media.fallbackReason); incrementMetric("fallbacks"); }
       if (media.usedSeedance) {
         usedRealSeedance = true;
         if (media.seedanceTaskId) {
@@ -464,7 +465,7 @@ async function processWorkflowJob(input: {
 
     await mkdir(RENDER_DIR, { recursive: true });
     const outputPath = join(RENDER_DIR, `${jobId}.mp4`);
-    await renderFilm({
+    await measureOperation("render", () => renderFilm({
       scenes: renderScenes,
       outputPath,
       fps: 30,
@@ -477,7 +478,7 @@ async function processWorkflowJob(input: {
           message: "合成最终视频",
         });
       },
-    });
+    }));
     remotionProgress.set(jobId, 100);
 
     const persisted = await persistGeneratedVideo({ jobId, sourcePath: outputPath });

@@ -6,6 +6,7 @@ import {
 } from "@bod/shared";
 import { buildSeedanceScenePrompt } from "../prompts";
 import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
+import { measureOperation } from "../services/observability";
 import type {
   MiMoProvider,
   DeepSeekProvider,
@@ -103,7 +104,7 @@ async function safeStep<T>(
 > {
   const start = Date.now();
   try {
-    const data = await fn();
+    const data = await measureOperation(stepName, fn);
     return { ok: true, data, timing: timing(stepName, Date.now() - start) };
   } catch (error) {
     const message =

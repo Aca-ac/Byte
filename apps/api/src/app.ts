@@ -33,6 +33,8 @@ import { projectRoutes } from "./routes/projects";
 import { uploadRoutes } from "./routes/upload";
 import { videoRoutes } from "./routes/video";
 import { registerIdempotency } from "./services/idempotency";
+import { metricsText } from "./services/observability";
+import { randomUUID } from "node:crypto";
 import {
   adjustBodySchema,
   analyzeSampleBodySchema,
@@ -100,7 +102,12 @@ function resolveAppSeedanceProvider(
 }
 
 export function createApp(options: CreateAppOptions = {}) {
-  const app = Fastify({ logger: false });
+  const app = Fastify({
+    logger: process.env.NODE_ENV === "test" ? false : { level: process.env.LOG_LEVEL ?? "info", redact: ["req.headers.authorization", "req.headers.api-key", "req.headers.cookie", "apiKey", "config.apiKey"] },
+    genReqId: () => randomUUID(),
+  });
+  app.addHook("onRequest", async (request, reply) => { reply.header("x-request-id", request.id); });
+  app.get("/metrics", async (_request, reply) => reply.type("text/plain; version=0.0.4; charset=utf-8").send(metricsText()));
   registerIdempotency(app);
   const useInjectedProviders =
     options.aiProvider !== undefined || options.seedanceProvider !== undefined;
