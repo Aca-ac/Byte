@@ -521,4 +521,5 @@
 - Queue cancellation, saturated route admission, nested Agent submission cancellation, active Remotion cancellation and signed-image contracts are covered. Logs correlate request/run/job IDs, IO/render gauges expose capacity, and legacy polling joins concurrent requests.
 - Final required commands passed: lint, typecheck, test, test:contracts and build. Full suites: shared 81, API 323, web 104, renderer 7 (515 total). Contract-only suite: 64 (already included in shared tests).
 - Build reports a non-blocking frontend chunk-size warning (~564 kB minified). Real paid providers and production media quality were not exercised; no Redis/DB or unverified webhook implementation was added.
+- Published `feat/issue-105-workbench-engineering` and opened draft PR #106: https://github.com/Vincent-Ctrl-18/ByteDanceOneDragon/pull/106. Native Git transport could not reach the configured local proxy or GitHub; Git Data API preserved and verified original tree/commit hashes before publishing the ref. Existing unrelated instruction-file deletion remains uncommitted.
 

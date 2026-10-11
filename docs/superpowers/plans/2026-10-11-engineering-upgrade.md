@@ -30,7 +30,7 @@
 - [x] #8 Ownership: owner-filtered jobs/projects/events/downloads, durable media ownership and signed browser URLs, encoded frontend identity. API 67 stage tests, web 22 stage tests and typechecks passed.
 - [x] #7/#10 Storage: actual LocalStore/InMemoryStore and ProjectStore/JSON adapters, revision CAS tests and production migration documentation. 25 API stage tests and API typecheck passed; no Redis/DB dependency added.
 - [x] Final lint, typecheck, test, test:contracts, build: all passed; 515 tests total and 64 contract-only checks. Stage commits complete; branch publication and draft PR tracked below.
-- [ ] Push feature branch and open draft PR with schema/verification details.
+- [x] Feature branch published with every original Git tree/commit hash verified through GitHub Git Data API (native Git transport unavailable); draft PR #106 opened: https://github.com/Vincent-Ctrl-18/ByteDanceOneDragon/pull/106.
 
 ## Stage Workflow
 
