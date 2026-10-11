@@ -482,3 +482,9 @@
 - Added cancellation-aware provider context, heartbeat/backpressure handling and frontend idle/total limits; no automatic duplicate generation on failed streams.
 - Verification: incremental parser and canonical offline SSE tests passed; 66 selected web tests passed. Real-provider streaming remains dependent on gateway NDJSON quality.
 
+## Stage 5: autonomous job lifecycle
+
+- Legacy Seedance jobs now poll autonomously with deadlines and close-time timer cleanup; conflicting responses cannot move either job type out of a terminal state.
+- Workflow events now replay retained events and subscribe to live updates; subscriber count and retained history are bounded.
+- Verification: 56 API lifecycle/workflow/video tests and API typecheck passed. Provider webhook support is not assumed.
+

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import {
   WorkflowJobSchema,
   type JobStatus,
@@ -28,6 +29,8 @@ import { VideoJobStatusResponseSchema } from "../providers/types";
 const jobStore = new Map<string, VideoJob>();
 const workflowJobStore = new Map<string, WorkflowJob>();
 const workflowEventStore = new Map<string, WorkflowJobEvent[]>();
+const workflowEvents = new EventEmitter();
+const terminal = new Set(["succeeded", "failed", "fallback"]);
 
 export type WorkflowJobEvent = {
   jobId: string;
@@ -45,13 +48,13 @@ function cleanupStale() {
   const now = Date.now();
   for (const [id, job] of jobStore) {
     const createdAt = new Date(job.createdAt).getTime();
-    if (now - createdAt > STALE_MS) {
+    if (terminal.has(job.status) && now - createdAt > STALE_MS) {
       jobStore.delete(id);
     }
   }
   for (const [id, job] of workflowJobStore) {
     const createdAt = new Date(job.createdAt).getTime();
-    if (now - createdAt > STALE_MS) {
+    if (terminal.has(job.status.status) && now - createdAt > STALE_MS) {
       workflowJobStore.delete(id);
       workflowEventStore.delete(id);
     }
@@ -130,6 +133,7 @@ export function updateVideoJob(
 ): VideoJob | undefined {
   const job = jobStore.get(jobId);
   if (!job) return undefined;
+  if (terminal.has(job.status) && updates.status !== undefined && updates.status !== job.status) return job;
 
   Object.assign(job, updates, { updatedAt: new Date().toISOString() });
   return job;
@@ -143,6 +147,7 @@ export function updateWorkflowJob(
 ): WorkflowJob | undefined {
   const current = workflowJobStore.get(jobId);
   if (!current) return undefined;
+  if (terminal.has(current.status.status)) return current;
 
   const next = WorkflowJobSchema.parse({
     ...current,
@@ -164,12 +169,20 @@ export function appendWorkflowJobEvent(
   };
   const events = workflowEventStore.get(jobId) ?? [];
   events.push(next);
+  if (events.length > 1000) events.shift();
   workflowEventStore.set(jobId, events);
+  workflowEvents.emit(jobId, next);
   return next;
 }
 
 export function listWorkflowJobEvents(jobId: string): WorkflowJobEvent[] {
   return workflowEventStore.get(jobId) ?? [];
+}
+
+export function subscribeWorkflowJob(jobId: string, listener: (event: WorkflowJobEvent) => void): () => void {
+  if (workflowEvents.listenerCount(jobId) >= 20) throw new Error("Too many job subscribers");
+  workflowEvents.on(jobId, listener);
+  return () => { workflowEvents.off(jobId, listener); };
 }
 
 /** 删除 job */
@@ -189,7 +202,7 @@ export function syncSeedanceStatus(
 ): VideoJobStatusResponse {
   // 防止终态被非终态覆盖（并发 GET 竞争保护）
   const terminalStatuses: VideoJob["status"][] = ["succeeded", "failed", "fallback"];
-  if (terminalStatuses.includes(job.status) && seedanceStatus.status === "running") {
+  if (terminalStatuses.includes(job.status)) {
     // 返回当前终态，拒绝回退到 running
     return {
       jobId: job.jobId,
@@ -258,4 +271,5 @@ export function resetVideoJobStore(): void {
   jobStore.clear();
   workflowJobStore.clear();
   workflowEventStore.clear();
+  workflowEvents.removeAllListeners();
 }

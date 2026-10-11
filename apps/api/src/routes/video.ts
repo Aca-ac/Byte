@@ -30,6 +30,7 @@ import {
   getWorkflowJob,
   appendWorkflowJobEvent,
   listWorkflowJobEvents,
+  subscribeWorkflowJob,
   listVideoJobs,
   updateVideoJob,
   updateWorkflowJob,
@@ -43,6 +44,7 @@ import {
 import { resolveAbsoluteMediaUrl } from "../utils/mediaUrl";
 import { incrementMetric, measureOperation } from "../services/observability";
 import { CapacityError, createWorkflowQueue, renderQueue } from "../services/workQueue";
+import { beginSse } from "../services/sse";
 
 // ── Video Generation Routes ──────────────────────────────────────
 // Seedance 视频生成 API 路由。
@@ -605,7 +607,32 @@ function buildExecContext(options: VideoRoutesOptions): WorkflowExecContext {
 
 export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOptions) {
   const workflowQueue = createWorkflowQueue();
-  app.addHook("onClose", async () => { workflowQueue.close(); });
+  const pollTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const activeStreams = new Set<() => void>();
+  let closed = false;
+  app.addHook("onClose", async () => {
+    closed = true; workflowQueue.close();
+    for (const timer of pollTimers.values()) clearTimeout(timer);
+    pollTimers.clear();
+    for (const end of activeStreams) end();
+  });
+  const startPolling = (jobId: string) => {
+    const deadline = Date.now() + (options.seedancePollTimeoutMs ?? DEFAULT_SEEDANCE_POLL_TIMEOUT_MS);
+    const poll = async () => {
+      pollTimers.delete(jobId);
+      const job = getVideoJob(jobId);
+      if (closed || !job?.seedanceTaskId || ["succeeded", "failed", "fallback"].includes(job.status)) return;
+      if (Date.now() >= deadline) { updateVideoJob(jobId, { status: "failed", error: "Seedance generation timed out" }); return; }
+      try { syncSeedanceStatus(job, await getSeedanceProvider(options).pollTask(job.seedanceTaskId)); }
+      catch { incrementMetric("retries"); }
+      if (!closed && !["succeeded", "failed", "fallback"].includes(job.status)) {
+        const timer = setTimeout(() => { void poll(); }, options.seedancePollIntervalMs ?? DEFAULT_SEEDANCE_POLL_INTERVAL_MS);
+        timer.unref(); pollTimers.set(jobId, timer);
+      }
+    };
+    const timer = setTimeout(() => { void poll(); }, 10);
+    timer.unref(); pollTimers.set(jobId, timer);
+  };
 
   app.post("/api/video/workflows", async (request, reply) => {
     const parsed = WorkflowGenerateRequestSchema.safeParse(request.body);
@@ -681,15 +708,19 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
       });
     }
 
-    reply.raw.writeHead(200, {
-      "content-type": "text/event-stream",
-      "cache-control": "no-cache",
-      connection: "keep-alive",
-    });
-    for (const event of listWorkflowJobEvents(id)) {
-      reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
-    }
-    reply.raw.end();
+    const stream = beginSse(reply);
+    activeStreams.add(stream.end);
+    let pending = Promise.resolve();
+    const send = (event: import("../services/videoJobStore").WorkflowJobEvent) => {
+      pending = pending.then(async () => {
+        await stream.send(event);
+        if (["succeeded", "failed", "fallback"].includes(event.status)) stream.end();
+      }).catch(() => { stream.end(); });
+    };
+    const unsubscribe = subscribeWorkflowJob(id, send);
+    stream.signal.addEventListener("abort", () => { unsubscribe(); activeStreams.delete(stream.end); }, { once: true });
+    reply.raw.once("finish", () => { unsubscribe(); activeStreams.delete(stream.end); });
+    for (const event of listWorkflowJobEvents(id)) send(event);
   });
 
   app.get("/api/generated-videos/:filename", async (request, reply) => {
@@ -770,6 +801,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
         status: initialStatus,
         seedanceTaskId: seedanceResult.taskId,
       });
+      if (initialStatus !== "failed") startPolling(job.jobId);
       if (initialStatus === "failed") {
         updateVideoJob(job.jobId, {
           error: "Seedance task creation returned failed status",
