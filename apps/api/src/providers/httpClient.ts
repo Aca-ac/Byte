@@ -8,6 +8,7 @@
 // ---- types ----------------------------------------------------------------
 
 import { incrementMetric, measureOperation, recordUsage } from "../services/observability";
+import { ioQueue } from "../services/workQueue";
 
 export interface HttpClientConfig {
   baseUrl: string;
@@ -235,5 +236,5 @@ async function requestJsonInner(
 }
 
 export function requestJson(...args: Parameters<typeof requestJsonInner>): Promise<unknown> {
-  return measureOperation("llm-json", () => requestJsonInner(...args));
+  return ioQueue.run(() => measureOperation("llm-json", () => requestJsonInner(...args)));
 }

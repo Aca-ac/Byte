@@ -199,7 +199,7 @@ describe("Video workflow jobs (async multi-engine)", () => {
     cleanupGeneratedFiles();
   });
 
-  it("returns immediately as rendering, then completes with preview + download artifacts", async () => {
+  it("returns immediately as queued, then completes with preview + download artifacts", async () => {
     const app = await buildApp({ seedance: createMockSeedanceProvider() });
     try {
       const res = await startWorkflow(app, workflowPayload());
@@ -207,7 +207,7 @@ describe("Video workflow jobs (async multi-engine)", () => {
       const created = WorkflowJobSchema.parse(res.json());
       expect(created.mode).toBe("full-video");
       // The background worker runs after the response — the front end polls.
-      expect(created.status.status).toBe("rendering");
+      expect(created.status.status).toBe("queued");
 
       const job = await waitForTerminal(app, created.jobId);
       expect(job.status.status).toBe("succeeded");

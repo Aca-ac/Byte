@@ -17,7 +17,16 @@ import { renderTimeline, clearRenderCache } from "../src/render";
 import { demoCases } from "@bod/shared";
 
 describe("renderTimeline", () => {
-  beforeEach(() => {
+  it("bundles once when renders start concurrently", async () => {
+    mockBundle.mockImplementation(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); return "/fake/bundle"; });
+    mockSelectComposition.mockResolvedValue({ durationInFrames: 300 });
+    mockRenderMedia.mockResolvedValue(undefined);
+    await Promise.all(["a", "b"].map((name) => renderTimeline({ timeline: demoCases[0].timeline, outputPath: `/tmp/${name}.mp4` })));
+    expect(mockBundle).toHaveBeenCalledTimes(1);
+  });
+
+  beforeEach(async () => {
+    await import("@remotion/renderer");
     vi.clearAllMocks();
     clearRenderCache();
   });

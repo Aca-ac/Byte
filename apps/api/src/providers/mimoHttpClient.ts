@@ -1,5 +1,6 @@
 import { fetchWithRetry, type HttpClientConfig } from "./httpClient";
 import { measureOperation, recordUsage } from "../services/observability";
+import { ioQueue } from "../services/workQueue";
 
 export type MiMoMediaResolution = "default" | "max";
 
@@ -100,5 +101,5 @@ async function requestMimoCompletionInner(
 }
 
 export function requestMimoCompletion(...args: Parameters<typeof requestMimoCompletionInner>): Promise<string> {
-  return measureOperation("mimo", () => requestMimoCompletionInner(...args));
+  return ioQueue.run(() => measureOperation("mimo", () => requestMimoCompletionInner(...args)));
 }

@@ -35,6 +35,7 @@ import { videoRoutes } from "./routes/video";
 import { registerIdempotency } from "./services/idempotency";
 import { metricsText } from "./services/observability";
 import { randomUUID } from "node:crypto";
+import { renderQueue } from "./services/workQueue";
 import {
   adjustBodySchema,
   analyzeSampleBodySchema,
@@ -383,13 +384,13 @@ export function createApp(options: CreateAppOptions = {}) {
       try {
         send({ type: "start", timelineId: timeline.id });
 
-        const result = await renderTimeline({
+        const result = await renderQueue.run(() => renderTimeline({
           timeline,
           outputPath,
           onProgress: (percent: number) => {
             send({ type: "progress", percent });
           },
-        });
+        }));
 
         send({
           type: "done",

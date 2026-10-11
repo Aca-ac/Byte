@@ -10,15 +10,25 @@ import type { RenderSceneInput } from "./types";
 // The render pipeline is wired and testable, but not part of the P0 demo scope.
 
 let cachedBundleUrl: string | null = null;
+let pendingBundle: Promise<string> | null = null;
+let rendererModule: Promise<typeof import("@remotion/renderer")> | null = null;
+let bundlerModule: Promise<typeof import("@remotion/bundler")> | null = null;
 
 export function clearRenderCache(): void {
   cachedBundleUrl = null;
+  pendingBundle = null;
 }
 
 async function getBundleUrl(): Promise<string> {
   if (cachedBundleUrl) return cachedBundleUrl;
+  if (pendingBundle) return pendingBundle;
+  pendingBundle = buildBundle().finally(() => { pendingBundle = null; });
+  return pendingBundle;
+}
 
-  const { bundle } = await import("@remotion/bundler");
+async function buildBundle(): Promise<string> {
+
+  const { bundle } = await (bundlerModule ??= import("@remotion/bundler"));
   const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
   // In production (tsc → dist/), entry is at ../src/remotion-entry.ts
@@ -58,9 +68,7 @@ export interface RenderTimelineOutput {
 export async function renderTimeline(
   input: RenderTimelineInput,
 ): Promise<RenderTimelineOutput> {
-  const { renderMedia, selectComposition } = await import(
-    "@remotion/renderer"
-  );
+  const { renderMedia, selectComposition } = await (rendererModule ??= import("@remotion/renderer"));
 
   const serveUrl = await getBundleUrl();
   const fps = input.fps ?? 30;
@@ -72,6 +80,7 @@ export async function renderTimeline(
   });
 
   await renderMedia({
+    concurrency: Math.max(1, Math.min(8, Number(process.env.REMOTION_CONCURRENCY) || 1)),
     composition,
     serveUrl,
     codec: input.codec ?? "h264",
@@ -103,7 +112,7 @@ export interface RenderFilmInput {
 export async function renderFilm(
   input: RenderFilmInput,
 ): Promise<RenderTimelineOutput> {
-  const { renderMedia, selectComposition } = await import("@remotion/renderer");
+  const { renderMedia, selectComposition } = await (rendererModule ??= import("@remotion/renderer"));
 
   const serveUrl = await getBundleUrl();
   const fps = input.fps ?? 30;
@@ -116,6 +125,7 @@ export async function renderFilm(
   });
 
   await renderMedia({
+    concurrency: Math.max(1, Math.min(8, Number(process.env.REMOTION_CONCURRENCY) || 1)),
     composition,
     serveUrl,
     codec: input.codec ?? "h264",

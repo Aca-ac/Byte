@@ -468,3 +468,10 @@
 - Enabled structured redacted API logs and request IDs; measured current creative-pipeline operations and recorded their actual start/completion timestamps.
 - Verification: 41 selected API tests and API typecheck passed. Metrics do not include prompts, user IDs or job IDs as labels.
 
+## Stage 3: bounded capacity
+
+- Added configurable bounded IO, workflow and render queues with 503 admission control and close-time rejection of waiting work.
+- Workflows remain queued until workers start; all API Remotion entry points share the render pool and renderer frame concurrency is bounded.
+- Joined concurrent bundle/module initialization. Concurrent renderer tests exposed a dynamic-import mock race; shared initialization promises resolve it.
+- Verification: 20 selected API tests, 4 renderer tests, and API typecheck passed.
+

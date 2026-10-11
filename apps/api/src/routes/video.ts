@@ -42,6 +42,7 @@ import {
 } from "../services/generatedVideoStore";
 import { resolveAbsoluteMediaUrl } from "../utils/mediaUrl";
 import { incrementMetric, measureOperation } from "../services/observability";
+import { CapacityError, createWorkflowQueue, renderQueue } from "../services/workQueue";
 
 // ── Video Generation Routes ──────────────────────────────────────
 // Seedance 视频生成 API 路由。
@@ -150,14 +151,14 @@ async function renderWithRemotion(
   const timeline = buildFallbackTimeline(input);
   const outputPath = join(RENDER_DIR, `${jobId}.mp4`);
 
-  const result = await renderTimeline({
+  const result = await renderQueue.run(() => renderTimeline({
     timeline,
     outputPath,
     fps: 24,
     onProgress: (percent: number) => {
       remotionProgress.set(jobId, percent);
     },
-  });
+  }));
 
   remotionProgress.set(jobId, 100);
   return result.outputPath;
@@ -465,7 +466,7 @@ async function processWorkflowJob(input: {
 
     await mkdir(RENDER_DIR, { recursive: true });
     const outputPath = join(RENDER_DIR, `${jobId}.mp4`);
-    await measureOperation("render", () => renderFilm({
+    await renderQueue.run(() => measureOperation("render", () => renderFilm({
       scenes: renderScenes,
       outputPath,
       fps: 30,
@@ -478,7 +479,7 @@ async function processWorkflowJob(input: {
           message: "合成最终视频",
         });
       },
-    }));
+    })));
     remotionProgress.set(jobId, 100);
 
     const persisted = await persistGeneratedVideo({ jobId, sourcePath: outputPath });
@@ -603,6 +604,8 @@ function buildExecContext(options: VideoRoutesOptions): WorkflowExecContext {
 }
 
 export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOptions) {
+  const workflowQueue = createWorkflowQueue();
+  app.addHook("onClose", async () => { workflowQueue.close(); });
 
   app.post("/api/video/workflows", async (request, reply) => {
     const parsed = WorkflowGenerateRequestSchema.safeParse(request.body);
@@ -632,6 +635,7 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
       );
     }
 
+    if (!workflowQueue.hasCapacity()) throw new CapacityError();
     const job = createWorkflowJob({
       planId: input.planId,
       mode: input.mode,
@@ -643,19 +647,16 @@ export async function videoRoutes(app: FastifyInstance, options: VideoRoutesOpti
     // Mark as rendering and start background processing. Seedance generation can
     // take minutes, so we return the job immediately and let the front end poll
     // GET /api/video/workflows/:id (and SSE events) until terminal.
-    const started = updateWorkflowJob(job.jobId, {
-      status: { status: "rendering", progress: 5, updatedAt: new Date().toISOString() },
-    });
-    appendWorkflowJobEvent(job.jobId, {
-      status: "rendering",
-      progress: 5,
-      message: "工作流已开始",
-    });
-
     const ctx = buildExecContext(options);
-    void processWorkflowJob({ jobId: job.jobId, scenePlans: selectedScenePlans, ctx });
+    void workflowQueue.run(async () => {
+      updateWorkflowJob(job.jobId, { status: { status: "rendering", progress: 5, updatedAt: new Date().toISOString() } });
+      appendWorkflowJobEvent(job.jobId, { status: "rendering", progress: 5, message: "工作流已开始" });
+      await measureOperation("workflow", () => processWorkflowJob({ jobId: job.jobId, scenePlans: selectedScenePlans, ctx }));
+    }).catch((error: unknown) => {
+      updateWorkflowJob(job.jobId, { status: { status: "failed", progress: 0, failureReason: error instanceof Error ? error.message : "Queue closed", updatedAt: new Date().toISOString() } });
+    });
 
-    return WorkflowJobSchema.parse(started ?? job);
+    return WorkflowJobSchema.parse(getWorkflowJob(job.jobId) ?? job);
   });
 
   app.get("/api/video/workflows/:id", async (request, reply) => {
