@@ -12,6 +12,7 @@ import type {
   SeedanceTaskStatus,
 } from "../providers/types";
 import { VideoJobStatusResponseSchema } from "../providers/types";
+import { InMemoryStore, type LocalStore } from "./localStore";
 
 // ── Video Job Store ──────────────────────────────────────────────
 // 服务端内存视频生成任务存储（适合 Demo 部署）。
@@ -26,8 +27,8 @@ import { VideoJobStatusResponseSchema } from "../providers/types";
 
 // ── Store ────────────────────────────────────────────────────────
 
-const jobStore = new Map<string, VideoJob>();
-const workflowJobStore = new Map<string, WorkflowJob>();
+const jobStore: LocalStore<VideoJob> = new InMemoryStore<VideoJob>();
+const workflowJobStore: LocalStore<WorkflowJob> = new InMemoryStore<WorkflowJob>();
 const workflowEventStore = new Map<string, WorkflowJobEvent[]>();
 const workflowEvents = new EventEmitter();
 const terminal = new Set(["succeeded", "failed", "fallback"]);
@@ -141,6 +142,7 @@ export function updateVideoJob(
   if (terminal.has(job.status) && updates.status !== undefined && updates.status !== job.status) return job;
 
   Object.assign(job, updates, { updatedAt: new Date().toISOString() });
+  jobStore.set(jobId, job);
   return job;
 }
 
@@ -150,8 +152,9 @@ export function updateWorkflowJob(
     Pick<WorkflowJob, "status" | "artifacts" | "updatedAt">
   >,
 ): WorkflowJob | undefined {
-  const current = workflowJobStore.get(jobId);
-  if (!current) return undefined;
+  const snapshot = workflowJobStore.read(jobId);
+  if (!snapshot) return undefined;
+  const current = snapshot.value;
   if (terminal.has(current.status.status)) return current;
 
   const next = WorkflowJobSchema.parse({
@@ -159,8 +162,7 @@ export function updateWorkflowJob(
     ...updates,
     updatedAt: updates.updatedAt ?? new Date().toISOString(),
   });
-  workflowJobStore.set(jobId, next);
-  return next;
+  return workflowJobStore.compareAndSwap(jobId, snapshot.version, next) ? next : workflowJobStore.get(jobId);
 }
 
 export function appendWorkflowJobEvent(

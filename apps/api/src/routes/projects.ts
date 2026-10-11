@@ -1,11 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { ZodError } from "zod";
 import {
-  deleteProject,
-  getProject,
-  listProjects,
   normalizeProjectUsername,
-  upsertProject,
+  projectRepository,
 } from "../services/projectStore";
 
 function badRequest(error: string) {
@@ -37,7 +34,7 @@ export async function projectRoutes(app: FastifyInstance) {
   app.get("/api/users/:username/projects", async (request, reply) => {
     try {
       const { username } = readParams(request);
-      return { username, projects: await listProjects(username) };
+      return { username, projects: await projectRepository.list(username) };
     } catch (error) {
       return reply
         .status(400)
@@ -48,7 +45,7 @@ export async function projectRoutes(app: FastifyInstance) {
   app.get("/api/users/:username/projects/:projectId", async (request, reply) => {
     try {
       const { username, projectId } = readParams(request);
-      const project = await getProject(username, projectId ?? "");
+      const project = await projectRepository.get(username, projectId ?? "");
       if (!project) {
         return reply.status(404).send(notFound("Project not found"));
       }
@@ -67,7 +64,7 @@ export async function projectRoutes(app: FastifyInstance) {
       try {
         const { username } = readParams(request);
         const body = request.body as { project?: unknown };
-        const project = await upsertProject(username, body.project);
+        const project = await projectRepository.upsert(username, body.project);
         return reply.status(201).send({ username, project });
       } catch (error) {
         if (error instanceof ZodError) throw error;
@@ -90,7 +87,7 @@ export async function projectRoutes(app: FastifyInstance) {
             .status(400)
             .send(badRequest("Project id in body must match route id"));
         }
-        const project = await upsertProject(username, body.project);
+        const project = await projectRepository.upsert(username, body.project);
         return { username, project };
       } catch (error) {
         if (error instanceof ZodError) throw error;
@@ -104,7 +101,7 @@ export async function projectRoutes(app: FastifyInstance) {
   app.delete("/api/users/:username/projects/:projectId", async (request, reply) => {
     try {
       const { username, projectId } = readParams(request);
-      const deleted = await deleteProject(username, projectId ?? "");
+      const deleted = await projectRepository.delete(username, projectId ?? "");
       if (!deleted) {
         return reply.status(404).send(notFound("Project not found"));
       }

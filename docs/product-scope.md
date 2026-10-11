@@ -17,7 +17,7 @@ The first version must produce:
 - packaging suggestions;
 - before/after mapping that judges can inspect.
 
-A Remotion rendering interface is reserved in `packages/renderer` (`POST /api/render/stream`, `<Sequence>`-based scene positioning, spring animations, styled overlays). Rendering is P1 — the interface is wired but full MP4 export is pending issue #8 decision.
+Remotion rendering is a P1 capability implemented in `packages/renderer` (`POST /api/render/stream`, timeline positioning and multi-scene film composition). Workflow MP4 export requires its browser/media runtime and accessible assets; rendering quality and external provider availability need deployment validation. Engineering limits and migration choices are documented in [production-engineering.md](production-engineering.md).
 
 ## Supported Content Templates
 

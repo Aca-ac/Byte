@@ -28,7 +28,7 @@
 - [x] #2 Context: bounded structured prompt context and prior-plan continuity. 7 API tests and API/web typechecks passed; protected constraints/IDs survive compaction and persisted answers reach the planner.
 - [x] #1 Agent: shared tool contracts, opt-in model/tool/observation loop and existing job submission. 16 API stage tests and API typecheck passed; final checks include route and ownership integration.
 - [x] #8 Ownership: owner-filtered jobs/projects/events/downloads, durable media ownership and signed browser URLs, encoded frontend identity. API 67 stage tests, web 22 stage tests and typechecks passed.
-- [ ] #7/#10 Storage: interfaces, existing memory/JSON adapters and tested transition semantics; document production migration and refresh capability documentation.
+- [x] #7/#10 Storage: actual LocalStore/InMemoryStore and ProjectStore/JSON adapters, revision CAS tests and production migration documentation. 25 API stage tests and API typecheck passed; no Redis/DB dependency added.
 - [ ] Final lint, typecheck, test, test:contracts, build; scoped commits, push feature branch and open draft PR with schema/verification details.
 
 ## Stage Workflow

@@ -507,3 +507,10 @@
 - Frontend requests carry URI-encoded usernames, supporting Chinese usernames without invalid HTTP header bytes.
 - Verification: 67 selected API tests, 22 web tests and API/web typechecks passed. Caller-supplied identity is demo partitioning, not authentication; production requires JWT/session validation.
 
+## Stage 9: storage boundaries and production design
+
+- Replaced job Maps with LocalStore/InMemoryStore and revision CAS; project routes consume ProjectStore through the existing JSON adapter. Stale revision and delete/recreate competition are tested.
+- Documented Redis/PG choices, asynchronous repository migration, atomic transitions, leases/outbox/partitioning, shared media, signed URLs, restart limits and production authentication. No Redis/Kafka/DB dependencies or pretend adapters.
+- Updated product scope to reflect existing P1 rendering implementation with runtime limitations.
+- Verification: 25 selected API tests and API typecheck passed.
+

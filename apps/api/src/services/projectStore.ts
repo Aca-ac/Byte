@@ -7,6 +7,7 @@ import {
   type ProjectRecord,
   type UserProjectStore,
 } from "@bod/shared";
+import type { ProjectStore } from "./storeContracts";
 
 const USERNAME_RE = /^[\p{L}\p{N}_ -]{1,64}$/u;
 const userWriteQueues = new Map<string, Promise<void>>();
@@ -246,3 +247,12 @@ export async function resetProjectStoreForTests(username: string): Promise<void>
     });
   });
 }
+
+export class JsonFileProjectStore implements ProjectStore {
+  list = listProjects;
+  get = getProject;
+  upsert = upsertProject;
+  delete = deleteProject;
+}
+
+export const projectRepository: ProjectStore = new JsonFileProjectStore();
