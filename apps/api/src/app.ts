@@ -32,6 +32,7 @@ import { mediaRoutes } from "./routes/media";
 import { projectRoutes } from "./routes/projects";
 import { uploadRoutes } from "./routes/upload";
 import { videoRoutes } from "./routes/video";
+import { registerIdempotency } from "./services/idempotency";
 import {
   adjustBodySchema,
   analyzeSampleBodySchema,
@@ -100,6 +101,7 @@ function resolveAppSeedanceProvider(
 
 export function createApp(options: CreateAppOptions = {}) {
   const app = Fastify({ logger: false });
+  registerIdempotency(app);
   const useInjectedProviders =
     options.aiProvider !== undefined || options.seedanceProvider !== undefined;
 

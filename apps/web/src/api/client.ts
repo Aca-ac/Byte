@@ -430,10 +430,11 @@ export interface WorkflowGenerateRequest {
 
 export async function createWorkflowJob(
   input: WorkflowGenerateRequest,
+  idempotencyKey: string = crypto.randomUUID(),
 ): Promise<WorkflowJob> {
   const response = await fetch("/api/video/workflows", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
     body: JSON.stringify(input),
   });
   return parseProjectResponse<WorkflowJob>(response);

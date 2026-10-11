@@ -167,6 +167,27 @@ function cleanupGeneratedFiles() {
 }
 
 describe("Video workflow jobs (async multi-engine)", () => {
+  it("joins identical Seedance clips across concurrent workflows", async () => {
+    let creations = 0;
+    const seedance: SeedanceProvider = {
+      name: "concurrent-seedance",
+      async createTask() {
+        creations += 1;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return seedanceSuccess("one-task");
+      },
+      async pollTask() { return seedanceSuccess("one-task"); },
+    };
+    const app = await buildApp({ seedance });
+    try {
+      const payload = workflowPayload({ scenePlans: [scenePlan("seedance-video")] });
+      const responses = await Promise.all([startWorkflow(app, payload), startWorkflow(app, payload)]);
+      const jobs = await Promise.all(responses.map((response) => waitForTerminal(app, response.json().jobId)));
+      expect(jobs.every((job) => job.status.status === "succeeded")).toBe(true);
+      expect(creations).toBe(1);
+    } finally { await app.close(); }
+  });
+
   afterEach(() => {
     resetVideoJobStore();
     resetMockSeedanceStore();

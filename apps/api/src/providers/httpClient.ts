@@ -14,6 +14,9 @@ export interface HttpClientConfig {
   timeoutMs?: number;
   /** Max retries for transient failures (default 3) */
   maxRetries?: number;
+  idleTimeoutMs?: number;
+  totalTimeoutMs?: number;
+  onRetry?: (event: { attempt: number; delayMs: number; status?: number }) => void;
 }
 
 export interface ChatCompletionResponse {
@@ -38,8 +41,70 @@ function isTransient(status: number): boolean {
   return status === 429 || status >= 500;
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+export function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const finish = () => { signal?.removeEventListener("abort", abort); resolve(); };
+    const timer = setTimeout(finish, ms);
+    const abort = () => { clearTimeout(timer); signal?.removeEventListener("abort", abort); reject(signal?.reason); };
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
+function retryDelay(response: Response | undefined, attempt: number): number {
+  const header = response?.headers.get("retry-after");
+  if (header) {
+    const seconds = Number(header);
+    const milliseconds = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.now();
+    if (Number.isFinite(milliseconds) && milliseconds >= 0) return milliseconds;
+  }
+  return Math.floor(Math.random() * Math.min(1000 * 2 ** attempt, 8000));
+}
+
+function managedResponse(response: Response, controller: AbortController, cleanup: () => void, idleTimeoutMs: number): Response {
+  if (!response.body) { cleanup(); return response; }
+  const reader = response.body.getReader();
+  let idleTimer: ReturnType<typeof setTimeout>;
+  let finished = false;
+  let streamController: ReadableStreamDefaultController<Uint8Array>;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(idleTimer);
+    controller.signal.removeEventListener("abort", abort);
+    cleanup();
+  };
+  const abort = () => {
+    if (finished) return;
+    streamController.error(controller.signal.reason);
+    finish();
+    void reader.cancel(controller.signal.reason).catch(() => undefined);
+  };
+  const resetIdle = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => controller.abort(new Error("Response idle timeout")), idleTimeoutMs);
+  };
+  const body = new ReadableStream<Uint8Array>({
+    start(current) {
+      streamController = current;
+      controller.signal.addEventListener("abort", abort, { once: true });
+      resetIdle();
+      if (controller.signal.aborted) abort();
+    },
+    async pull(current) {
+      if (finished) return;
+      try {
+        const chunk = await reader.read();
+        if (finished) return;
+        if (chunk.done) { finish(); current.close(); reader.releaseLock(); }
+        else { resetIdle(); current.enqueue(chunk.value); }
+      } catch (error) {
+        if (!finished) { finish(); current.error(error); }
+      }
+    },
+    async cancel(reason) { finish(); await reader.cancel(reason); },
+  });
+  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
 // ---- fetch with retry & timeout -------------------------------------------
@@ -51,35 +116,41 @@ export async function fetchWithRetry(
 ): Promise<Response> {
   const maxRetries = config.maxRetries ?? 3;
   const timeoutMs = config.timeoutMs ?? 30_000;
+  const deadline = Date.now() + (config.totalTimeoutMs ?? timeoutMs * (maxRetries + 1) + 30_000);
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    init.signal?.throwIfAborted();
+    if (Date.now() >= deadline) throw new Error("Request total timeout");
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const callerAbort = () => controller.abort(init.signal?.reason);
+    init.signal?.addEventListener("abort", callerAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(new Error("Request timeout")), Math.min(timeoutMs, deadline - Date.now()));
+    const cleanup = () => { clearTimeout(timer); init.signal?.removeEventListener("abort", callerAbort); };
+    let response: Response | undefined;
 
     try {
-      const response = await fetch(url, {
+      response = await fetch(url, {
         ...init,
         signal: controller.signal,
       });
 
       if (!response.ok && isTransient(response.status) && attempt < maxRetries) {
-        const backoff = Math.min(1000 * 2 ** attempt, 8000);
-        await delay(backoff);
-        continue;
+        await response.body?.cancel();
+      } else {
+        return managedResponse(response, controller, cleanup, config.idleTimeoutMs ?? timeoutMs);
       }
-
-      return response;
     } catch (error) {
       lastError = error;
-      if (attempt < maxRetries) {
-        const backoff = Math.min(1000 * 2 ** attempt, 8000);
-        await delay(backoff);
-        continue;
-      }
-    } finally {
-      clearTimeout(timer);
+      cleanup();
+      init.signal?.throwIfAborted();
+      if (attempt >= maxRetries) throw error;
     }
+    cleanup();
+    const backoff = retryDelay(response, attempt);
+    if (backoff >= deadline - Date.now()) throw new Error("Retry exceeds request total timeout");
+    config.onRetry?.({ attempt: attempt + 1, delayMs: backoff, status: response?.status });
+    await abortableDelay(backoff, init.signal ?? undefined);
   }
 
   throw lastError;

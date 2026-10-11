@@ -1,0 +1,36 @@
+# Workbench Engineering Upgrade Implementation Plan
+
+> **For agentic workers:** Use superpowers:executing-plans to implement this plan task-by-task. The human selected autonomous inline execution with stage testing.
+
+**Goal:** Complete the ten reviewed improvements while preserving the current creation workbench and honest capability boundaries.
+
+**Architecture:** Extend existing provider, creative pipeline and workflow services through focused helpers. Shared Zod schemas remain the source of truth for new model output and stream/agent contracts. Keep single-process deployment and existing JSON project persistence.
+
+**Tech Stack:** TypeScript, Fastify, React, Zod, Vitest, Remotion, Node native APIs.
+
+**Spec:** docs/superpowers/specs/2026-10-11-engineering-upgrade-design.md
+
+## Global Constraints
+
+- Cross-platform Node APIs; no operating-system-specific script commands.
+- Preserve deterministic offline behavior and visible fallback provenance.
+- Do not commit secrets, user media, build output or the existing unrelated deletion.
+- No Redis/Kafka/database dependencies; production migration is documented only.
+- User authorized all stages and issue creation; no intermediate confirmation gates.
+
+## Stages
+
+- [x] #4 Reliability: reproduce retry/body-timeout/cancellation and concurrent-dedup gaps; extend httpClient and integrate providers/routes/client; run API regression suites. API 23 and web 17 stage tests passed; API typecheck passed.
+- [ ] #9 Observability: instrument actual provider/creative/workflow boundaries; expose bounded metrics and redacted logs; test timing/retry/usage/fallback behavior.
+- [ ] #6 Capacity: add bounded IO/render pools, admission and bundle single-flight; test overload, concurrency and cleanup.
+- [ ] #3 Streaming: shared event schemas first; incremental provider and canonical creative SSE; wire web provisional scenes/final artifacts; test chunks, invalid output, disconnects and real early emission.
+- [ ] #5 Lifecycle: legacy background polling, atomic terminal transitions, replay plus live events and close cleanup; test no-client progress and races.
+- [ ] #2 Context: bounded structured prompt context and prior-plan continuity; test constraints/IDs survive large inputs and prior edits reach models.
+- [ ] #1 Agent: shared tool contracts and opt-in bounded loop, readonly tools plus job submission; test tool validation, observations and budgets.
+- [ ] #8 Ownership: owner-aware jobs/projects/events/media and frontend identity; test cross-owner denial and anonymous compatibility.
+- [ ] #7/#10 Storage: interfaces, existing memory/JSON adapters and tested transition semantics; document production migration and refresh capability documentation.
+- [ ] Final lint, typecheck, test, test:contracts, build; scoped commits, push feature branch and open draft PR with schema/verification details.
+
+## Stage Workflow
+
+Write meaningful regression tests, confirm the expected failure, implement the smallest complete change, run stage checks, record results, and commit. Perform all required checks before publishing the draft PR.

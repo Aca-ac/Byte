@@ -405,7 +405,7 @@ describe("video job API client", () => {
 
     expect(fetchMock).toHaveBeenCalledWith("/api/video/workflows", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "idempotency-key": expect.any(String) },
       body: JSON.stringify({
         planId: "timeline-1",
         mode: "full-video",

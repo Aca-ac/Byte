@@ -453,3 +453,12 @@
 - Renderer: gated frame capture on `document.fonts.ready` + explicit `document.fonts.load` of the bundled Noto Sans SC weights (eliminates CJK tofu/garbled text), aligned the composition fps with the render fps via `calculateMetadata` + `useVideoConfig`, and redesigned the three scene cards into bright, high-contrast, legible layouts (was near-black backgrounds).
 - Brief page no longer presents demo fixtures as the user's matched assets; recommendations match only real uploads and show an explicit example-data notice; added `usedDemoStructure`/`usedDemoMaterials` to `WorkspaceContext`.
 - Added `apps/api/tests/coerceModelOutput.test.ts` (8 cases). Verification passed: `corepack pnpm lint`, `corepack pnpm typecheck`, `corepack pnpm test` (shared 74, api 279, web 102, renderer 5), `corepack pnpm test:contracts` (61), and `corepack pnpm build` (existing Vite chunk warning only).
+# 2026-10-11 Engineering upgrade (issue #105)
+
+## Stage 1: request reliability
+
+- Unified OpenAI-compatible transport with the shared retry client; added jitter, Retry-After, caller cancellation, response-body and idle deadlines, and a total retry budget.
+- Added bounded local request idempotency with payload conflict detection and frontend workflow keys; joined in-flight Seedance clip generation and included provider configuration in cache identity.
+- Reproduced all five transport failures and concurrent duplicate creation before implementing fixes.
+- Verification: 23 selected API tests, 17 web client/generation tests, and API typecheck passed. Local deduplication does not guarantee upstream exactly-once billing.
+

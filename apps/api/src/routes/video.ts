@@ -69,11 +69,14 @@ interface CachedClip {
   createdAt: number;
 }
 const seedanceClipCache = new Map<string, CachedClip>();
+type ClipResult = { ok: true; url: string; taskId: string; deduped: boolean } | { ok: false; reason: string };
+const pendingClips = new Map<string, Promise<ClipResult>>();
 const SEEDANCE_CLIP_TTL_MS = 60 * 60 * 1000;
 
 /** 测试用：清空片段缓存 */
 export function resetSeedanceClipCache(): void {
   seedanceClipCache.clear();
+  pendingClips.clear();
 }
 
 function pruneClipCache() {
@@ -308,15 +311,20 @@ async function acquireSeedanceClip(
   const imageUrl = stringParam(plan.params, "imageUrl");
   const absoluteImage = imageUrl ? toAbsoluteMediaUrl(imageUrl) : undefined;
   const prompt = conciseSeedancePrompt(plan);
-  const key = dedupeKeyFor({ prompt, duration, ratio, imageUrl: absoluteImage });
+  const key = `${ctx.seedance.cacheIdentity ?? ctx.seedance.name}:${dedupeKeyFor({ prompt, duration, ratio, imageUrl: absoluteImage })}`;
 
   pruneClipCache();
   const cached = seedanceClipCache.get(key);
   if (cached) {
     return { ok: true, url: cached.url, taskId: "cached", deduped: true };
   }
-
-  try {
+  const pending = pendingClips.get(key);
+  if (pending) {
+    const result = await pending;
+    return result.ok ? { ...result, deduped: true } : result;
+  }
+  const generation = (async (): Promise<ClipResult> => {
+    try {
     const created = await ctx.seedance.createTask({
       sceneId: plan.sceneId,
       prompt,
@@ -344,7 +352,11 @@ async function acquireSeedanceClip(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { ok: false, reason: seedanceFallbackReason(message) };
-  }
+    }
+  })();
+  pendingClips.set(key, generation);
+  try { return await generation; }
+  finally { pendingClips.delete(key); }
 }
 
 async function resolveSceneMedia(

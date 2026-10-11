@@ -230,6 +230,7 @@ export type {
 /** Seedance Provider 接口 */
 export interface SeedanceProvider {
   name: string;
+  cacheIdentity?: string;
   createTask(input: import("@bod/shared").SeedanceGenerationInput): Promise<import("@bod/shared").SeedanceTaskStatus>;
   pollTask(taskId: string): Promise<import("@bod/shared").SeedanceTaskStatus>;
 }

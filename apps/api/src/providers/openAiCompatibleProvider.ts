@@ -17,6 +17,7 @@ import type {
   GeneratePlanOutput,
   GeneratePlanStreamChunk,
 } from "./types";
+import { fetchWithRetry } from "./httpClient";
 
 // ---- configuration --------------------------------------------------------
 
@@ -40,53 +41,8 @@ interface ChatCompletionResponse {
   }>;
 }
 
-function isTransient(status: number): boolean {
-  return status === 429 || status >= 500;
-}
-
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function fetchWithRetry(
-  url: string,
-  init: RequestInit,
-  config: OpenAiCompatibleConfig,
-): Promise<Response> {
-  const maxRetries = config.maxRetries ?? 3;
-  const timeoutMs = config.timeoutMs ?? 30_000;
-  let lastError: unknown;
-
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-    try {
-      const response = await fetch(url, {
-        ...init,
-        signal: controller.signal,
-      });
-
-      if (!response.ok && isTransient(response.status) && attempt < maxRetries) {
-        const backoff = Math.min(1000 * 2 ** attempt, 8000);
-        await delay(backoff);
-        continue;
-      }
-
-      return response;
-    } catch (error) {
-      lastError = error;
-      if (attempt < maxRetries) {
-        const backoff = Math.min(1000 * 2 ** attempt, 8000);
-        await delay(backoff);
-        continue;
-      }
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  throw lastError;
 }
 
 // ---- JSON parsing ---------------------------------------------------------

@@ -1,4 +1,5 @@
 import { getSeedanceConfig } from "../config/runtimeConfigStore";
+import { contentHash } from "../services/contentHash";
 import type { HttpClientConfig } from "./httpClient";
 import {
   buildArkSeedancePrompt,
@@ -69,6 +70,7 @@ function buildContentParts(
 export function createSeedanceProvider(): SeedanceProvider {
   return {
     name: "seedance",
+    get cacheIdentity() { return contentHash(getSeedanceConfig()); },
 
     async createTask(
       input: SeedanceGenerationInput,
