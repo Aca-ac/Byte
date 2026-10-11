@@ -26,7 +26,7 @@
 - [x] #3 Streaming: shared event schemas first; incremental provider and canonical creative SSE; wire web provisional scenes/final artifacts; test chunks, invalid output and real early emission. API stage suites passed; 66 web tests passed. Final broader verification covers remaining transport integration.
 - [x] #5 Lifecycle: legacy background polling, atomic terminal transitions, replay plus live events and close cleanup; test no-client progress and races. 56 API tests and typecheck passed. Webhooks deferred until provider support is verified.
 - [x] #2 Context: bounded structured prompt context and prior-plan continuity. 7 API tests and API/web typechecks passed; protected constraints/IDs survive compaction and persisted answers reach the planner.
-- [ ] #1 Agent: shared tool contracts and opt-in bounded loop, readonly tools plus job submission; test tool validation, observations and budgets.
+- [x] #1 Agent: shared tool contracts, opt-in model/tool/observation loop and existing job submission. 16 API stage tests and API typecheck passed; final checks include route and ownership integration.
 - [ ] #8 Ownership: owner-aware jobs/projects/events/media and frontend identity; test cross-owner denial and anonymous compatibility.
 - [ ] #7/#10 Storage: interfaces, existing memory/JSON adapters and tested transition semantics; document production migration and refresh capability documentation.
 - [ ] Final lint, typecheck, test, test:contracts, build; scoped commits, push feature branch and open draft PR with schema/verification details.

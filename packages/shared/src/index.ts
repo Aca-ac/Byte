@@ -6,4 +6,5 @@ export * from "./structureExperiences";
 export * from "./knowledge";
 export * from "./displayText";
 export * from "./streaming";
+export * from "./agent";
 export { fixtures } from "./fixtures";

@@ -27,6 +27,7 @@ import { resolveAiProvider, resolveSeedanceProvider } from "./providers/resolveP
 import { getProviderConfigStatus } from "./config/runtimeConfigStore";
 import { adminConfigRoutes } from "./routes/adminConfig";
 import { creativeRoutes } from "./routes/creative";
+import { agentRoutes } from "./routes/agent";
 import { materialRoutes } from "./routes/materials";
 import { mediaRoutes } from "./routes/media";
 import { projectRoutes } from "./routes/projects";
@@ -126,6 +127,7 @@ export function createApp(options: CreateAppOptions = {}) {
   void app.register(projectRoutes);
   void app.register(adminConfigRoutes);
   void app.register(creativeRoutes);
+  void app.register(agentRoutes);
   void app.register(materialRoutes);
   void app.register(videoRoutes, {
     seedance: useInjectedProviders

@@ -494,3 +494,9 @@
 - Shared planning memory reuses persisted executable plans and creative answers; both JSON and SSE requests carry it to model prompts. Failed streams clear provisional timelines.
 - Verification: 7 API context/pipeline tests and API/web typechecks passed. Character budgets are conservative input controls, not exact tokenizer estimates or semantic LLM summaries.
 
+## Stage 7: experimental single-agent tools
+
+- Added default-disabled `/api/agent/run`, validated shared decisions/observations/traces and four-round/90-second budgets. Actual model decisions receive previous tool observations.
+- Tools provide uploaded-video metadata, curated case ranking and existing Seedance job submission. Generation requires an explicit request flag; upload filenames and tool arguments are constrained.
+- Verification: 16 API stage tests and API typecheck passed. This is a single model tool loop, not multi-agent orchestration or vector RAG.
+
