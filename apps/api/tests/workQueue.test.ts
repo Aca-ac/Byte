@@ -1,7 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { BoundedQueue } from "../src/services/workQueue";
+import { metricsText, resetMetrics } from "../src/services/observability";
 
 describe("bounded execution", () => {
+  it("reports workflow backlog and records actual queue wait time", async () => {
+    resetMetrics();
+    const queue = new BoundedQueue(1, 1, "workflow");
+    const release = await queue.acquire();
+    const waiting = queue.run(async () => "completed");
+    expect(metricsText()).toContain('bod_queue_waiting{pool="workflow"} 1');
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    release();
+    await waiting;
+    const duration = Number(
+      metricsText().match(
+        /bod_operation_duration_seconds_sum\{operation="queue-wait-workflow"\} ([\d.]+)/,
+      )?.[1],
+    );
+    expect(duration).toBeGreaterThan(0.01);
+  });
   it("limits running work, rejects overflow and drains queued work", async () => {
     const queue = new BoundedQueue(1, 1);
     let release!: () => void;

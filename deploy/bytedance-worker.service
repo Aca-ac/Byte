@@ -1,0 +1,17 @@
+[Unit]
+Description=ByteDanceOneDragon Redis Worker
+After=network-online.target
+
+[Service]
+Type=simple
+User=deploy
+WorkingDirectory=/var/www/ByteDanceOneDragon
+Environment=WORKFLOW_METRICS_PORT=8788
+EnvironmentFile=/var/www/ByteDanceOneDragon/.env
+EnvironmentFile=-/var/www/ByteDanceOneDragon/.release.env
+ExecStart=/usr/bin/corepack pnpm --filter @bod/api worker
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,3 +1,5 @@
+import { traceRun } from "./services/diagnostics";
+import { registerReadiness } from "./services/readiness";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import cors from "@fastify/cors";
@@ -32,6 +34,8 @@ import { adminConfigRoutes } from "./routes/adminConfig";
 import { creativeRoutes } from "./routes/creative";
 import { agentRoutes } from "./routes/agent";
 import { registerOwnership, requestOwner } from "./services/ownership";
+import { protectedMode, registerSession } from "./services/session";
+import { createVideoQuota, VideoQuotaError } from "./services/videoQuota";
 import { materialRoutes } from "./routes/materials";
 import { mediaRoutes } from "./routes/media";
 import { projectRoutes } from "./routes/projects";
@@ -43,6 +47,7 @@ import { randomUUID } from "node:crypto";
 import { renderQueue } from "./services/workQueue";
 import { beginSse } from "./services/sse";
 import { providerRequestContext } from "./providers/requestContext";
+import { WorkflowRepositoryError } from "./workflows/redisRepository";
 import {
   adjustBodySchema,
   analyzeSampleBodySchema,
@@ -131,11 +136,24 @@ export function createApp(options: CreateAppOptions = {}) {
   app.addHook("onRequest", async (request, reply) => {
     reply.header("x-request-id", request.id);
   });
+  app.addHook("onRoute", (route) => {
+    if (route.method !== "POST" || !/^\/api\/(creative|video|agent|generate|analyze|render)(\/|$)/.test(route.url)) return;
+    const handler = route.handler;
+    route.handler = async function (request, reply) {
+      return traceRun(route.url, request.id, async () => handler.call(this, request, reply),
+        (event) => request.log.info({ ...event, outcome: reply.statusCode >= 400 ? "failure" : event.outcome }, "bod.run"),
+        request.id);
+    };
+  });
+  const ready = registerReadiness(app);
   app.get("/metrics", async (_request, reply) =>
-    reply.type("text/plain; version=0.0.4; charset=utf-8").send(metricsText()),
+    reply.type("text/plain; version=0.0.4; charset=utf-8").send(metricsText() + `bod_ready ${Number(await ready())}\n`),
   );
+  registerSession(app);
   registerOwnership(app);
   registerIdempotency(app);
+  const videoQuota = createVideoQuota();
+  app.addHook("onClose", async () => videoQuota.close());
   const streams = new Set<(reason: Error) => void>();
   app.addHook("preClose", async () => {
     for (const abort of streams) abort(new Error("Server shutting down"));
@@ -144,7 +162,7 @@ export function createApp(options: CreateAppOptions = {}) {
     options.aiProvider !== undefined || options.seedanceProvider !== undefined;
 
   void app.register(cors, {
-    origin: process.env.WEB_ORIGIN ?? true,
+    origin: process.env.WEB_ORIGIN ?? !protectedMode(),
   });
 
   void app.register(fastifyMultipart, {
@@ -160,14 +178,26 @@ export function createApp(options: CreateAppOptions = {}) {
   void app.register(materialRoutes);
   void app.register(videoRoutes, {
     seedance: useInjectedProviders
-      ? resolveAppSeedanceProvider(options)
+      ? videoQuota.wrap(resolveAppSeedanceProvider(options))
       : undefined,
-    resolveSeedance: useInjectedProviders ? undefined : resolveSeedanceProvider,
+    resolveSeedance: useInjectedProviders ? undefined : () => videoQuota.wrap(resolveSeedanceProvider()),
   });
 
   // unified error handler
   app.setErrorHandler(
     (error: FastifyError | ZodError | Error, _request, reply) => {
+      if (error instanceof VideoQuotaError)
+        return reply.code(error.statusCode).send({
+          error: error.message,
+          code: error.statusCode === 429 ? "VIDEO_QUOTA_EXHAUSTED" : "VIDEO_QUOTA_UNAVAILABLE",
+        });
+      if (error instanceof WorkflowRepositoryError) {
+        if ([429, 503].includes(error.statusCode))
+          reply.header("retry-after", error.retryAfter);
+        return reply
+          .code(error.statusCode)
+          .send({ error: error.message, code: error.code });
+      }
       // Fastify schema validation errors
       if ("validation" in error && error.validation) {
         return reply.status(400).send({

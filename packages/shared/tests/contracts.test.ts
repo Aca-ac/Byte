@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   AgentDecisionSchema,
+  AgentEvidenceSchema,
+  AgentInputSchema,
   AgentObservationSchema,
+  AgentToolCapabilitySchema,
   CreativeStreamEventSchema,
+  GapDecisionSchema,
   PlanningMemorySchema,
   SeedanceImageUrlSchema,
   demoCases,
@@ -25,6 +29,52 @@ describe("engineering extension contracts", () => {
         .success,
     ).toBe(false);
   });
+  it("requires reason and resolvable evidence on every decision", () => {
+    expect(
+      AgentDecisionSchema.safeParse({
+        type: "finish",
+        answer: "结论",
+        reason: "依据观察",
+        evidence: [{ observationId: "obs-1", field: "matches.0.case.id", value: "knowledge-04" }],
+      }).success,
+    ).toBe(true);
+    expect(
+      AgentDecisionSchema.safeParse({ type: "finish", answer: "结论" }).success,
+    ).toBe(false);
+    expect(
+      AgentEvidenceSchema.safeParse({ observationId: "", field: "x", value: "y" })
+        .success,
+    ).toBe(false);
+    expect(
+      AgentDecisionSchema.safeParse({
+        type: "finish",
+        answer: "结论",
+        reason: "依据",
+        evidence: [],
+        gapDecision: { type: "paid-generation" },
+      }).success,
+    ).toBe(true);
+    expect(
+      AgentInputSchema.safeParse({
+        objective: "补缺口",
+        allowVideoGeneration: false,
+        maxPaidCalls: 1,
+        candidateMaterials: [demoCases[0].materials[0]],
+      }).success,
+    ).toBe(true);
+  });
+
+  it("classifies tool capabilities into read-only / idempotent / side-effect-cost", () => {
+    expect(AgentToolCapabilitySchema.options).toEqual([
+      "read-only",
+      "idempotent",
+      "side-effect-cost",
+    ]);
+    expect(GapDecisionSchema.safeParse({ type: "subtitle-card" }).success).toBe(
+      true,
+    );
+  });
+
   it("constrains model tools and their observation payloads", () => {
     expect(
       AgentDecisionSchema.safeParse({

@@ -1,3 +1,4 @@
+import { linkRun, traceFallback, traceRun } from "../services/diagnostics";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, stat, writeFile } from "node:fs/promises";
@@ -54,9 +55,13 @@ import {
   BoundedQueue,
 } from "../services/workQueue";
 import { providerRequestContext } from "../providers/requestContext";
+import { VideoQuotaError } from "../services/videoQuota";
 import { abortableDelay } from "../providers/httpClient";
 import { beginSse } from "../services/sse";
 import { requestOwner } from "../services/ownership";
+import { durableMode } from "../workflows/config";
+import { openDurableQueue } from "../workflows/queue";
+import { serveDurableEvents } from "../workflows/events";
 import {
   registerMediaOwner,
   mediaCapability,
@@ -249,13 +254,20 @@ function scenePlanDuration(plan: SceneGenerationPlan): number {
 // (Seedance/reused clips + cards + motion graphics) into one MP4 with
 // subtitle/packaging overlays.
 
-interface WorkflowExecContext {
+export interface WorkflowExecContext {
   signal?: AbortSignal;
   ownerId: string;
   seedance: SeedanceProvider;
   downloadClip: (url: string, filepath: string) => Promise<void>;
   pollIntervalMs: number;
   pollTimeoutMs: number;
+  durable?: boolean;
+  notify?: (
+    patch: Partial<
+      Pick<import("@bod/shared").WorkflowJob, "status" | "artifacts">
+    >,
+    message: string,
+  ) => Promise<unknown>;
 }
 
 interface SceneMedia {
@@ -366,11 +378,11 @@ async function acquireSeedanceClip(
   const key = `${ctx.ownerId}:${ctx.seedance.cacheIdentity ?? ctx.seedance.name}:${dedupeKeyFor({ prompt, duration, ratio, imageUrl: absoluteImage })}`;
 
   pruneClipCache();
-  const cached = seedanceClipCache.get(key);
+  const cached = ctx.durable ? undefined : seedanceClipCache.get(key);
   if (cached) {
     return { ok: true, url: cached.url, taskId: "cached", deduped: true };
   }
-  const pending = pendingClips.get(key);
+  const pending = ctx.durable ? undefined : pendingClips.get(key);
   if (pending) {
     const result = await pending;
     return result.ok ? { ...result, deduped: true } : result;
@@ -408,18 +420,20 @@ async function acquireSeedanceClip(
         `${internalMediaBase()}/api/renders/${filename}`,
         ctx.ownerId,
       );
-      seedanceClipCache.set(key, { url, createdAt: Date.now() });
+      if (!ctx.durable)
+        seedanceClipCache.set(key, { url, createdAt: Date.now() });
       return { ok: true, url, taskId: created.taskId, deduped: false };
     } catch (error) {
+      if (ctx.durable || error instanceof VideoQuotaError) throw error;
       const message = error instanceof Error ? error.message : String(error);
       return { ok: false, reason: seedanceFallbackReason(message) };
     }
   })();
-  pendingClips.set(key, generation);
+  if (!ctx.durable) pendingClips.set(key, generation);
   try {
     return await generation;
   } finally {
-    pendingClips.delete(key);
+    if (!ctx.durable) pendingClips.delete(key);
   }
 }
 
@@ -492,15 +506,35 @@ function buildRenderScene(
 }
 
 /** Background worker: resolve media per scene, stitch with Remotion, persist. */
-async function processWorkflowJob(input: {
+export async function processWorkflowJob(input: {
   jobId: string;
   scenePlans: SceneGenerationPlan[];
   ctx: WorkflowExecContext;
 }): Promise<void> {
   const { jobId, scenePlans, ctx } = input;
+  const artifactJobId = ctx.durable ? `job-${randomUUID()}` : jobId;
   const fallbackReasons: string[] = [];
   const metadataArtifacts: WorkflowArtifact[] = [];
   let usedRealSeedance = false;
+  const notify = async (
+    patch: Partial<
+      Pick<import("@bod/shared").WorkflowJob, "status" | "artifacts">
+    >,
+    message: string,
+  ) => {
+    if (ctx.notify) {
+      await ctx.notify(patch, message);
+      return;
+    }
+    updateWorkflowJob(jobId, patch);
+    appendWorkflowJobEvent(jobId, {
+      status: patch.status?.status ?? "rendering",
+      progress: patch.status?.progress ?? 0,
+      message,
+    });
+  };
+  let progressWrites = Promise.resolve();
+  let progressError: unknown;
 
   try {
     const renderScenes: RenderSceneInput[] = [];
@@ -508,6 +542,7 @@ async function processWorkflowJob(input: {
       const plan = scenePlans[i];
       const media = await resolveSceneMedia(ctx, plan);
       if (media.fallbackReason) {
+        traceFallback(media.fallbackReason);
         fallbackReasons.push(media.fallbackReason);
         incrementMetric("fallbacks");
       }
@@ -526,22 +561,20 @@ async function processWorkflowJob(input: {
       renderScenes.push(buildRenderScene(plan, media));
 
       const progress = Math.round(10 + ((i + 1) / scenePlans.length) * 55);
-      updateWorkflowJob(jobId, {
-        status: {
-          status: "rendering",
-          progress,
-          updatedAt: new Date().toISOString(),
+      await notify(
+        {
+          status: {
+            status: "rendering",
+            progress,
+            updatedAt: new Date().toISOString(),
+          },
         },
-      });
-      appendWorkflowJobEvent(jobId, {
-        status: "rendering",
-        progress,
-        message: `场景 ${i + 1}/${scenePlans.length} 已就绪`,
-      });
+        `场景 ${i + 1}/${scenePlans.length} 已就绪`,
+      );
     }
 
     await mkdir(RENDER_DIR, { recursive: true });
-    const outputPath = join(RENDER_DIR, `${jobId}.mp4`);
+    const outputPath = join(RENDER_DIR, `${artifactJobId}.mp4`);
     await renderQueue.run(
       () =>
         measureOperation("render", () =>
@@ -553,22 +586,42 @@ async function processWorkflowJob(input: {
             onProgress: (percent: number) => {
               const progress = Math.min(99, 70 + Math.round(percent * 0.29));
               remotionProgress.set(jobId, progress);
-              appendWorkflowJobEvent(jobId, {
-                status: "rendering",
-                progress,
-                message: "合成最终视频",
-              });
+              if (ctx.notify) {
+                progressWrites = progressWrites
+                  .then(async () => {
+                    await notify(
+                      {
+                        status: {
+                          status: "rendering",
+                          progress,
+                          updatedAt: new Date().toISOString(),
+                        },
+                      },
+                      "合成最终视频",
+                    );
+                  })
+                  .catch((error: unknown) => {
+                    progressError = error;
+                  });
+              } else
+                appendWorkflowJobEvent(jobId, {
+                  status: "rendering",
+                  progress,
+                  message: "合成最终视频",
+                });
             },
           }),
         ),
       ctx.signal,
     );
+    await progressWrites;
+    if (progressError) throw progressError;
     ctx.signal?.throwIfAborted();
     remotionProgress.set(jobId, 100);
 
     await registerMediaOwner(outputPath, ctx.ownerId);
     const persisted = await persistGeneratedVideo({
-      jobId,
+      jobId: artifactJobId,
       sourcePath: outputPath,
       ownerId: ctx.ownerId,
     });
@@ -607,14 +660,12 @@ async function processWorkflowJob(input: {
             updatedAt: new Date().toISOString(),
           };
 
-    updateWorkflowJob(jobId, { status, artifacts });
-    appendWorkflowJobEvent(jobId, {
-      status: status.status,
-      progress: 100,
-      message:
-        status.status === "fallback" ? status.failureReason : "视频合成完成",
-    });
+    await notify(
+      { status, artifacts },
+      status.status === "fallback" ? status.failureReason : "视频合成完成",
+    );
   } catch (error) {
+    if (ctx.durable) throw error;
     const failureReason =
       error instanceof Error ? error.message : "Workflow render failed";
     updateWorkflowJob(jobId, {
@@ -633,7 +684,7 @@ async function processWorkflowJob(input: {
   }
 }
 
-async function defaultDownloadClip(
+export async function defaultDownloadClip(
   url: string,
   filepath: string,
 ): Promise<void> {
@@ -689,7 +740,7 @@ async function safeSeedanceCreate(
       resultUrl: result.resultUrl,
     };
   } catch (error) {
-    if (error instanceof CapacityError) throw error;
+    if (error instanceof CapacityError || error instanceof VideoQuotaError) throw error;
     providerRequestContext.getStore()?.signal.throwIfAborted();
     const message = error instanceof Error ? error.message : String(error);
     console.warn(
@@ -747,6 +798,11 @@ export async function videoRoutes(
   options: VideoRoutesOptions,
 ) {
   const workflowQueue = createWorkflowQueue();
+  const durable = durableMode()
+    ? await openDurableQueue((error) =>
+        app.log.error({ err: error }, "Durable workflow queue error"),
+      )
+    : undefined;
   const legacyQueue = new BoundedQueue(4, 16);
   const lifecycle = new AbortController();
   const legacyReservations = new Map<string, () => void>();
@@ -782,6 +838,7 @@ export async function videoRoutes(
     for (const timer of pollTimers.values()) clearTimeout(timer);
     pollTimers.clear();
     for (const end of activeStreams) end();
+    await durable?.close();
   });
   const startPolling = (jobId: string) => {
     const deadline =
@@ -872,6 +929,28 @@ export async function videoRoutes(
           );
       }
 
+      if (durable) {
+        const key = request.headers["idempotency-key"];
+        if (
+          key !== undefined &&
+          (typeof key !== "string" || !/^[\w-]{1,128}$/.test(key))
+        )
+          return reply
+            .code(400)
+            .send({ error: "Invalid idempotency key", code: "BAD_REQUEST" });
+        const job = await durable.repository.submit(
+          { ...input, scenePlans: selectedScenePlans },
+          requestOwner(request),
+          key as string | undefined,
+        );
+        linkRun(job.jobId);
+        void durable.queue
+          .dispatch()
+          .catch((error: unknown) =>
+            request.log.error({ err: error }, "Outbox publication deferred"),
+          );
+        return reply.code(202).send(job);
+      }
       if (!workflowQueue.hasCapacity()) throw new CapacityError();
       const job = createWorkflowJob({
         ownerId: requestOwner(request),
@@ -886,6 +965,7 @@ export async function videoRoutes(
         "Workflow admitted",
       );
 
+      linkRun(job.jobId);
       // Mark as rendering and start background processing. Seedance generation can
       // take minutes, so we return the job immediately and let the front end poll
       // GET /api/video/workflows/:id (and SSE events) until terminal.
@@ -909,13 +989,13 @@ export async function videoRoutes(
           await providerRequestContext.run(
             { signal: lifecycle.signal, ownerId: ctx.ownerId },
             () =>
-              measureOperation("workflow", () =>
+              traceRun("workflow", job.jobId, () => measureOperation("workflow", () =>
                 processWorkflowJob({
                   jobId: job.jobId,
                   scenePlans: selectedScenePlans,
                   ctx,
                 }),
-              ),
+              )),
           );
         })
         .catch((error: unknown) => {
@@ -941,7 +1021,9 @@ export async function videoRoutes(
 
   app.get("/api/video/workflows/:id", async (request, reply) => {
     const { id } = request.params as { id: string };
-    const job = getWorkflowJob(id, requestOwner(request));
+    const job = durable
+      ? await durable.repository.get(id, requestOwner(request))
+      : getWorkflowJob(id, requestOwner(request));
     if (!job) {
       return reply.status(404).send({
         error: `Workflow job ${id} not found`,
@@ -953,6 +1035,15 @@ export async function videoRoutes(
 
   app.get("/api/video/workflows/:id/events", async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (durable)
+      return serveDurableEvents(
+        durable.repository,
+        id,
+        requestOwner(request),
+        request,
+        reply,
+        activeStreams,
+      );
     const job = getWorkflowJob(id, requestOwner(request));
     if (!job) {
       return reply.status(404).send({

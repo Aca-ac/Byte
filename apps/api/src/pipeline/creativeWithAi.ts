@@ -1,3 +1,4 @@
+import { linkRun, traceFallback } from "../services/diagnostics";
 import { createHash, randomUUID } from "node:crypto";
 import {
   CreativeRunSchema,
@@ -836,6 +837,7 @@ export async function buildCreativePipelineWithOptionalAi(
   run: CreativeRun;
 }> {
   const runId = createRunId();
+  linkRun(runId);
   if (isDeepSeekConfigured()) {
     try {
       const context = await planWithDeepSeek(input, onEvent);
@@ -892,6 +894,7 @@ export async function buildCreativePipelineWithOptionalAi(
       };
     } catch (error) {
       if (providerRequestContext.getStore()?.signal.aborted) throw error;
+      traceFallback(error);
       incrementMetric("fallbacks");
       const reason = messageFromError(error);
       const storyboard = withFallbackAssumption(
@@ -929,6 +932,7 @@ export async function buildCreativePipelineWithOptionalAi(
 
   const reason =
     "AI planning service is not configured; deterministic planner used.";
+  traceFallback(reason);
   const storyboard = await buildStoryboard(input);
   const diagnosis = buildDiagnosis(storyboard, input.materials);
   const executablePlan = buildExecutablePlan(storyboard, diagnosis);

@@ -2,9 +2,11 @@
 
 ## 当前实现及边界
 
-十项建议采用不同的验收范围，不能统一描述为“十项生产能力全部实现”：#3/#4/#5/#6/#9 提供单进程代码能力；#1 是默认关闭的实验工具循环，#8 是演示归属分区；#2 使用文本抽样和既有项目方案回传，没有实现语义摘要或独立长期记忆；#7/#10 仅提供当前存储接口、内存/JSON 实现和生产迁移设计，没有 Redis 适配器、存储环境切换或数据库。真实供应商调用、压测、重启恢复和生产鉴权仍需独立验收。
+十项建议采用不同的验收范围，不能统一描述为“十项生产能力全部实现”：#3/#4/#5/#9 保持既有能力；#1 是默认关闭的实验工具循环，#8 是演示归属分区；#2 使用文本抽样和既有项目方案回传，没有实现语义摘要或独立长期记忆。新增 #6/#7 的可选 Redis/BullMQ 工作流链路、独立 worker、原子限流/幂等/outbox、检查点和租约防迟到写，并有本地模拟压测与真实子进程恢复测试，见 [工作流可靠性](workflow-reliability.md)。#10 没有新增长期业务数据库；真实供应商调用与生产鉴权仍需独立验收。
 
-当前为单进程工作台。项目通过 `ProjectStore` 的 `JsonFileProjectStore` 写入本地 JSON：同用户写队列加临时文件 rename，避免同进程并发写覆盖。任务使用 `LocalStore` 的 `InMemoryStore`，支持修订号 compare-and-swap；终态不可回退。任务、幂等缓存、事件历史和队列在重启后丢失。同步 LocalStore 不适合直接接 Redis；生产适配必须先把调用边界改成异步事务接口。
+默认仍为单进程工作台。项目通过 `ProjectStore` 的 `JsonFileProjectStore` 写入本地 JSON：同用户写队列加临时文件 rename，避免同进程并发写覆盖。默认任务使用 `LocalStore` 的 `InMemoryStore`，支持修订号 compare-and-swap；终态不可回退。内存任务、幂等缓存、事件历史和队列在重启后丢失。仅 canonical 视频工作流支持 `WORKFLOW_BACKEND=redis`：调用专用异步 RedisWorkflowRepository，其他接口继续沿用内存或 JSON；不能把同步 LocalStore 直接接 Redis。
+
+canonical 规划链路（`/api/creative/pipeline`）已新增可选的持久异步路径：`PLANNING_BACKEND=redis` 时 `POST /api/creative/pipeline/async` 走 `RedisPlanningRunRepository`（容量/owner 令牌桶限流/幂等 + CAS/租约/事件）+ BullMQ `planning` 队列 + 独立 worker，`GET /api/creative/runs/:id` 查询、`/events` 用 Last-Event-ID 重放 SSE；原同步 `/api/creative/pipeline` 与 `/stream` 保持不变。规划 run 复用 `CreativeRun`/`CreativeStreamEvent` 契约，worker 直接执行 `buildCreativePipelineWithOptionalAi`（模型阶段事件落库，终态落库，崩溃由 BullMQ 重投 + 租约 fencing 恢复）。压测入口 `load:planning`（本地模拟延迟），与视频 `load:workflows` 同构。
 
 规划支持 NDJSON 增量场景，最终时间线必须与已发场景一致；模型输出经共享 Zod 验证。工作台展示临时场景，随后采用完整 canonical 结果。规划失败可显式回退规则方案，原始部分场景不作为最终结果。并非约束解码；网关必须支持 OpenAI-compatible SSE，模型也必须遵守事件格式。
 
@@ -34,7 +36,7 @@ Redis 适合幂等键、限流、短期任务状态及队列。建议 key 为 `j
 
 PostgreSQL 适合长期项目、方案版本、归属、审计和账单关联。任务转换使用 `UPDATE ... WHERE id = ? AND owner_id = ? AND version = ? AND state IN (...) RETURNING ...`，影响行数为零代表竞争或失效，不允许后续无条件覆盖。项目版本应提供乐观锁/409；当前 JSON 接口只有同进程写串行化，没有跨进程事务或用户编辑冲突检测。
 
-Redis 和 PG 各有用途，并非强制“内存→Redis→PG”顺序；单进程服务需要持久化时可直接使用 PG 任务表和轻量 worker。接口及文档当前已实现，Redis/PG 适配器未实现，不提供误导性的 env 开关。
+Redis 和 PG 各有用途，并非强制“内存→Redis→PG”顺序；视频工作流已实现独立 Redis 仓库和 env 切换，PG 与项目 Redis 适配器仍未实现。
 
 ## 持久队列、worker 与媒体
 
@@ -42,7 +44,7 @@ Redis 和 PG 各有用途，并非强制“内存→Redis→PG”顺序；单进
 
 API 实例不再拥有后台 worker 定时器。worker 按租约独立调度，关闭时停止接单、等待或取消当前工作、释放租约。CPU 渲染和网络生成分池并限制内存/浏览器数量，容量指标用于压测及限流。远端任务支持取消时才传播取消；否则明确记录已提交任务继续执行。
 
-SSE 使用持久事件 ID 和 `Last-Event-ID` 恢复，当前只支持连接时回放最近 1000 个事件，无跨重启恢复。Webhook 只有在供应商文档确认后才引入：校验签名、时间窗、防重放、task-owner 绑定，用相同 CAS 转换，并保留低频轮询补偿。
+视频工作流的 Redis SSE 使用持久事件 ID 和 `Last-Event-ID` 跨 API 重启恢复，保留最近 1000 个事件；内存 SSE 仍在重启后丢失历史。Webhook 只有在供应商文档确认后才引入：校验签名、时间窗、防重放、task-owner 绑定，用相同 CAS 转换，并保留低频轮询补偿。
 
 上传和产物应放对象存储，任务仅保存对象 key。服务端鉴权后签短期 URL，浏览器和模型按需使用；禁止将客户传入路径直接用于文件系统或 shell。JSON、旁置元数据和媒体复制当前并非跨文件事务，生产需在同一数据库关联对象归属，并清理孤立文件。
 

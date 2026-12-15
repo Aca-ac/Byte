@@ -3,6 +3,8 @@ dist/
 coverage/
 .env
 .env.local
+.release.env
+.release.env.next
 .env.*.local
 uploads/
 renders/

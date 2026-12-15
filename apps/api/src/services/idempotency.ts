@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { contentHash } from "./contentHash";
 import { requestOwner } from "./ownership";
+import { durableMode } from "../workflows/config";
 
 interface CachedResponse {
   status: number;
@@ -23,6 +24,7 @@ export function registerIdempotency(app: FastifyInstance): void {
   ]);
   app.addHook("preHandler", async (request, reply) => {
     if (request.method !== "POST" || !routes.has(request.url)) return;
+    if (request.url === "/api/video/workflows" && durableMode()) return;
     const token = request.headers["idempotency-key"];
     if (token === undefined) return;
     if (typeof token !== "string" || !/^[\w-]{1,128}$/.test(token)) {
@@ -38,12 +40,10 @@ export function registerIdempotency(app: FastifyInstance): void {
     const existing = entries.get(key);
     if (existing) {
       if (existing.hash !== hash)
-        return reply
-          .code(409)
-          .send({
-            error: "Idempotency key was used with different input",
-            code: "IDEMPOTENCY_CONFLICT",
-          });
+        return reply.code(409).send({
+          error: "Idempotency key was used with different input",
+          code: "IDEMPOTENCY_CONFLICT",
+        });
       const response = await existing.response;
       return reply
         .code(response.status)

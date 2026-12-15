@@ -5,10 +5,13 @@ import { resolveUploadDir } from "../utils/storagePaths";
 import { canAccessMedia } from "./mediaAccess";
 import { generatedVideoDir } from "./generatedVideoStore";
 import { getPublicBaseUrl } from "../config/runtimeConfigStore";
+import { protectedMode } from "./session";
 
 export function requestOwner(request: {
   headers: Record<string, unknown>;
+  verifiedOwner?: string | null;
 }): string {
+  if (protectedMode()) return request.verifiedOwner ?? "";
   const value = request.headers["x-user-id"];
   if (value === undefined) return "demo";
   if (typeof value !== "string")

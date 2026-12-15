@@ -3,7 +3,7 @@ import type { FastifyReply } from "fastify";
 
 export function beginSse(reply: FastifyReply): {
   signal: AbortSignal;
-  send: (event: unknown) => Promise<void>;
+  send: (event: unknown, id?: string) => Promise<void>;
   end: () => void;
   abort: (reason: Error) => void;
 } {
@@ -31,12 +31,17 @@ export function beginSse(reply: FastifyReply): {
       reply.raw.end();
     },
     signal: controller.signal,
-    async send(event) {
+    async send(event, id) {
       controller.signal.throwIfAborted();
-      if (!reply.raw.write(`data: ${JSON.stringify(event)}\n\n`))
+      if (
+        !reply.raw.write(
+          `${id ? `id: ${id}\n` : ""}data: ${JSON.stringify(event)}\n\n`,
+        )
+      )
         await once(reply.raw, "drain", { signal: controller.signal });
     },
     end() {
+      controller.abort(new Error("Stream ended"));
       cleanup();
       reply.raw.removeListener("close", close);
       reply.raw.end();

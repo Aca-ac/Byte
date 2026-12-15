@@ -54,6 +54,9 @@ vi.mock("../src/api/client", () => ({
   analyzeSample: vi.fn(),
   adjustTimeline: vi.fn(),
   fetchUserProjects: vi.fn(),
+  fetchSession: vi.fn().mockResolvedValue({ protected: false, username: null }),
+  loginSession: vi.fn(),
+  logoutSession: vi.fn(),
   saveUserProject: vi.fn(),
   deleteUserProject: vi.fn(),
   createVideoJob: vi.fn(),
@@ -70,6 +73,8 @@ import {
   runCreativePipeline,
   generateTimeline,
   generateTimelineStream,
+  fetchSession,
+  loginSession,
   fetchUserProjects,
   saveUserProject,
   uploadFile,
@@ -95,6 +100,8 @@ Object.defineProperty(window, "matchMedia", {
 
 beforeEach(() => {
   window.localStorage.clear();
+  vi.mocked(fetchSession).mockResolvedValue({ protected: false, username: null });
+  vi.mocked(loginSession).mockImplementation(async (username: string) => ({ protected: false, username }));
   vi.mocked(createStoryboardDraft).mockReset();
   vi.mocked(createMaterialDiagnosis).mockReset();
   vi.mocked(createExecutablePlan).mockReset();

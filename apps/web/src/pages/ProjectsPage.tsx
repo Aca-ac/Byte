@@ -26,6 +26,7 @@ export function ProjectsPage() {
   const {
     username,
     isIdentityReady,
+    isProtectedMode,
     isLoadingProjects,
     projectError,
     projects,
@@ -40,6 +41,7 @@ export function ProjectsPage() {
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [showContent, setShowContent] = useState(false);
   const [usernameInput, setUsernameInput] = useState("");
+  const [credentialInput, setCredentialInput] = useState("");
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const renameInputRef = useRef<HTMLInputElement>(null);
@@ -75,9 +77,9 @@ export function ProjectsPage() {
     navigate(`/projects/${id}/upload`);
   }
 
-  function handleIdentitySubmit(e: React.FormEvent<HTMLFormElement>) {
+  async function handleIdentitySubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setUsername(usernameInput);
+    if (await setUsername(usernameInput, credentialInput)) setCredentialInput("");
   }
 
   function handleContinue(id: string) {
@@ -167,10 +169,31 @@ export function ProjectsPage() {
                 autoComplete="username"
                 maxLength={64}
               />
+              {isProtectedMode && (
+                <>
+                  <label className="field-label" htmlFor="project-credential-input">
+                    {t("identity.credential.label")}
+                  </label>
+                  <input
+                    id="project-credential-input"
+                    data-testid="project-credential-input"
+                    className="identity-input"
+                    type="password"
+                    value={credentialInput}
+                    onChange={(event) => setCredentialInput(event.target.value)}
+                    autoComplete="current-password"
+                    maxLength={256}
+                  />
+                </>
+              )}
               <button
                 type="submit"
                 className="btn-primary"
-                disabled={!usernameInput.trim() || isLoadingProjects}
+                disabled={
+                  !usernameInput.trim() ||
+                  isLoadingProjects ||
+                  (isProtectedMode && !credentialInput.trim())
+                }
               >
                 {isLoadingProjects ? t("projects.loading") : t("identity.submit")}
               </button>

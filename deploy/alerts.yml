@@ -1,0 +1,19 @@
+groups:
+  - name: bod
+    rules:
+      - alert: BodUnavailable
+        expr: (up{job=~"bod-api|bod-worker"} == 0) or (bod_ready{job="bod-api"} == 0) or absent(up{job="bod-api"})
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "Check API, Redis, Worker heartbeat and release compatibility"
+      - alert: BodPlanningFallback
+        expr: sum(increase(bod_fallbacks_total{job=~"bod-api|bod-worker"}[10m])) >= 3
+        labels: { severity: warning }
+        annotations:
+          summary: "Inspect bod.run fallback codes and model versions"
+      - alert: BodProviderFailure
+        expr: sum(increase(bod_operations_total{job=~"bod-api|bod-worker",operation=~"llm-json|llm-stream|mimo",outcome="failure"}[5m])) >= 3
+        labels: { severity: warning }
+        annotations:
+          summary: "Inspect provider timeouts, retries and schema errors"

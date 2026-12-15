@@ -69,6 +69,7 @@ function buildSceneRoutePlanningPrompt(input: SceneRoutePlanningInput): string {
 function buildConfig(): HttpClientConfig {
   const config = getDeepSeekConfig();
   return {
+    provider: "deepseek",
     baseUrl: config.baseUrl,
     apiKey: config.apiKey,
     timeoutMs: 60_000,
