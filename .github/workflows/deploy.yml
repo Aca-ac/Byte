@@ -10,12 +10,33 @@ on:
     types:
       - completed
 
+concurrency:
+  group: bytedance-production
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
 jobs:
   deploy:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    env:
+      RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     runs-on: ubuntu-latest
 
     steps:
+      - name: Check successful main CI and reject superseded releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$RELEASE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&head_sha=$RELEASE_SHA" --jq '.workflow_runs[].head_sha' | grep -Fx "$RELEASE_SHA"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
       - name: Deploy over SSH
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -37,38 +58,6 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -p "$DEPLOY_PORT" -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
 
-          ssh \
-            -i ~/.ssh/deploy_key \
-            -p "$DEPLOY_PORT" \
-            -o BatchMode=yes \
-            -o IdentitiesOnly=yes \
-            -o PreferredAuthentications=publickey \
-            -o PasswordAuthentication=no \
-            -o KbdInteractiveAuthentication=no \
-            "$DEPLOY_USER@$DEPLOY_HOST" << EOF
-            set -euo pipefail
-            cd "$DEPLOY_PATH"
-            git fetch origin main
-            git reset --hard origin/main
-            corepack pnpm install --frozen-lockfile
-            corepack pnpm build
-            sudo systemctl restart bytedance-api
-            sudo nginx -t
-            sudo systemctl reload nginx
-
-            api_ready=0
-            for attempt in {1..30}; do
-              if curl -fsS http://127.0.0.1:8787/health; then
-                api_ready=1
-                break
-              fi
-              echo "API health check not ready yet (attempt \${attempt}/30)."
-              sleep 2
-            done
-
-            if [ "\$api_ready" -ne 1 ]; then
-              sudo systemctl status bytedance-api --no-pager || true
-              sudo journalctl -u bytedance-api -n 80 --no-pager || true
-              exit 1
-            fi
-          EOF
+          [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9_./-]+$ ]]
+          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" -o BatchMode=yes -o IdentitiesOnly=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" "cd '$DEPLOY_PATH' && bash -s -- '$RELEASE_SHA'" < deploy/release.sh

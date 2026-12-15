@@ -1,3 +1,4 @@
+import { traceModel } from "../services/diagnostics";
 import { fetchWithRetry, type HttpClientConfig } from "./httpClient";
 import { measureOperation, recordUsage } from "../services/observability";
 import { ioQueue } from "../services/workQueue";
@@ -64,6 +65,7 @@ async function requestMimoCompletionInner(
   userContent: MiMoUserContentPart[],
   options?: { jsonObject?: boolean; maxCompletionTokens?: number },
 ): Promise<string> {
+  traceModel("mimo", model, systemPrompt);
   const body: Record<string, unknown> = {
     model,
     messages: [

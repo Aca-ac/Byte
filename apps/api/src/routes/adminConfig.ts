@@ -1,4 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { timingSafeEqual } from "node:crypto";
+import { protectedMode } from "../services/session";
 import { ZodError } from "zod";
 import {
   getMaskedAiConfig,
@@ -20,10 +22,13 @@ import {
 } from "../config/promptOverrideStore";
 
 // ── Admin 认证 ────────────────────────────────────────────────────────
-// Demo 默认 token 为 "demo-admin-token"。生产环境通过 ADMIN_TOKEN 覆盖。
+// Demo 环境可使用默认 token；受保护模式只接受显式的强管理员 token。
 
-function getAdminToken(): string {
-  return process.env.ADMIN_TOKEN ?? "demo-admin-token";
+function getAdminToken(): string | undefined {
+  const configured = process.env.ADMIN_TOKEN?.trim();
+  if (!protectedMode()) return configured || "demo-admin-token";
+  if (configured && configured.length >= 32 && configured !== "demo-admin-token")
+    return configured;
 }
 
 function extractBearerToken(request: FastifyRequest): string | undefined {
@@ -81,7 +86,15 @@ export async function adminConfigRoutes(app: FastifyInstance) {
       const token = extractBearerToken(request);
       const expected = getAdminToken();
 
-      if (!token || token !== expected) {
+      if (!expected) {
+        return reply.status(503).send({
+          error: "Admin access is not configured",
+          code: "ADMIN_DISABLED",
+        });
+      }
+      const received = Buffer.from(token ?? "");
+      const configured = Buffer.from(expected);
+      if (received.length !== configured.length || !timingSafeEqual(received, configured)) {
         // 使用 return 停止生命周期，防止 handler 继续执行
         return reply.status(401).send({
           error: "Unauthorized: invalid or missing admin token",

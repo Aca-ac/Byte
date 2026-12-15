@@ -590,6 +590,31 @@ async function parseProjectResponse<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
+export interface SessionResponse {
+  protected: boolean;
+  username: string | null;
+}
+
+export async function fetchSession(): Promise<SessionResponse> {
+  return parseProjectResponse<SessionResponse>(await apiFetch("/api/session"));
+}
+
+export async function loginSession(
+  username: string,
+  credential?: string,
+): Promise<SessionResponse> {
+  return parseProjectResponse<SessionResponse>(await apiFetch("/api/session", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username, ...(credential ? { credential } : {}) }),
+  }));
+}
+
+export async function logoutSession(): Promise<void> {
+  const response = await apiFetch("/api/session", { method: "DELETE" });
+  if (!response.ok) throw parseUploadError(response.status);
+}
+
 export async function fetchUserProjects(
   username: string,
 ): Promise<UserProjectsResponse> {

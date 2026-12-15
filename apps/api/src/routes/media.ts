@@ -65,6 +65,9 @@ export async function mediaRoutes(app: FastifyInstance) {
 
       reply.type(contentType);
       reply.header("cache-control", "private, no-store");
+      reply.header("x-content-type-options", "nosniff");
+      if (contentType === "image/svg+xml")
+        reply.header("content-security-policy", "sandbox; default-src 'none'");
       return reply.send(createReadStream(filepath));
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {

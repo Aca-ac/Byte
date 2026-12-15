@@ -1,3 +1,4 @@
+import { linkRun } from "../services/diagnostics";
 import type { FastifyInstance } from "fastify";
 import { ZodError } from "zod";
 import {
@@ -29,6 +30,11 @@ import { coerceBriefCompletion } from "../providers/coerceModelOutput";
 import { requestJson } from "../providers/httpClient";
 import { providerRequestContext } from "../providers/requestContext";
 import { beginSse } from "../services/sse";
+import { requestOwner } from "../services/ownership";
+import { planningDurableMode } from "../planning/config";
+import { openDurablePlanningQueue } from "../planning/queue";
+import { servePlanningEvents } from "../planning/events";
+import type { PlanningRunRecord } from "@bod/shared";
 
 const genericBodySchema = {
   type: "object",
@@ -50,6 +56,31 @@ function readMaterials(input: unknown) {
   return Array.isArray(input)
     ? input.map((item) => MaterialAssetSchema.parse(item))
     : [];
+}
+
+function readPlanningInput(body: {
+  structure: unknown;
+  brief: unknown;
+  materials?: unknown[];
+  memory?: unknown;
+}) {
+  return {
+    structure: ViralStructureSchema.parse(body.structure),
+    brief: ContentBriefSchema.parse(body.brief),
+    materials: readMaterials(body.materials),
+    memory: PlanningMemorySchema.optional().parse(body.memory),
+  };
+}
+
+function publicPlanningRunView(record: PlanningRunRecord) {
+  return {
+    runId: record.runId,
+    ownerId: record.ownerId,
+    status: record.status,
+    result: record.result,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  };
 }
 
 function textOrEmpty(value: unknown): string {
@@ -225,8 +256,16 @@ async function completeBriefWithOptionalAi(input: {
 
 export async function creativeRoutes(app: FastifyInstance) {
   const streams = new Set<(reason: Error) => void>();
+  const planningStreams = new Set<() => void>();
+  const durable = planningDurableMode()
+    ? await openDurablePlanningQueue((error) =>
+        app.log.error({ err: error }, "Durable planning queue error"),
+      )
+    : undefined;
   app.addHook("preClose", async () => {
     for (const abort of streams) abort(new Error("Server shutting down"));
+    for (const end of planningStreams) end();
+    await durable?.close();
   });
   app.post(
     "/api/creative/pipeline/stream",
@@ -384,6 +423,83 @@ export async function creativeRoutes(app: FastifyInstance) {
       }
     },
   );
+
+  app.post(
+    "/api/creative/pipeline/async",
+    { schema: { body: genericBodySchema } },
+    async (request, reply) => {
+      if (!durable)
+        return reply
+          .code(501)
+          .send({ error: "Async planning requires PLANNING_BACKEND=redis" });
+      try {
+        const body = request.body as {
+          structure: unknown;
+          brief: unknown;
+          materials?: unknown[];
+          memory?: unknown;
+        };
+        const input = readPlanningInput(body);
+        const key = request.headers["idempotency-key"];
+        if (
+          key !== undefined &&
+          (typeof key !== "string" || !/^[\w-]{1,128}$/.test(key))
+        )
+          return reply
+            .code(400)
+            .send({ error: "Invalid idempotency key", code: "BAD_REQUEST" });
+        const record = await durable.repository.submit(
+          input,
+          requestOwner(request),
+          key as string | undefined,
+        );
+        linkRun(record.runId);
+        void durable.queue
+          .dispatch()
+          .catch((error: unknown) =>
+            request.log.error(
+              { err: error },
+              "Planning outbox publication deferred",
+            ),
+          );
+        return reply.code(202).send(publicPlanningRunView(record));
+      } catch (error) {
+        if (error instanceof ZodError)
+          return reply.status(400).send(formatZodError(error));
+        throw error;
+      }
+    },
+  );
+
+  app.get("/api/creative/runs/:id", async (request, reply) => {
+    if (!durable)
+      return reply
+        .code(501)
+        .send({ error: "Async planning requires PLANNING_BACKEND=redis" });
+    const { id } = request.params as { id: string };
+    const record = await durable.repository.get(id, requestOwner(request));
+    if (!record)
+      return reply
+        .code(404)
+        .send({ error: "Planning run not found", code: "NOT_FOUND" });
+    return publicPlanningRunView(record);
+  });
+
+  app.get("/api/creative/runs/:id/events", async (request, reply) => {
+    if (!durable)
+      return reply
+        .code(501)
+        .send({ error: "Async planning requires PLANNING_BACKEND=redis" });
+    const { id } = request.params as { id: string };
+    return servePlanningEvents(
+      durable.repository,
+      id,
+      requestOwner(request),
+      request,
+      reply,
+      planningStreams,
+    );
+  });
 
   app.post(
     "/api/creative/storyboard",

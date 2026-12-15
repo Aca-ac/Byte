@@ -1,3 +1,4 @@
+import { traceModel } from "../services/diagnostics";
 // ── 共享 HTTP 客户端工具 ──────────────────────────────────────
 // 被 MiMo、DeepSeek 等真实 provider 复用。
 // 提供指数退避重试、超时控制、JSON 解析。
@@ -17,6 +18,7 @@ import { ioQueue } from "../services/workQueue";
 import { providerRequestContext } from "./requestContext";
 
 export interface HttpClientConfig {
+  provider?: "deepseek" | "openai-compatible";
   baseUrl: string;
   apiKey: string;
   /** Request timeout in ms (default 30s) */
@@ -171,7 +173,9 @@ export async function fetchWithRetry(
     ...init,
     signal: init.signal ?? providerRequestContext.getStore()?.signal,
   };
-  const maxRetries = config.maxRetries ?? 3;
+  const maxRetries = providerRequestContext.getStore()?.disableRetries
+    ? 0
+    : (config.maxRetries ?? 3);
   const timeoutMs = config.timeoutMs ?? 30_000;
   const deadline =
     Date.now() +
@@ -267,6 +271,7 @@ async function requestJsonInner(
   userPrompt: string,
   options?: RequestJsonOptions,
 ): Promise<unknown> {
+  traceModel(config.provider ?? "openai-compatible", model, systemPrompt);
   const userMessageContent =
     options?.userContent && options.userContent.length > 0
       ? options.userContent
@@ -326,6 +331,7 @@ export async function* requestTextStream(
   const release = await ioQueue.acquire(
     providerRequestContext.getStore()?.signal,
   );
+  traceModel(config.provider ?? "openai-compatible", model, systemPrompt);
   const finish = beginOperation("llm-stream");
   let succeeded = false;
   try {

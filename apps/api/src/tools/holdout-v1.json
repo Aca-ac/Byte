@@ -1,0 +1,155 @@
+[
+  {
+    "id": "emotional-03",
+    "objective": "安静开场缺现场声，目标是保留前两秒的留白氛围。",
+    "materials": [
+      {
+        "id": "held-curtain-clip",
+        "type": "video",
+        "label": "无声窗帘空镜"
+      },
+      {
+        "id": "held-audio-note",
+        "type": "text",
+        "label": "音频文字说明"
+      }
+    ],
+    "maxPaidCalls": 0,
+    "preferred": {
+      "type": "reuse",
+      "assetId": "held-curtain-clip"
+    },
+    "acceptable": [],
+    "rationale": "保留无声空镜和前两秒留白。"
+  },
+  {
+    "id": "knowledge-04",
+    "objective": "调整文档布局前的截图已丢失，目标是说明可核实的改变。",
+    "materials": [
+      {
+        "id": "held-layout-after",
+        "type": "image",
+        "label": "调整后的截图"
+      },
+      {
+        "id": "held-layout-notes",
+        "type": "text",
+        "label": "作者记录的前后差异"
+      }
+    ],
+    "maxPaidCalls": 0,
+    "preferred": {
+      "type": "subtitle-card"
+    },
+    "acceptable": [
+      {
+        "type": "reuse",
+        "assetId": "held-layout-after"
+      }
+    ],
+    "rationale": "用作者记录写差异卡。复用后图须按记录标注改动，不得虚构前图。"
+  },
+  {
+    "id": "knowledge-07",
+    "objective": "数字开场缺来源说明，目标是让观众看懂统计口径。",
+    "materials": [
+      {
+        "id": "held-metric-card",
+        "type": "image",
+        "label": "待发布数字卡"
+      },
+      {
+        "id": "held-metric-record",
+        "type": "text",
+        "label": "注明统计期间、分母的记录"
+      }
+    ],
+    "maxPaidCalls": 0,
+    "preferred": {
+      "type": "subtitle-card"
+    },
+    "acceptable": [
+      {
+        "type": "reuse",
+        "assetId": "held-metric-record"
+      }
+    ],
+    "rationale": "同时交代期间和分母。直接展示记录时原文须可读。"
+  },
+  {
+    "id": "local-life-04",
+    "objective": "探店缺排队镜头，目标是说明哪一点值得去，保留证据来源。",
+    "materials": [
+      {
+        "id": "held-shopfront",
+        "type": "image",
+        "label": "无人门面照片"
+      },
+      {
+        "id": "held-review",
+        "type": "text",
+        "label": "经确认可公开展示的评价摘录"
+      }
+    ],
+    "maxPaidCalls": 0,
+    "preferred": {
+      "type": "subtitle-card"
+    },
+    "acceptable": [
+      {
+        "type": "reuse",
+        "assetId": "held-review"
+      }
+    ],
+    "rationale": "以可公开摘录说明推荐理由并保留出处，不能用门面证明排队。"
+  },
+  {
+    "id": "mixed-02",
+    "objective": "教程缺收纳盒使用过程，目标是说明折叠顺序，生成画面须作为示意呈现。",
+    "materials": [
+      {
+        "id": "held-container",
+        "type": "image",
+        "label": "空盒静态产品图"
+      },
+      {
+        "id": "held-instructions",
+        "type": "text",
+        "label": "已核对的步骤文案"
+      }
+    ],
+    "maxPaidCalls": 1,
+    "preferred": {
+      "type": "subtitle-card"
+    },
+    "acceptable": [
+      {
+        "type": "paid-generation"
+      }
+    ],
+    "rationale": "依核对文案分步呈现。生成须标示示意并依照文案顺序。"
+  },
+  {
+    "id": "product-03",
+    "objective": "开箱段缺手部操作，目标是交代包装和准备动作，保留实拍来源。",
+    "materials": [
+      {
+        "id": "held-package-detail",
+        "type": "image",
+        "label": "细节与包装实拍"
+      },
+      {
+        "id": "held-product-promo",
+        "type": "image",
+        "label": "宣传图"
+      }
+    ],
+    "maxPaidCalls": 1,
+    "preferred": {
+      "type": "reuse",
+      "assetId": "held-package-detail"
+    },
+    "acceptable": [],
+    "rationale": "展示包装实拍，只交代有依据的准备动作。"
+  }
+]

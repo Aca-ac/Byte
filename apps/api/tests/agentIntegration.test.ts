@@ -41,8 +41,13 @@ describe("configured agent HTTP integration", () => {
         requests.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
         const decision =
           requests.length === 1
-            ? { type: "tool", ...tool }
-            : { type: "finish", answer: "已根据工具结果完成决策" };
+            ? { type: "tool", ...tool, reason: "执行工具", evidence: [] }
+            : {
+                type: "finish",
+                answer: "已根据工具结果完成决策",
+                reason: "完成",
+                evidence: [],
+              };
         response.setHeader("content-type", "application/json");
         response.end(
           JSON.stringify({
@@ -94,6 +99,7 @@ describe("configured agent HTTP integration", () => {
           body: JSON.stringify({
             objective: "根据工具结果完成决策",
             allowVideoGeneration: tool.name === "call_seedance",
+            maxPaidCalls: tool.name === "call_seedance" ? 1 : 0,
           }),
           signal: AbortSignal.timeout(5000),
         });
@@ -139,4 +145,104 @@ describe("configured agent HTTP integration", () => {
       }
     },
   );
+
+  it("returns a structured, evidence-backed gap decision through the HTTP loop", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "bod-agent-gap-"));
+    vi.stubEnv("RUNTIME_CONFIG_DATA_DIR", directory);
+    vi.stubEnv("EXPERIMENTAL_AGENT_ENABLED", "true");
+    resetRuntimeConfig();
+    const requests: { model: string; messages: { role: string; content: string }[] }[] =
+      [];
+    const provider = createServer(async (request, response) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(Buffer.from(chunk));
+      requests.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      const decision =
+        requests.length === 1
+          ? {
+              type: "tool",
+              name: "list_candidate_materials",
+              arguments: {},
+              reason: "查看候选素材",
+              evidence: [],
+            }
+          : {
+              type: "finish",
+              answer: "复用雨窗图",
+              reason: "候选中有符合所需类型的雨窗图",
+              evidence: [
+                {
+                  observationId: "obs-1",
+                  field: "candidates.0.id",
+                  value: "asset-rain-window",
+                },
+              ],
+              gapDecision: { type: "reuse", assetId: "asset-rain-window" },
+            };
+      response.setHeader("content-type", "application/json");
+      response.end(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify(decision) } }],
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
+    const address = provider.address();
+    if (!address || typeof address === "string") throw new Error("Missing port");
+    setDeepSeekConfig({
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      apiKey: "stub",
+      model: "agent-gap-model",
+    });
+    const app = createApp({ aiProvider: "mock", seedanceProvider: "mock" });
+    try {
+      const base = await app.listen({ host: "127.0.0.1", port: 0 });
+      const response = await fetch(`${base}/api/agent/run`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-user-id": "alice" },
+        body: JSON.stringify({
+          objective: "为情绪结尾选择可用素材",
+          allowVideoGeneration: false,
+          maxPaidCalls: 0,
+          scene: {
+            id: "scene-emotion-4",
+            requiredAssetTypes: ["image"],
+            visualNeed: "低密度字幕下的台灯或雨窗空镜",
+          },
+          candidateMaterials: [
+            {
+              id: "asset-rain-window",
+              type: "image",
+              label: "雨窗图",
+              description: "雨天窗面特写",
+              tags: ["雨"],
+              strength: 0.8,
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(5000),
+      });
+      expect(response.status).toBe(200);
+      const result = AgentResultSchema.parse(await response.json());
+      expect(result.status).toBe("completed");
+      expect(result.gapDecision).toEqual({
+        type: "reuse",
+        assetId: "asset-rain-window",
+      });
+      expect(result.trace).toHaveLength(1);
+      expect(result.trace[0].result).toMatchObject({
+        name: "list_candidate_materials",
+        candidates: [{ id: "asset-rain-window", type: "image" }],
+        requiredAssetTypes: ["image"],
+      });
+    } finally {
+      await app.close();
+      provider.closeAllConnections();
+      await new Promise<void>((resolve) => provider.close(() => resolve()));
+      resetRuntimeConfig();
+      await flushRuntimeConfigStore();
+      vi.unstubAllEnvs();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
 });

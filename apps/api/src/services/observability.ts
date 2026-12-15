@@ -1,3 +1,4 @@
+import { traceCount, traceStage } from "./diagnostics";
 import { performance } from "node:perf_hooks";
 
 const operations = new Map<
@@ -13,13 +14,15 @@ const operations = new Map<
 const counters = new Map<string, number>();
 const queues = new Map<string, () => { running: number; waiting: number }>();
 export function registerQueueMetrics(
-  name: "io" | "render",
+  name: "io" | "render" | "workflow" | "durable-workflow" | "durable-planning",
   read: () => { running: number; waiting: number },
 ): void {
   queues.set(name, read);
 }
 const boundaries = [0.1, 0.5, 1, 5, 30, 120];
 const allowedOperations = new Set([
+  "planning-run",
+  "agent-run",
   "transfer-planning",
   "material-understanding",
   "scene-routes",
@@ -33,12 +36,16 @@ const allowedOperations = new Set([
   "materialUnderstanding",
   "transferPlanning",
   "other",
+  "queue-wait-io",
+  "queue-wait-render",
+  "queue-wait-workflow",
 ]);
 
 export function incrementMetric(
   name: "retries" | "fallbacks" | "overload" | "input_tokens" | "output_tokens",
   amount = 1,
 ): void {
+  if (name === "retries") traceCount("retries", amount);
   counters.set(name, (counters.get(name) ?? 0) + amount);
 }
 
@@ -50,14 +57,16 @@ export function recordUsage(usage: unknown): void {
     ["output_tokens", "completion_tokens"],
   ] as const) {
     const amount = values[field] ?? values[key];
-    if (typeof amount === "number" && Number.isFinite(amount) && amount >= 0)
+    if (typeof amount === "number" && Number.isFinite(amount) && amount >= 0) {
       incrementMetric(key, amount);
+      traceCount(key === "input_tokens" ? "inputTokens" : "outputTokens", amount);
+    }
   }
 }
 
 export function beginOperation(
   operation: string,
-): (succeeded: boolean) => void {
+): (succeeded: boolean, error?: unknown) => void {
   const label = allowedOperations.has(operation) ? operation : "other";
   const entry = operations.get(label) ?? {
     success: 0,
@@ -69,12 +78,13 @@ export function beginOperation(
   operations.set(label, entry);
   const start = performance.now();
   let completed = false;
-  return (succeeded) => {
+  return (succeeded, error) => {
     if (completed) return;
     completed = true;
     if (succeeded) entry.success += 1;
     else entry.failure += 1;
     const seconds = (performance.now() - start) / 1000;
+    traceStage(label, seconds * 1000, error);
     entry.duration += seconds;
     entry.count += 1;
     boundaries.forEach((boundary, index) => {
@@ -93,7 +103,7 @@ export async function measureOperation<Result>(
     finish(true);
     return result;
   } catch (error) {
-    finish(false);
+    finish(false, error);
     throw error;
   }
 }

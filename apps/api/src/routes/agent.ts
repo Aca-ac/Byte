@@ -1,45 +1,72 @@
+import { linkRun } from "../services/diagnostics";
 import { contentHash } from "../services/contentHash";
-import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import {
   AgentInputSchema,
   VideoGenerateResponseSchema,
-  rankKnowledgeCases,
+  type AgentRunRecord,
 } from "@bod/shared";
-import {
-  getDeepSeekConfig,
-  isDeepSeekConfigured,
-} from "../config/runtimeConfigStore";
-import { getVideoMetadata } from "../analysis/ffprobe";
-import { requestJson } from "../providers/httpClient";
+import { isDeepSeekConfigured } from "../config/runtimeConfigStore";
 import { providerRequestContext } from "../providers/requestContext";
 import { runAgent } from "../services/agent";
-import { loadKnowledgeCases } from "../services/knowledgeCaseStore";
-import { resolveUploadDir } from "../utils/storagePaths";
+import { createAgentDecide } from "../services/agentDecide";
+import { createAgentToolExecutor } from "../services/agentToolRegistry";
+import { agentRuleFallback } from "../services/agentFallback";
 import { requestOwner } from "../services/ownership";
-import { canAccessMedia } from "../services/mediaAccess";
+import { VideoQuotaError } from "../services/videoQuota";
+import { agentDurableMode } from "../agent/config";
+import { openDurableAgentQueue } from "../agent/queue";
+
+const agentBodySchema = {
+  type: "object",
+  required: ["objective"],
+  properties: {
+    objective: { type: "string" },
+    allowVideoGeneration: { type: "boolean" },
+    maxPaidCalls: { type: "integer", minimum: 0, maximum: 8 },
+    scene: {
+      type: "object",
+      required: ["id", "requiredAssetTypes", "visualNeed"],
+      properties: {
+        id: { type: "string" },
+        requiredAssetTypes: { type: "array", items: { type: "string" } },
+        visualNeed: { type: "string" },
+      },
+    },
+    candidateMaterials: { type: "array", items: { type: "object" } },
+  },
+  additionalProperties: false,
+} as const;
+
+function publicRunView(record: AgentRunRecord) {
+  return {
+    runId: record.runId,
+    ownerId: record.ownerId,
+    status: record.status,
+    round: record.round,
+    result: record.result,
+    observations: record.observations,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  };
+}
 
 export async function agentRoutes(app: FastifyInstance) {
   const controllers = new Set<AbortController>();
+  const durable = agentDurableMode()
+    ? await openDurableAgentQueue((error) =>
+        app.log.error({ err: error }, "Durable agent queue error"),
+      )
+    : undefined;
   app.addHook("preClose", async () => {
     for (const controller of controllers)
       controller.abort(new Error("Server shutting down"));
+    await durable?.close();
   });
+
   app.post(
     "/api/agent/run",
-    {
-      schema: {
-        body: {
-          type: "object",
-          required: ["objective"],
-          properties: {
-            objective: { type: "string" },
-            allowVideoGeneration: { type: "boolean" },
-          },
-          additionalProperties: false,
-        },
-      },
-    },
+    { schema: { body: agentBodySchema } },
     async (request, reply) => {
       if (process.env.EXPERIMENTAL_AGENT_ENABLED !== "true")
         return reply.code(404).send({ error: "Experimental agent disabled" });
@@ -48,6 +75,7 @@ export async function agentRoutes(app: FastifyInstance) {
           .code(503)
           .send({ error: "Agent requires a configured model" });
       const input = AgentInputSchema.parse(request.body);
+      const owner = requestOwner(request);
       const controller = new AbortController();
       controllers.add(controller);
       const timer = setTimeout(
@@ -59,77 +87,45 @@ export async function agentRoutes(app: FastifyInstance) {
           controller.abort(new Error("Agent client disconnected"));
       };
       reply.raw.once("close", disconnect);
+      const executor = createAgentToolExecutor({
+        input,
+        owner,
+        signal: controller.signal,
+        requestId: request.id,
+        submitVideo: async (args) => {
+          const response = await app.inject({
+            method: "POST",
+            url: "/api/video/generate",
+            headers: {
+              "x-user-id": String(request.headers["x-user-id"] ?? "demo"),
+              ...(request.headers.cookie ? { cookie: request.headers.cookie } : {}),
+              "idempotency-key": `agent-${request.id}-${contentHash(args)}`,
+            },
+            payload: {
+              sceneId: `agent-${request.id}`,
+              prompt: args.prompt,
+              durationSeconds: args.durationSeconds,
+              ratio: "16:9",
+            },
+          });
+          if (response.statusCode === 429 && response.json().code === "VIDEO_QUOTA_EXHAUSTED")
+            throw new VideoQuotaError(429, "Daily video generation quota exhausted");
+          if (response.statusCode === 503 && response.json().code === "VIDEO_QUOTA_UNAVAILABLE")
+            throw new VideoQuotaError(503, "Video quota service unavailable");
+          if (response.statusCode >= 400)
+            throw new Error(`Video tool failed: ${response.statusCode}`);
+          const job = VideoGenerateResponseSchema.parse(response.json());
+          return { jobId: job.jobId, status: job.status };
+        },
+      });
       try {
         return await providerRequestContext.run(
           { signal: controller.signal },
           () =>
             runAgent(input, {
-              decide: async (context) => {
-                const config = getDeepSeekConfig();
-                return requestJson(
-                  {
-                    baseUrl: config.baseUrl,
-                    apiKey: config.apiKey,
-                    timeoutMs: 30_000,
-                    maxRetries: 1,
-                  },
-                  config.model,
-                  "你是单模型工具助手。依据 observations 决定下一步。只输出 JSON：{type:'finish',answer:'简体中文结论'} 或 {type:'tool',name,arguments}，必须使用 JSON 双引号。工具 get_video_metadata arguments={uploadedFileName:'UUID.mp4'}；search_knowledge_cases arguments={query:'关键词'}；call_seedance arguments={prompt:'画面',durationSeconds:5}。只能使用用户提供的上传文件名。最多四轮。无生成许可时不得 call_seedance。案例是人工整理关键词检索。",
-                  JSON.stringify({
-                    ...context,
-                    allowVideoGeneration: input.allowVideoGeneration,
-                  }),
-                );
-              },
-              execute: async (tool) => {
-                if (tool.name === "get_video_metadata") {
-                  const filepath = join(
-                    resolveUploadDir(),
-                    tool.arguments.uploadedFileName,
-                  );
-                  if (!(await canAccessMedia(filepath, requestOwner(request))))
-                    throw new Error("Media not found");
-                  return {
-                    name: tool.name,
-                    metadata: await getVideoMetadata(
-                      filepath,
-                      controller.signal,
-                    ),
-                  };
-                }
-                if (tool.name === "search_knowledge_cases")
-                  return {
-                    name: tool.name,
-                    matches: rankKnowledgeCases(await loadKnowledgeCases(), {
-                      contentTags: [tool.arguments.query],
-                      goal: tool.arguments.query,
-                      materialTypes: [],
-                      limit: 3,
-                    }),
-                  };
-                const response = await app.inject({
-                  method: "POST",
-                  url: "/api/video/generate",
-                  headers: {
-                    "x-user-id": String(request.headers["x-user-id"] ?? "demo"),
-                    "idempotency-key": `agent-${request.id}-${contentHash(tool.arguments)}`,
-                  },
-                  payload: {
-                    sceneId: `agent-${request.id}`,
-                    prompt: tool.arguments.prompt,
-                    durationSeconds: tool.arguments.durationSeconds,
-                    ratio: "16:9",
-                  },
-                });
-                if (response.statusCode >= 400)
-                  throw new Error(`Video tool failed: ${response.statusCode}`);
-                const job = VideoGenerateResponseSchema.parse(response.json());
-                return {
-                  name: tool.name,
-                  jobId: job.jobId,
-                  status: job.status,
-                };
-              },
+              decide: createAgentDecide(input),
+              execute: executor.execute,
+              fallback: async () => agentRuleFallback(input),
             }),
         );
       } finally {
@@ -139,4 +135,42 @@ export async function agentRoutes(app: FastifyInstance) {
       }
     },
   );
+
+  app.post(
+    "/api/agent/runs",
+    { schema: { body: agentBodySchema } },
+    async (request, reply) => {
+      if (process.env.EXPERIMENTAL_AGENT_ENABLED !== "true")
+        return reply.code(404).send({ error: "Experimental agent disabled" });
+      if (!isDeepSeekConfigured())
+        return reply
+          .code(503)
+          .send({ error: "Agent requires a configured model" });
+      if (!durable)
+        return reply
+          .code(501)
+          .send({ error: "Durable agent requires AGENT_BACKEND=redis" });
+      const input = AgentInputSchema.parse(request.body);
+      const record = await durable.repository.submit(input, requestOwner(request));
+      linkRun(record.runId);
+      void durable.queue
+        .dispatch()
+        .catch((error: unknown) =>
+          request.log.error({ err: error }, "Agent outbox publication deferred"),
+        );
+      return reply.code(202).send(publicRunView(record));
+    },
+  );
+
+  app.get("/api/agent/runs/:id", async (request, reply) => {
+    if (!durable)
+      return reply
+        .code(501)
+        .send({ error: "Durable agent requires AGENT_BACKEND=redis" });
+    const { id } = request.params as { id: string };
+    const record = await durable.repository.get(id, requestOwner(request));
+    if (!record)
+      return reply.code(404).send({ error: "Agent run not found", code: "NOT_FOUND" });
+    return publicRunView(record);
+  });
 }

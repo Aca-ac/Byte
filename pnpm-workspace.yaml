@@ -5,3 +5,4 @@ onlyBuiltDependencies:
   - esbuild
 allowBuilds:
   esbuild: true
+  msgpackr-extract: false

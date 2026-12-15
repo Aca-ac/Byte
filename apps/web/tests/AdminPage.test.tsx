@@ -26,6 +26,9 @@ function renderApp(initialPath = "/admin") {
 
 // Mock the API client
 vi.mock("../src/api/client", () => ({
+  fetchSession: vi.fn().mockResolvedValue({ protected: false, username: null }),
+  loginSession: vi.fn(),
+  logoutSession: vi.fn(),
   generateTimeline: vi.fn(),
   generateTimelineStream: vi.fn(),
   fetchCreativeQuestions: vi.fn(),

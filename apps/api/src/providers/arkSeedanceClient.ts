@@ -1,3 +1,4 @@
+import { traceModel } from "../services/diagnostics";
 import { fetchWithRetry, type HttpClientConfig } from "./httpClient";
 import { ioQueue } from "../services/workQueue";
 import { providerRequestContext } from "./requestContext";
@@ -98,6 +99,7 @@ export async function createArkSeedanceTask(
   model: string,
   content: ArkSeedanceContentPart[],
 ): Promise<ArkSeedanceCreateResponse> {
+  traceModel("seedance", model, JSON.stringify(content));
   const release = await ioQueue.acquire(
     providerRequestContext.getStore()?.signal,
   );

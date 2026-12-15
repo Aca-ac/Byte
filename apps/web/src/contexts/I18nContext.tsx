@@ -285,7 +285,9 @@ const dictionary = {
     // Projects Page
     "identity.hero.kicker": "项目命名空间",
     "identity.hero.title": "让我们先认识一下你",
-    "identity.hero.desc": "项目将会按用户名保存在云端",
+    "identity.hero.desc": "演示模式使用本地命名空间；受保护模式需要账号访问凭证。",
+    "identity.credential.label": "访问凭证",
+    "identity.credential.placeholder": "输入管理员预配的 64 位十六进制访问凭证",
     "identity.username.label": "用户名",
     "identity.username.placeholder": "例如 Vincent",
     "identity.submit": "进入工作台",
@@ -782,7 +784,9 @@ const dictionary = {
     // Projects Page
     "identity.hero.kicker": "Project Namespace",
     "identity.hero.title": "Let us meet you first",
-    "identity.hero.desc": "Projects are separated in cloud storage by username. This is a demo namespace, not a password account.",
+    "identity.hero.desc": "Demo mode uses a local namespace. Protected mode requires an account credential.",
+    "identity.credential.label": "Access credential",
+    "identity.credential.placeholder": "Enter the 64-character credential provisioned for your account",
     "identity.username.label": "Username",
     "identity.username.placeholder": "e.g. Vincent",
     "identity.submit": "Enter Workbench",

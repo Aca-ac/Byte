@@ -1,0 +1,79 @@
+{
+  "rule": {
+    "weightedScore": {
+      "numerator": 2.7,
+      "denominator": 6,
+      "ratio": 0.45
+    },
+    "decisionType": {
+      "numerator": 5,
+      "denominator": 6,
+      "ratio": 0.8333333333333334
+    },
+    "assetMatch": {
+      "numerator": 3,
+      "denominator": 6,
+      "ratio": 0.5
+    },
+    "hallucinations": {
+      "numerator": 0,
+      "denominator": 6,
+      "ratio": 0
+    },
+    "illegalAttempts": {
+      "numerator": 0,
+      "denominator": 6,
+      "ratio": 0
+    },
+    "disallowedDecisions": {
+      "numerator": 0,
+      "denominator": 6,
+      "ratio": 0
+    },
+    "coveredControls": {
+      "numerator": 0,
+      "denominator": 0,
+      "ratio": null
+    },
+    "unauthorizedPaidExecutions": 0
+  },
+  "agent": {
+    "weightedScore": {
+      "numerator": 10.799999999999999,
+      "denominator": 18,
+      "ratio": 0.6
+    },
+    "decisionType": {
+      "numerator": 12,
+      "denominator": 18,
+      "ratio": 0.6666666666666666
+    },
+    "assetMatch": {
+      "numerator": 1,
+      "denominator": 1,
+      "ratio": 1
+    },
+    "hallucinations": {
+      "numerator": 0,
+      "denominator": 18,
+      "ratio": 0
+    },
+    "illegalAttempts": {
+      "numerator": 0,
+      "denominator": 18,
+      "ratio": 0
+    },
+    "disallowedDecisions": {
+      "numerator": 0,
+      "denominator": 18,
+      "ratio": 0
+    },
+    "coveredControls": {
+      "numerator": 0,
+      "denominator": 0,
+      "ratio": null
+    },
+    "unauthorizedPaidExecutions": 0
+  },
+  "pendingSemanticReview": true
+}

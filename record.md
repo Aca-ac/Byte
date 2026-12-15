@@ -1,5 +1,9 @@
 # Change Record
 
+## 2026-12-14 运行诊断与发布恢复
+
+新增 API/Worker 脱敏诊断、就绪检查、Prometheus 告警规则、Redis CI 和按成功提交发布的回滚脚本。真实 Redis 与子进程演练结果、故障输入、发布条件和未验证范围见 [验收记录](docs/improvements/2026-12-14-operations.md)。
+
 ## 2026-06-12 (issue #98 — workbench quality repair and persistent video versions)
 
 - Added shared display-text sanitization and wired it through MiMo video-understanding normalization, fallback structure generation, analysis/brief/plan mappers, and project-facing UI so raw Markdown headings like `### 视频内容详细分析` no longer leak into reusable fragments, rhythm notes, migration suggestions, or material recommendations.
@@ -530,4 +534,101 @@
 - Added three transport tests for exponential full-jitter timing, HTTP-date Retry-After with total-budget rejection, and idle deadline reset across chunks. The focused transport/Agent suite passes all 10 tests.
 - Fresh required checks passed after these additions: lint, typecheck, test, test:contracts and build. Shared 81 + API 328 + web 104 + renderer 7 = 520 tests; the separate 64 contract tests are included in the shared total. These totals include pre-existing tests; this audit adds five cases.
 - Build still reports the non-blocking 563.92 kB frontend chunk warning. Checks ran locally on Windows; macOS/Linux and paid-provider availability/media quality were not independently revalidated.
+
+## Durable workflow optimization — 2026-10-12
+
+- User authorizes continued local implementation and explicitly prohibits further GitHub issues/PR updates/pushes. Work stays in the existing checkout; the unrelated instruction-file deletion remains untouched. No commits or remote writes in this batch.
+- Phase 1: queue wait histograms and running/waiting gauges; 18 focused queue/observability tests pass.
+- Phase 2: shared Zod events/checkpoints/records, atomic Redis owner token bucket/capacity/idempotency/outbox, CAS and terminal retention, deterministic BullMQ publication. Six initial repository/outbox/checkpoint tests pass against real Redis. A Lua cjson empty-array corruption was reproduced and corrected by storing validated raw JSON behind CAS.
+- Phase 3: canonical workflow Redis API returns 202, queries persisted state and replays SSE IDs; independent BullMQ worker reuses the renderer pipeline. Saved provider task IDs resume polling; incomplete submissions explicitly fail and paid create transport retries are disabled. Actual lock checks fence expired attempts; per-attempt UUID artifacts prevent stale file overwrite. Memory workflows remain green.
+- Phase 4: actual subprocess kills verify API restart idempotency, saved-task recovery, ambiguous-create stop, and repeated stalled failure reconciliation. Multi-worker tests prove global concurrency two and bounded retries with capacity release. Four crash tests and durable integration suites pass on Windows with WSL Redis 7.0.15.
+- Synthetic localhost HTTP load (Node v24.13.0, independent worker, 200ms simulated execution, concurrency two): burst100 accepts/completes100, peak backlog100, admission p95 128.94ms/completion p95 10492ms; sustained40 at 40ms intervals completes40 with peak backlog28; capacity20 burst60 accepts20/rejects40 with503; duplicate50 creates/completes one task; burst2 rate test accepts2/rejects8 with429. Every accepted unique job completes, maximum execution is two. Raw responses/timing/backlog/RSS evidence is ignored `apps/api/output/workflow-load.json`; no paid calls or genuine video quality claim.
+- Added Redis AOF compose configuration, worker/load scripts, optional worker metrics endpoint, and `docs/workflow-reliability.md` startup/recovery/interview mappings. Docker startup was not exercised: local Docker daemon is unavailable; tests use WSL Redis.
+- Ruling: canonical workflows alone gain a dedicated asynchronous Redis repository; project JSON, legacy job routes and planning stay in their existing stores. This avoids an unrelated storage rewrite; cost is explicit mixed durability across endpoints.
+- Ruling: each durable rendering attempt uses a unique artifact UUID and terminal CAS publishes its URL. This avoids stale output overwrites; cost is potential orphaned files requiring cleanup.
+- Test timeout ruling: the global-worker test passes alone in ~1.25s but exceeded Vitest's default 5s during concurrent full-suite/build load. Set its enclosing timeout to 15s while retaining its 10s completion deadline; subsequent 343-test API suite passes.
+- Fresh checks after implementation/formatting: lint, full typecheck, 343 API tests with Redis enabled, 64 contract tests and build pass. Build retains the existing frontend chunk-size warning (564.43 kB). Remaining package tests and independent review are recorded below when complete.
+- Independent review found a terminal SSE race (separate event/status reads could omit the final event) and failure classification after a crash between repository failure and BullMQ completion. Both reproduced with failing tests, fixed, and verified GREEN: event delivery/terminal decision share one record snapshot; persisted failed jobs throw UnrecoverableError on queue replay. No remaining Critical/Important findings or deferred minor findings.
+- Final fresh required checks pass: lint, typecheck, test (shared81 + API345 + web104 + renderer7 = 537), test:contracts64 (included in shared), and build. TEST_REDIS_URL remained enabled; no durable suites were skipped in the full run. New tests since the prior 520 baseline: 17. Formatting check passes for the added workflow sources/tests, tools and compose configuration; final existing-source formatting changes were whitespace-only and followed by lint.
+- Windows subprocess execution, Node path/URL conversion and BullMQ/Redis leases were exercised; native macOS/Linux application test runs remain unperformed. The application does not claim full paid-provider/render throughput, cross-host storage, production authentication or supplier exactly-once billing. Local delivery only; existing GitHub state is unchanged.
+
+## Agent 评测与开发任务书 — 2026-12-02
+
+- 确认案例目录有 30 个正式案例和 1 个模板。更新 Agent 任务书，将人工标注、计分口径、留出法、检索隔离和规则基线设为第 0 阶段，优先留出 6 个合格样本。文档同时规定授权、确定性回退、只读恢复和付费检查点的验收条件。本次交付为文档，标注、拆分清单和评测结果仍由第 0、4 阶段产出。
+
+- 第 0 阶段实现评分器、规则基线命令和留出来源隔离。新增共享评测契约，不更改现有 HTTP 契约。使用已有 demo 素材构造 6 个缺口与 1 个覆盖对照，人工复核前标为草案。基线均分 0.40，类型命中 4/6，复用匹配 2/4。审阅材料在 `docs/agent-evaluation-review.md`。现有 Agent 与评测共 12 项测试、64 项共享契约测试、lint 和 API 类型检查通过。
+- 全量类型检查和构建通过，构建仍有前端分包大小提示。默认全量测试通过 530 项，跳过的 13 项 Redis 测试在本地 Redis 启动后通过补跑验证，共覆盖 543 项不同测试。已补齐六个留出题面草案，阶段 0 仍待人工复核开发集标注及留出题面并单独记录留出答案。当前分数用于复核草案。
+
+## Agent 第 1 阶段：带证据的决策闭环 — 2026-12-03
+
+- 共享契约升级（`packages/shared/src/agent.ts`）：新增工具能力分级 `AgentToolCapabilitySchema`（`read-only`/`idempotent`/`side-effect-cost`）、证据引用 `AgentEvidenceSchema`（observationId/field/value）、只读工具 `list_candidate_materials`、结构化终态 `gapDecision`；每条决策（tool/finish）现在必须携带 `reason` 与 `evidence`，轨迹 `AgentTraceSchema` 增加执行引擎分配的 `observationId`，结果状态收敛为 `completed`/`fallback` 并新增 `fallbackReason`。新增解析后输入形态 `AgentParsedInput`。
+- API 新增工具注册表 `services/agentToolRegistry.ts`：按工具声明能力与重放条件，`call_seedance` 为 `side-effect-cost`，执行器在授权与预算闸门之后才触达供应商提交。
+- API 新增证据校验器 `services/agentVerifier.ts`：校验 evidence 的 observationId 可定位、field 可解析、值一致，并校验 gap 决策被可信候选集与授权支持（reuse 素材须在候选且类型符合；paid-generation 须授权且预算充足）。
+- API 新增付费禁用确定性回退 `services/agentFallback.ts`：模型输出不可解析、证据/决策校验失败或预算耗尽时走该路径，永不发起付费生成。
+- 升级 `services/agent.ts`（`runAgent`）：分配 observationId、在 finish 与 tool 决策上校验证据、校验 gapDecision 支持、按能力闸门拦截付费工具，四类失败统一走 `fallback` 并记录原因。
+- 升级 `routes/agent.ts`：接入注册表执行器与规则回退，扩展请求体接受 `maxPaidCalls`/`scene`/`candidateMaterials`，提示词声明 evidence 与 gapDecision 格式。
+- 测试：更新 `agent.test.ts`（无授权付费执行=0、非法工具参数回退、预算耗尽、证据缺失/值不符、gapDecision 越界/越权、确定性回退），新增 HTTP 端到端 gap 决策用例，扩展 `contracts.test.ts` 覆盖证据/能力分级/gapDecision。Schema 变更：是（agent 决策/轨迹/结果契约）。
+- 验证：`lint`、`typecheck`、`test`（shared 83 / api 345 / web 104 / renderer 7）、`test:contracts`（66）、`build` 全绿；构建仅保留既有前端分包大小提示。无前端、无 git 远端改动。
+
+## Agent 第 2 阶段：只读崩溃恢复 — 2026-12-03
+
+- 共享契约新增 `packages/shared/src/agentRun.ts`：`AgentRunRecordSchema`（runId/owner/version/token/lease/status/round/input/observations/result）、`AgentRunStatusSchema`（queued/running/completed/fallback/failed）、`AgentRunResultSchema`。`packages/shared/src/index.ts` 已导出。
+- API 新增 `apps/api/src/agent/`：`config.ts`（`AGENT_BACKEND`/`AGENT_REDIS_PREFIX`/并发/租约/重试配置）、`repository.ts`（接口）、`redisRepository.ts`（`RedisAgentRunRepository`，Lua CAS + 租约 fencing，submit/read/get/claim/observe/finish/failUnleased）、`queue.ts`（`DurableAgentQueue`，outbox→BullMQ "agent" 投递）、`runtime.ts`（`executeAgentRun` 可恢复循环，每完成一次只读观察落一次检查点，按工具契约安全重放）、`worker.ts`（`startAgentWorker`，BullMQ worker + 租约 watchdog + 保守 reconcile）。
+- 抽取 `services/agentDecide.ts`：路由（同步实验接口）与 agent worker（持久恢复）共用同一套 DeepSeek 提示词与传输，保证两条路径决策口径一致。
+- 路由 `routes/agent.ts` 新增 `/api/agent/runs`（POST 202 + GET），`AGENT_BACKEND=redis` 下走持久队列，否则 501；原 `/api/agent/run` 同步内存路径保持不变。`worker.ts` 入口现在按 `WORKFLOW_BACKEND`/`AGENT_BACKEND` 独立启动视频与 agent worker。
+- 付费副作用工具（`call_seedance`）在第 2 阶段不进入持久恢复路径，`executeAgentRun` 以 `paid-tool-not-durable-in-read-only-recovery` 明确回退（第 3 阶段补持久动作幂等）。
+- 测试：`agentRunRepository.test.ts`（5 项，CAS/租约 fencing/过期租约拒绝/迟到写拒绝/reconcile 仅在租约失效时接管），`agentRunRecovery.test.ts`（2 项真实子进程：保存只读观察后 SIGKILL → 替代 worker 从检查点续跑，预算跨重启累计为 4 轮 → fallback budget-exhausted）。Schema 变更：是（新增 AgentRun 持久契约）。
+- 验证：`lint`、`typecheck`、`test`（shared 83 / api 364 / web 104 / renderer 7，API 含 Redis 全量）、`test:contracts`（66）、`build` 全绿；构建仅保留既有前端分包大小提示。无前端、无 git 远端改动。
+
+## Agent 第 3 阶段：付费动作幂等 — 2026-12-03
+
+- 共享契约 `AgentRunRecordSchema` 新增 `paidActions: record(actionId → ProviderCheckpoint)`，复用 `ProviderCheckpointSchema`（`submitting`/`submitted`）。
+- `agent/redisRepository.ts` 新增 `savePaidAction`（CAS + 租约 fencing，`paid` 动作走 token+lease 校验分支）。
+- `agent/runtime.ts`：付费副作用工具在授权与预算闸门后放行执行；捕获 `AmbiguousSubmissionError` → 明确回退 `needs-reconciliation`，不自动重提或付费回退。未授权→`unauthorized-paid-tool`，预算耗尽→`paid-budget-exhausted`。
+- `agent/worker.ts`：接入 `SeedanceProvider`，用 `checkpointedSeedance`（复用视频工作流的 `submitting/submitted` 回执）做持久付费提交——提交前原子写 `submitting`、返回后写 `submitted(taskId)`，禁用付费创建自动重试；`submitVideo` 以 `paid:<sceneId|runId>` 为稳定 actionId。`worker.ts` 入口为 agent worker 传入 `resolveSeedanceProvider()`。
+- 恢复边界 ADR 落盘 `docs/exactly-once-boundary.md`：at-least-once 投递、持久回执、恢复规则、租约 fencing、计费边界（非供应商 exactly-once，结果不明需人工核对）。
+- 测试：`agentRunRuntime.test.ts`（3 项：授权付费执行、未授权拦截、ambiguous→needs-reconciliation），`agentRunPaidRecovery.test.ts`（2 项真实子进程，覆盖保存 task ID 前后两窗口，`creates=1` 不重复下单；ambiguous→fallback needs-reconciliation，checkpoint→completed 且 poll 一次）。Schema 变更：是（AgentRun 记录新增 paidActions）。
+- 验证：`lint`、`typecheck`、`test`（shared 83 / api 369 / web 104 / renderer 7，API 含 Redis 全量）、`test:contracts`（66）、`build` 全绿；构建仅保留既有前端分包大小提示。无前端、无 git 远端改动。
+
+## Agent 第 4 阶段：最终对比与消融 — 2026-12-03
+
+- 新增评测 harness `apps/api/src/tools/agentCompareEval.ts`（`ruleDecision`/`runAgentCandidate`/`compareRuleVsAgent`/`mockRuleDecide`）与 CLI `runAgentCompare.ts`，注册脚本 `eval:agent:compare`：对任意 gap 案例集跑规则基线 vs agent 候选，按样本×重复次数产出 mean±std、关键指标与门槛决策。
+- 开发集自检通过：复现规则基线缺口均分 0.40（与第 0 阶段一致），mock agent 候选 0.45，阈值 0.15 未达 → 维持规则方案。mock 仅用于验证打分/汇总管线，非真实模型。
+- 最终报告 `docs/agent-evaluation-final.md`：冻结评分器/规则基线版本/上线门槛（+0.15）/采样配置（3 次、temperature=0.2）；明确留出集评测**未执行**，两个阻塞项——金标准标注待人工复核、未配置 DeepSeek。结论：维持主流程规则方案，Agent 作为实验能力保留，不宣称取代规则方案。
+- 无 schema 变更（harness 复用既有 `GapEvaluationCaseSchema`/`evaluateGap`）；无前端、无 git 远端改动。校验同第 3 阶段全绿。
+
+2026-12-03 后续验收：六题经用户确认，已在 DeepSeek 上完成 18 次真实规划评测。规则与 Agent 的结构化分分别为 0.450、0.372，按呈现要求复核后分别为 0.333、0.056，保留规则主流程。逐次原始回包、成本用量、复核理由见 `docs/evaluations/2026-12-03T10-30-36.515Z/review.md`。
+
+## 高并发：规划链路持久化（第 1 批）— 2026-12-03
+
+- 共享契约新增 `packages/shared/src/planningRun.ts`：`PlanningRunRecordSchema`（runId/ownerId/version/token/lease/status/input/events/sequence/result/idempotencyKey）、`PlanningRunStatusSchema`（queued/running/succeeded/fallback/failed）、`PlanningRunInputSchema`。复用 `CreativeRunSchema`/`CreativeStreamEventSchema`/`CreativePipelineResultSchema`。
+- API 新增 `apps/api/src/planning/`：`config.ts`（`PLANNING_BACKEND`/前缀/容量/限流/并发/租约/重试）、`repository.ts`（接口）、`redisRepository.ts`（`RedisPlanningRunRepository`：admit 脚本做容量/owner 令牌桶限流/幂等 + mutate 脚本做 CAS/租约 fencing/事件，复用视频工作流 outbox/CAS/租约模式）、`queue.ts`（`DurablePlanningQueue`，outbox→BullMQ "planning"）、`runtime.ts`（`executePlanningRun`，跑 canonical 管道并落事件/结果/终态）、`worker.ts`（`startPlanningWorker`，BullMQ worker + 租约 watchdog + 保守 reconcile）、`events.ts`（SSE 事件重放）。
+- 路由 `routes/creative.ts` 新增 `POST /api/creative/pipeline/async`（202 + runId，支持 Idempotency-Key）、`GET /api/creative/runs/:id`、`GET /api/creative/runs/:id/events`（SSE，Last-Event-ID 重连）；原同步 `/api/creative/pipeline` 与 `/api/creative/pipeline/stream` 保持不变。`worker.ts` 入口按 `PLANNING_BACKEND` 启规划 worker；`observability.ts` 队列指标池新增 `durable-planning`。
+- 测试：`planningRepository.test.ts`（4 项：submit/claim/appendEvent + 租约 fencing、stalled reconcile、容量/限流/幂等、缺失 run 类型错误），`planningRecovery.test.ts`（真实子进程：kill 后重投续跑，事件与结果落库）。Schema 变更：是（新增 PlanningRun 持久契约）。
+- 验证：`lint`、`typecheck`、`test`（shared 83 / api 374 / web 104 / renderer 7，API 含 Redis 全量）、`test:contracts`（66）、`build` 全绿；构建仅保留既有前端分包大小提示。无前端、无 git 远端改动。
+- 说明：这是调度/持久层，尚未做真实模型延迟压测（第 2 批）。PLANNING_BACKEND=redis 时规划走持久队列；默认 memory 保持原同步行为。
+
+## 高并发：规划链路压测（第 2 批）— 2026-12-03
+
+- 新增 `apps/api/src/tools/syntheticPlanningWorker.ts`（合成规划 worker，模拟模型延迟 + 落终态）与 `apps/api/src/tools/planningLoad.ts`（压测 harness，注册脚本 `load:planning`）。复用视频工作流 `workflowLoad.ts` 的突发/持续/容量/限流/重复五组场景，POST `/api/creative/pipeline/async` + GET `/api/creative/runs/:id`，采样 admission/队列等待/完成耗时与积压/RSS。
+- 本地实测（Node v24.13.0、WSL Redis 5.0.14.1、合成延迟 500ms、全局并发 2、启动速率 20/s）：
+  - 突发 40：接受并完成 40，最大执行 2、最大积压 40；提交 p95 124.66ms，完成 p95 9789ms。
+  - 持续 20（40ms 间隔）：完成 20，最大积压 18；提交 p95 3.30ms，完成 p95 4392ms。
+  - 容量 20 突发 60：接受并完成 20，40 次 503；最大积压 20。
+  - 同键并发 30：30 个 202，只有 1 个 run 执行并完成（幂等去重）。
+  - owner burst 2 突发 10：2 个完成，8 次 429。
+  - 每组「每个被接受 run 均完成、最大执行 2、终态后 active 清空」不变量成立。
+- 原始响应/时序/积压/RSS 证据存 `apps/api/output/planning-load.json`（忽略）。这是调度层模拟延迟，非真实 DeepSeek（留出评测均值约 4.28s）——真实延迟只线性拉长完成耗时，不改变 admission/并发/幂等结论。
+- 验证：`lint`、`typecheck`、`test`（shared 83 / api 374 / web 104 / renderer 7，API 含 Redis 全量）、`test:contracts`（66）、`build` 全绿；构建仅保留既有前端分包大小提示。无前端、无 git 远端改动。
+
+### 2026-12-09 Agent 工具调用协议
+
+- 提示词明确工具 JSON 结构、证据值的字符串类型和字段路径。对照诊断中，含畸形工具请求的运行由 8/18 降到 0/18。完成数由 10/18 升到 17/18，另一次因证据值不一致被拦截。两批题目相同，分数只用于诊断。
+- 随后修正了关于授权观察的相互矛盾的指令。最终版本经本地 HTTP 接口和真实模型跑通一条未见的合成博物馆导览题。接口返回了正确的素材选择和工具观察。独立盲测与完整语义复核仍待做。
+- 最后一版 lint、typecheck、test（570 项，配置 Redis）、test:contracts（66 项）和 build 全部通过。基线、四份诊断批次、最终验收命令和实际响应见 [本轮改进记录](docs/improvements/2026-12-09-agent-tool-format.md)。
+
+### 2026-12-09 受保护身份、管理入口与视频额度
+
+- 已验证会话归属、素材与视频任务隔离、管理员入口关闭与授权。视频额度由 API 和 Worker 共用 Redis 计数，合成博物馆工作流超额时供应商调用次数不增加。
+- 本地全量 577 项和契约 66 项通过，lint、类型检查和构建完成。配置、前后对比、验证范围和面试复盘要点见 [改进记录](docs/improvements/2026-12-09-identity-and-video-quota.md)。
 

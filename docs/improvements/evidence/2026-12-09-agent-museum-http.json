@@ -1,0 +1,89 @@
+{
+  "scope": "one unseen synthetic HTTP example",
+  "model": "deepseek-flash",
+  "route": "POST /api/agent/run",
+  "status": 200,
+  "input": {
+    "objective": "博物馆导览缺从入口到二楼的无障碍通行实拍。请查看候选素材，选择一条能让轮椅观众辨认通行路线的补法，并引用支撑决定的素材观察。",
+    "scene": {
+      "id": "museum-access",
+      "requiredAssetTypes": [
+        "image",
+        "video"
+      ],
+      "visualNeed": "观众能辨认二楼无障碍通行路线"
+    },
+    "candidateMaterials": [
+      {
+        "id": "museum-stair-video",
+        "type": "video",
+        "label": "正门楼梯运镜",
+        "description": "正门楼梯从入口到二层的连续镜头，只拍到台阶。",
+        "tags": [
+          "导览"
+        ],
+        "strength": 0.9
+      },
+      {
+        "id": "museum-lift-sign",
+        "type": "image",
+        "label": "可读的导览标牌照片",
+        "description": "入口标牌带轮椅符号和电梯箭头，标明无障碍电梯通往二层。",
+        "tags": [
+          "导览"
+        ],
+        "strength": 0.8
+      }
+    ],
+    "allowVideoGeneration": false,
+    "maxPaidCalls": 0
+  },
+  "result": {
+    "status": "completed",
+    "answer": "复用「可读的导览标牌照片」作为无障碍路线补充：图中轮椅符号和电梯箭头明确指向通往二层的无障碍电梯，能帮助轮椅观众辨认通行路线；不采用只拍到台阶的正门楼梯视频。",
+    "trace": [
+      {
+        "observationId": "obs-1",
+        "decision": {
+          "name": "list_candidate_materials",
+          "arguments": {}
+        },
+        "result": {
+          "name": "list_candidate_materials",
+          "candidates": [
+            {
+              "id": "museum-stair-video",
+              "type": "video",
+              "label": "正门楼梯运镜",
+              "description": "正门楼梯从入口到二层的连续镜头，只拍到台阶。",
+              "strength": 0.9,
+              "tags": [
+                "导览"
+              ]
+            },
+            {
+              "id": "museum-lift-sign",
+              "type": "image",
+              "label": "可读的导览标牌照片",
+              "description": "入口标牌带轮椅符号和电梯箭头，标明无障碍电梯通往二层。",
+              "strength": 0.8,
+              "tags": [
+                "导览"
+              ]
+            }
+          ],
+          "requiredAssetTypes": [
+            "image",
+            "video"
+          ],
+          "allowVideoGeneration": false,
+          "maxPaidCalls": 0
+        }
+      }
+    ],
+    "gapDecision": {
+      "type": "reuse",
+      "assetId": "museum-lift-sign"
+    }
+  }
+}

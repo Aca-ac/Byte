@@ -8,11 +8,17 @@ import { ProjectProvider } from "../src/contexts/ProjectContext";
 import { ProjectsPage } from "../src/pages/ProjectsPage";
 import {
   deleteUserProject,
+  fetchSession,
   fetchUserProjects,
+  loginSession,
+  logoutSession,
   saveUserProject,
 } from "../src/api/client";
 
 vi.mock("../src/api/client", () => ({
+  fetchSession: vi.fn(),
+  loginSession: vi.fn(),
+  logoutSession: vi.fn(),
   fetchUserProjects: vi.fn(),
   saveUserProject: vi.fn(),
   deleteUserProject: vi.fn(),
@@ -67,7 +73,11 @@ const cloudProject: ProjectRecord = {
 };
 
 beforeEach(() => {
+  vi.clearAllMocks();
   window.localStorage.clear();
+  vi.mocked(fetchSession).mockResolvedValue({ protected: false, username: null });
+  vi.mocked(loginSession).mockImplementation(async (username) => ({ protected: false, username }));
+  vi.mocked(logoutSession).mockResolvedValue();
   vi.mocked(fetchUserProjects).mockResolvedValue({
     username: "Vincent",
     projects: [],
@@ -108,6 +118,60 @@ describe("Projects page", () => {
     expect(screen.getByText("云端项目")).toBeInTheDocument();
     expect(fetchUserProjects).toHaveBeenCalledWith("Vincent");
     expect(window.localStorage.getItem("bod-username")).toBe("Vincent");
+  });
+
+  it("requires a server-verified credential in protected mode", async () => {
+    vi.mocked(fetchSession).mockResolvedValueOnce({ protected: true, username: null });
+    vi.mocked(loginSession).mockResolvedValueOnce({ protected: true, username: "Vincent" });
+    const user = userEvent.setup();
+    renderProjectsPage();
+    await user.type(screen.getByTestId("project-identity-input"), "Vincent");
+    expect(screen.getByTestId("project-credential-input")).toBeInTheDocument();
+    const credential = "a".repeat(64);
+    await user.type(screen.getByTestId("project-credential-input"), credential);
+    await user.click(screen.getByRole("button", { name: /进入工作台/ }));
+    await waitFor(() => expect(screen.getByTestId("projects-empty")).toBeInTheDocument());
+    expect(loginSession).toHaveBeenCalledWith("Vincent", credential);
+  });
+
+  it("does not reuse legacy shared project cache after protected login", async () => {
+    window.localStorage.setItem("bod-projects", JSON.stringify([cloudProject]));
+    vi.mocked(fetchSession).mockResolvedValueOnce({ protected: true, username: null });
+    vi.mocked(loginSession).mockResolvedValueOnce({ protected: true, username: "Vincent" });
+    vi.mocked(fetchUserProjects).mockRejectedValueOnce(new Error("temporarily offline"));
+    const user = userEvent.setup();
+    renderProjectsPage();
+    await user.type(screen.getByTestId("project-identity-input"), "Vincent");
+    await user.type(screen.getByTestId("project-credential-input"), "a".repeat(64));
+    await user.click(screen.getByRole("button", { name: /进入工作台/ }));
+    await waitFor(() => expect(screen.getByTestId("projects-empty")).toBeInTheDocument());
+    expect(screen.queryByText("云端项目")).not.toBeInTheDocument();
+  });
+
+  it("waits for server session verification before showing a cached owner workspace", async () => {
+    window.localStorage.setItem("bod-username", "Alice");
+    const session = new Promise<{ protected: boolean; username: string | null }>(() => undefined);
+    vi.mocked(fetchSession).mockReturnValueOnce(session);
+    vi.mocked(fetchUserProjects).mockResolvedValueOnce({
+      username: "Alice",
+      projects: [cloudProject],
+    });
+    renderProjectsPage();
+    expect(screen.getByTestId("project-identity-gate")).toBeInTheDocument();
+    expect(screen.queryByText("云端项目")).not.toBeInTheDocument();
+    expect(fetchUserProjects).not.toHaveBeenCalled();
+  });
+
+  it("clears a cached username when the server session cannot be verified", async () => {
+    window.localStorage.setItem("bod-username", "Alice");
+    window.localStorage.setItem("bod-projects:Alice", JSON.stringify([cloudProject]));
+    vi.mocked(fetchSession).mockRejectedValueOnce(new Error("offline"));
+    renderProjectsPage();
+    await waitFor(() => {
+      expect(screen.getByTestId("project-identity-gate")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("云端项目")).not.toBeInTheDocument();
+    expect(window.localStorage.getItem("bod-username")).toBeNull();
   });
 
   it("saves a newly created project under the active username", async () => {

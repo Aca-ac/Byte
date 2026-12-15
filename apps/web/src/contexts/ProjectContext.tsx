@@ -11,7 +11,10 @@ import {
 import { ProjectRecordSchema, type TemplateId } from "@bod/shared";
 import {
   deleteUserProject,
+  fetchSession,
   fetchUserProjects,
+  loginSession,
+  logoutSession,
   saveUserProject,
 } from "../api/client";
 import type { Project, ProjectListItem, ProjectStatus } from "../types/project";
@@ -86,10 +89,13 @@ function readProjectCache(key: string): Project[] {
   }
 }
 
-function loadCachedProjects(username: string): Project[] {
+function loadCachedProjects(
+  username: string,
+  allowLegacyCache: boolean,
+): Project[] {
   const scoped = readProjectCache(projectCacheKey(username));
   if (scoped.length > 0) return scoped;
-  return readProjectCache(LEGACY_PROJECTS_STORAGE_KEY);
+  return allowLegacyCache ? readProjectCache(LEGACY_PROJECTS_STORAGE_KEY) : [];
 }
 
 function saveCachedProjects(username: string, projects: Project[]): void {
@@ -114,13 +120,14 @@ function generateId(): string {
 interface ProjectContextValue {
   username: string | null;
   isIdentityReady: boolean;
+  isProtectedMode: boolean;
   isLoadingProjects: boolean;
   projectError: string | null;
   projects: ProjectListItem[];
   activeProjectId: string | null;
   activeProject: Project | null;
 
-  setUsername: (username: string) => boolean;
+  setUsername: (username: string, credential?: string) => Promise<boolean>;
   clearUsername: () => void;
   createProject: (name: string, templateId?: TemplateId) => string;
   updateProject: (id: string, patch: Partial<Project>) => void;
@@ -138,19 +145,43 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [username, setUsernameState] = useState<string | null>(() =>
     loadStoredUsername(),
   );
+  const [identityResolved, setIdentityResolved] = useState(false);
+  const [isProtectedMode, setIsProtectedMode] = useState(false);
   const [projects, setProjectsState] = useState<Project[]>([]);
   const projectsRef = useRef<Project[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
   const [projectError, setProjectError] = useState<string | null>(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchSession().then((session) => {
+      if (cancelled) return;
+      setIsProtectedMode(session.protected);
+      const owner = session.protected ? session.username : loadStoredUsername();
+      rememberUsername(owner);
+      setUsernameState(owner);
+      setIdentityResolved(true);
+    }).catch((error: unknown) => {
+      if (cancelled) return;
+      setIsProtectedMode(true);
+      rememberUsername(null);
+      setUsernameState(null);
+      setIdentityResolved(true);
+      setProjectError(formatProjectError(error, "登录状态读取失败"));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const commitProjects = useCallback(
     (nextProjects: Project[], owner = username) => {
       projectsRef.current = nextProjects;
       setProjectsState(nextProjects);
-      if (owner) saveCachedProjects(owner, nextProjects);
+      if (owner && !isProtectedMode) saveCachedProjects(owner, nextProjects);
     },
-    [username],
+    [username, isProtectedMode],
   );
 
   const persistProject = useCallback(
@@ -164,6 +195,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    if (!identityResolved) return;
     if (!username) {
       commitProjects([], null);
       setActiveProjectId(null);
@@ -172,7 +204,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     }
 
     let cancelled = false;
-    const cachedProjects = loadCachedProjects(username);
+    const cachedProjects = isProtectedMode ? [] : loadCachedProjects(username, true);
     commitProjects(cachedProjects, username);
     setIsLoadingProjects(true);
     setProjectError(null);
@@ -201,7 +233,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [username, commitProjects]);
+  }, [username, identityResolved, isProtectedMode, commitProjects]);
 
   const activeProject = useMemo(
     () =>
@@ -211,20 +243,30 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     [projects, activeProjectId],
   );
 
-  const setUsername = useCallback((input: string) => {
+  const setUsername = useCallback(async (input: string, credential?: string) => {
     const next = normalizeUsername(input);
     if (!next) {
       setProjectError("用户名需为 1-64 个字符，可包含中英文、数字、空格、- 或 _。");
       return false;
     }
-    rememberUsername(next);
-    setUsernameState(next);
-    setActiveProjectId(null);
-    setProjectError(null);
-    return true;
+    try {
+      const session = await loginSession(next, credential);
+      const authenticatedUsername = normalizeUsername(session.username ?? "");
+      if (!authenticatedUsername) throw new Error("服务器未确认登录用户");
+      setIsProtectedMode(session.protected);
+      rememberUsername(authenticatedUsername);
+      setUsernameState(authenticatedUsername);
+      setActiveProjectId(null);
+      setProjectError(null);
+      return true;
+    } catch (error) {
+      setProjectError(formatProjectError(error, "登录失败"));
+      return false;
+    }
   }, []);
 
   const clearUsername = useCallback(() => {
+    void logoutSession().catch(() => undefined);
     rememberUsername(null);
     setUsernameState(null);
     commitProjects([], null);
@@ -348,7 +390,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const value: ProjectContextValue = {
     username,
-    isIdentityReady: username !== null,
+    isIdentityReady: identityResolved && username !== null,
+    isProtectedMode,
     isLoadingProjects,
     projectError,
     projects: projectListItems,

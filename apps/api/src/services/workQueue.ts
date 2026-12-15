@@ -1,4 +1,8 @@
-import { incrementMetric, registerQueueMetrics } from "./observability";
+import {
+  beginOperation,
+  incrementMetric,
+  registerQueueMetrics,
+} from "./observability";
 
 export class CapacityError extends Error {
   readonly statusCode = 503;
@@ -20,6 +24,7 @@ export class BoundedQueue {
   constructor(
     private readonly concurrency: number,
     private readonly maxWaiting: number,
+    private readonly pool?: "io" | "render" | "workflow",
   ) {
     if (
       !Number.isInteger(concurrency) ||
@@ -28,6 +33,7 @@ export class BoundedQueue {
       maxWaiting < 0
     )
       throw new Error("Invalid queue capacity");
+    if (pool) registerQueueMetrics(pool, () => this.stats());
   }
   stats(): { running: number; waiting: number } {
     return { running: this.active, waiting: this.waiting.length };
@@ -48,13 +54,18 @@ export class BoundedQueue {
       return Promise.reject(new CapacityError());
     }
     return new Promise<Result>((resolve, reject) => {
+      const finishWait = this.pool
+        ? beginOperation(`queue-wait-${this.pool}`)
+        : undefined;
       const waiting: WaitingWork = { start: () => {}, reject };
       const abort = () => {
         const index = this.waiting.indexOf(waiting);
         if (index >= 0) this.waiting.splice(index, 1);
+        finishWait?.(false);
         reject(signal?.reason);
       };
       const start = () => {
+        finishWait?.(true);
         signal?.removeEventListener("abort", abort);
         if (signal?.aborted) {
           reject(signal.reason);
@@ -74,6 +85,7 @@ export class BoundedQueue {
       else {
         waiting.start = start;
         waiting.reject = (error) => {
+          finishWait?.(false);
           signal?.removeEventListener("abort", abort);
           reject(error);
         };
@@ -110,10 +122,12 @@ function setting(name: string, fallback: number, minimum = 1): number {
 export const ioQueue = new BoundedQueue(
   setting("AI_IO_CONCURRENCY", 8),
   setting("AI_IO_QUEUE_SIZE", 32, 0),
+  "io",
 );
 export const renderQueue = new BoundedQueue(
   setting("RENDER_CONCURRENCY", 1),
   setting("RENDER_QUEUE_SIZE", 8, 0),
+  "render",
 );
 registerQueueMetrics("io", () => ioQueue.stats());
 registerQueueMetrics("render", () => renderQueue.stats());
@@ -122,5 +136,6 @@ export function createWorkflowQueue(): BoundedQueue {
   return new BoundedQueue(
     setting("WORKFLOW_CONCURRENCY", 2),
     setting("WORKFLOW_QUEUE_SIZE", 8, 0),
+    "workflow",
   );
 }
